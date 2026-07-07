@@ -12,7 +12,10 @@ import {
   RoutingAdapter,
 } from './adapter.types.js';
 
-const orderStore = new Map<string, OrderStatusResponse & { providerOrderId: string }>();
+const orderStore = new Map<
+  string,
+  OrderStatusResponse & { providerOrderId: string }
+>();
 
 /** Primary v1.2 path — quote/order via Lydiam programme (mandatory compliance routing). */
 class LydiamRoutingAdapter implements RoutingAdapter {
@@ -56,13 +59,36 @@ class LydiamRoutingAdapter implements RoutingAdapter {
     return stored;
   }
 
+  async reportCryptoDeposit(providerOrderId: string, txHash: string): Promise<void> {
+    const stored = orderStore.get(providerOrderId);
+    if (!stored) {
+      throw new AdapterError('Order not found', this.provider, 'not_found', 404);
+    }
+    orderStore.set(providerOrderId, {
+      ...stored,
+      cryptoReceived: true,
+      txHash,
+    });
+  }
+
   static setOrderCleared(providerOrderId: string): void {
     const stored = orderStore.get(providerOrderId);
     if (stored) {
       orderStore.set(providerOrderId, {
         ...stored,
-        status: 'filled',
+        status: 'submitted',
         complianceStatus: 'cleared',
+      });
+    }
+  }
+
+  static setCryptoReceived(providerOrderId: string, txHash: string): void {
+    const stored = orderStore.get(providerOrderId);
+    if (stored) {
+      orderStore.set(providerOrderId, {
+        ...stored,
+        cryptoReceived: true,
+        txHash,
       });
     }
   }
@@ -96,6 +122,10 @@ class RippleOtcAdapter implements RoutingAdapter {
   async getOrderStatus(_providerOrderId: string): Promise<OrderStatusResponse> {
     throw new AdapterError(NOT_IMPLEMENTED, this.provider);
   }
+
+  async reportCryptoDeposit(_providerOrderId: string, _txHash: string): Promise<void> {
+    throw new AdapterError(NOT_IMPLEMENTED, this.provider);
+  }
 }
 
 class OpenFxAdapter implements RoutingAdapter {
@@ -120,6 +150,10 @@ class OpenFxAdapter implements RoutingAdapter {
   }
 
   async getOrderStatus(_providerOrderId: string): Promise<OrderStatusResponse> {
+    throw new AdapterError(NOT_IMPLEMENTED, this.provider);
+  }
+
+  async reportCryptoDeposit(_providerOrderId: string, _txHash: string): Promise<void> {
     throw new AdapterError(NOT_IMPLEMENTED, this.provider);
   }
 }

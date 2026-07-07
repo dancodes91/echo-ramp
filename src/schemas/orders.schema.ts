@@ -11,3 +11,7 @@ export const orderIdParamsSchema = z.object({
 export const bankPayoutSchema = z.object({
   bank_link_id: z.string().uuid().optional(),
 });
+
+export const confirmSendSchema = z.object({
+  tx_hash: z.string().min(8).max(255),
+});

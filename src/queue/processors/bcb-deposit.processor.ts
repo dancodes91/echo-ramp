@@ -73,7 +73,11 @@ export async function processBcbDeposit(
     await webhookDispatcherService.dispatch(match.session.integratorId, {
       eventType: 'order_filled',
       sessionId: match.session.id,
-      data: { order_id: match.order.id, fiat_amount: deposit.amount },
+      data: {
+        order_id: match.order.id,
+        fiat_amount: deposit.amount,
+        tx_hash: match.order.txHash,
+      },
       timestamp: new Date(),
     });
   }

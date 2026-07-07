@@ -41,6 +41,7 @@ function currencyMatches(
 function isOffRampFillCandidate(order: EchoOrder): boolean {
   return (
     order.complianceStatus === ComplianceCheckpointStatus.Cleared &&
+    order.txHash !== null &&
     (order.status === OrderStatus.Submitted || order.status === OrderStatus.CompliancePending)
   );
 }
@@ -103,6 +104,7 @@ export function shouldFillOffRampOrder(candidate: DepositCandidate): boolean {
   return (
     candidate.session.direction === SessionDirection.OffRamp &&
     candidate.order.complianceStatus === ComplianceCheckpointStatus.Cleared &&
+    candidate.order.txHash !== null &&
     (candidate.order.status === OrderStatus.Submitted ||
       candidate.order.status === OrderStatus.CompliancePending)
   );

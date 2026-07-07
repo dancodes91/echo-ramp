@@ -36,7 +36,11 @@ export async function processOrderStatusUpdate(payload: OrderStatusPayload): Pro
       await webhookDispatcherService.dispatch(session.integratorId, {
         eventType: 'status_change',
         sessionId: session.id,
-        data: { order_id: order.id, compliance_status: 'cleared' },
+        data: {
+          order_id: order.id,
+          compliance_status: 'cleared',
+          tx_hash: order.txHash,
+        },
         timestamp: new Date(),
       });
     }

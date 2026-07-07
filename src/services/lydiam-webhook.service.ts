@@ -1,5 +1,6 @@
 import { ComplianceSubmissionStatus } from '../types/index.js';
 import { webhooksRepo } from '../db/repositories/webhooks.repo.js';
+import { processCryptoDeposit } from '../queue/processors/crypto-deposit.processor.js';
 import { ComplianceError, complianceService } from './compliance.service.js';
 import { isQueueProcessingEnabled, publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
@@ -9,7 +10,11 @@ export function extractLydiamEventId(payload: {
   submission_id?: string;
   external_ref?: string;
   provider_order_id?: string;
+  tx_hash?: string;
 }): string | null {
+  if (payload.event_type === 'crypto_received' && payload.provider_order_id && payload.tx_hash) {
+    return `crypto_received:${payload.provider_order_id}:${payload.tx_hash}`;
+  }
   if (payload.event_type === 'order_compliance_cleared' && payload.provider_order_id) {
     return `order_compliance_cleared:${payload.provider_order_id}`;
   }
@@ -31,7 +36,25 @@ export async function processLydiamInbox(inboxId: string): Promise<void> {
     external_ref?: string;
     provider_order_id?: string;
     status?: ComplianceSubmissionStatus;
+    tx_hash?: string;
   };
+
+  if (payload.event_type === 'crypto_received') {
+    if (!payload.provider_order_id || !payload.tx_hash) {
+      throw new ComplianceError(
+        'invalid_webhook',
+        'crypto_received requires provider_order_id and tx_hash',
+        400,
+      );
+    }
+    await processCryptoDeposit({
+      providerOrderId: payload.provider_order_id,
+      txHash: payload.tx_hash,
+      source: 'lydiam_webhook',
+    });
+    await webhooksRepo.markProcessed(inboxId);
+    return;
+  }
 
   await complianceService.handleLydiamComplianceWebhook(payload);
   await webhooksRepo.markProcessed(inboxId);

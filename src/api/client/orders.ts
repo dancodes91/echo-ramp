@@ -4,6 +4,7 @@ import { NotFoundError, UnauthorizedError } from '../../errors/app.error.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
 import {
   bankPayoutSchema,
+  confirmSendSchema,
   orderIdParamsSchema,
   submitOrderSchema,
 } from '../../schemas/orders.schema.js';
@@ -50,6 +51,29 @@ export const clientOrderRoutes: FastifyPluginAsync = async (app: FastifyInstance
       status: order.status,
       compliance_status: order.complianceStatus,
       programme_deposit_address: order.programmeDepositAddress,
+      tx_hash: order.txHash,
+    });
+  });
+
+  app.post('/:orderId/confirm-send', async (request, reply) => {
+    if (!request.session) {
+      throw new UnauthorizedError();
+    }
+
+    const { orderId } = parseParams(orderIdParamsSchema, request.params);
+    const body = parseBody(confirmSendSchema, request.body);
+
+    const order = await orderService.confirmStablecoinSend(
+      orderId,
+      body.tx_hash,
+      request.session.userId,
+    );
+
+    return reply.status(200).send({
+      order_id: order.id,
+      status: order.status,
+      compliance_status: order.complianceStatus,
+      tx_hash: order.txHash,
     });
   });
 

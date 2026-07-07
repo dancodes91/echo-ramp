@@ -53,7 +53,7 @@ function makeOrder(overrides: Partial<EchoOrder> = {}): EchoOrder {
     complianceStatus: ComplianceCheckpointStatus.Cleared,
     programmeDepositAddress: 'addr-1',
     status: OrderStatus.Submitted,
-    txHash: null,
+    txHash: 'ABC123TXHASH',
     filledAt: null,
     settledAt: null,
     failureReason: null,
@@ -97,11 +97,25 @@ describe('deposit-matcher', () => {
     expect(match).toBeNull();
   });
 
+  it('rejects off-ramp fill when crypto tx hash is missing', () => {
+    const session = makeSession();
+    const order = makeOrder({ txHash: null });
+    const orders = new Map([[session.id, order]]);
+
+    const match = matchDepositToOrder([session], orders, {
+      amount: '25000.00',
+      currency: 'USD',
+    });
+
+    expect(match).toBeNull();
+  });
+
   it('rejects off-ramp fill when compliance not cleared', () => {
     const session = makeSession();
     const order = makeOrder({
       complianceStatus: ComplianceCheckpointStatus.Pending,
       status: OrderStatus.CompliancePending,
+      txHash: 'ABC123TXHASH',
     });
     const orders = new Map([[session.id, order]]);
 

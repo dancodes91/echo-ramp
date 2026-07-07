@@ -27,12 +27,24 @@ export async function processBankAggregatorInbox(inboxId: string): Promise<void>
     webhook_code?: string;
     item_id?: string;
     transfer_id?: string;
+    payment_id?: string;
   };
 
   if (body.webhook_code === 'ITEM_LOGIN_REQUIRED' && body.item_id) {
     const link = await bankLinksRepo.findByProviderItemId(body.item_id);
     if (link) {
       await bankLinksRepo.updateStatus(link.id, BankLinkStatus.Unlinked);
+    }
+  }
+
+  if (
+    body.webhook_type === 'TRANSFER' &&
+    (body.webhook_code === 'TRANSFER_COMPLETED' || body.webhook_code === 'POSTED')
+  ) {
+    const paymentIntentId = body.transfer_id ?? body.payment_id;
+    if (paymentIntentId) {
+      const { completeBankPayout } = await import('../services/payout-completion.service.js');
+      await completeBankPayout(paymentIntentId);
     }
   }
 

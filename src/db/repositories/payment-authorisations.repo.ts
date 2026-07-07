@@ -65,6 +65,36 @@ export class PaymentAuthorisationsRepository {
     }
     return mapPaymentAuthorisation(result.rows[0]);
   }
+
+  async findByPaymentIntentId(paymentIntentId: string): Promise<PaymentAuthorisation | null> {
+    const result = await query(
+      `SELECT * FROM user_payment_authorisations WHERE payment_intent_id = $1 LIMIT 1`,
+      [paymentIntentId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapPaymentAuthorisation(result.rows[0]);
+  }
+
+  async updateStatus(
+    id: string,
+    status: PaymentAuthorisationStatus,
+  ): Promise<PaymentAuthorisation> {
+    const result = await query(
+      `UPDATE user_payment_authorisations
+       SET status = $2,
+           authorised_at = CASE WHEN $2 = 'completed' THEN NOW() ELSE authorised_at END,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, status],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Payment authorisation not found: ${id}`);
+    }
+    return mapPaymentAuthorisation(result.rows[0]);
+  }
 }
 
 export const paymentAuthorisationsRepo = new PaymentAuthorisationsRepository();

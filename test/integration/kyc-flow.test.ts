@@ -137,7 +137,13 @@ describe('Sumsub KYC path', () => {
     expect(duplicateWebhook.json().duplicate).toBe(true);
 
     const sessionState = await pool.query('SELECT state FROM sessions WHERE user_id = $1', [userId]);
-    expect(sessionState.rows[0]?.state).toBe('named_account_pending');
+    expect(sessionState.rows[0]?.state).toBe('wallet_required');
+
+    const namedAccount = await pool.query(
+      'SELECT status FROM user_named_fiat_accounts WHERE user_id = $1',
+      [userId],
+    );
+    expect(namedAccount.rows[0]?.status).toBe('active');
 
     const submissionRow = await pool.query(
       'SELECT status FROM compliance_submissions WHERE user_id = $1',
@@ -151,6 +157,6 @@ describe('Sumsub KYC path', () => {
       headers: { authorization: `Bearer ${clientToken}` },
     });
     expect(sessionView.json().kyc.status).toBe('approved');
-    expect(sessionView.json().required_actions).toContain('provision_named_account');
+    expect(sessionView.json().required_actions).toContain('register_wallet');
   });
 });

@@ -1,6 +1,7 @@
 import { AppError } from '../errors/app.error.js';
 import { getBankAggregatorAdapter } from '../adapters/index.js';
 import { getRoutingAdapter } from '../adapters/index.js';
+import { processCryptoDeposit, CryptoDepositError } from '../queue/processors/crypto-deposit.processor.js';
 import { bankLinksRepo } from '../db/repositories/bank-links.repo.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
 import { paymentAuthorisationsRepo } from '../db/repositories/payment-authorisations.repo.js';
@@ -117,6 +118,53 @@ export class OrderService {
     });
 
     return order;
+  }
+
+  async confirmStablecoinSend(
+    orderId: string,
+    txHash: string,
+    sessionUserId: string,
+  ): Promise<EchoOrder> {
+    const order = await ordersRepo.findById(orderId);
+    if (!order) {
+      throw new OrderError('order_not_found', 'Order not found', 404);
+    }
+
+    const session = await sessionsRepo.findById(order.sessionId);
+    if (!session || session.userId !== sessionUserId) {
+      throw new OrderError('order_not_found', 'Order not found', 404);
+    }
+
+    if (session.direction !== SessionDirection.OffRamp) {
+      throw new OrderError(
+        'invalid_direction',
+        'Stablecoin send confirmation is only available for off-ramp orders',
+        422,
+      );
+    }
+
+    if (!order.providerOrderId) {
+      throw new OrderError('provider_order_missing', 'Order has no provider reference', 422);
+    }
+
+    try {
+      await processCryptoDeposit({
+        providerOrderId: order.providerOrderId,
+        txHash,
+        source: 'client',
+      });
+    } catch (err) {
+      if (err instanceof CryptoDepositError) {
+        throw new OrderError(err.code, err.message, err.statusCode);
+      }
+      throw err;
+    }
+
+    const updated = await ordersRepo.findById(orderId);
+    if (!updated) {
+      throw new OrderError('order_not_found', 'Order not found', 404);
+    }
+    return updated;
   }
 
   async getOrder(orderId: string): Promise<EchoOrder | null> {

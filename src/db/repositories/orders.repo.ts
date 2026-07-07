@@ -98,6 +98,33 @@ export class OrdersRepository {
     }
     return mapOrder(result.rows[0]);
   }
+
+  async updateTxHash(id: string, txHash: string): Promise<EchoOrder> {
+    const result = await query(
+      `UPDATE orders SET tx_hash = $2, updated_at = NOW() WHERE id = $1 RETURNING *`,
+      [id, txHash],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Order not found: ${id}`);
+    }
+    return mapOrder(result.rows[0]);
+  }
+
+  async markSettled(id: string): Promise<EchoOrder> {
+    const result = await query(
+      `UPDATE orders
+       SET status = 'settled',
+           settled_at = NOW(),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Order not found: ${id}`);
+    }
+    return mapOrder(result.rows[0]);
+  }
 }
 
 export const ordersRepo = new OrdersRepository();

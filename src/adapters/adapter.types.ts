@@ -84,6 +84,8 @@ export interface OrderResponse {
 export interface OrderStatusResponse {
   status: string;
   complianceStatus?: ComplianceCheckpointStatus;
+  cryptoReceived?: boolean;
+  txHash?: string;
 }
 
 export interface RoutingAdapter {
@@ -91,6 +93,7 @@ export interface RoutingAdapter {
   requestQuote(input: QuoteRequest): Promise<QuoteResponse>;
   submitOrder(input: OrderSubmission): Promise<OrderResponse>;
   getOrderStatus(providerOrderId: string): Promise<OrderStatusResponse>;
+  reportCryptoDeposit(providerOrderId: string, txHash: string): Promise<void>;
 }
 
 // ─── BCB — fiat rails and named virtual accounts ───────────────────────────────
