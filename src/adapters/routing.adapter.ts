@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { config } from '../config/index.js';
+import { useLydiamLiveHttp } from '../lib/adapter-mode.js';
 import {
   AdapterError,
   NOT_IMPLEMENTED,
@@ -11,21 +12,19 @@ import {
   QuoteResponse,
   RoutingAdapter,
 } from './adapter.types.js';
+import { getLydiamHttpClient } from './lydiam/lydiam-http.client.js';
+import { mapLydiamComplianceStatus } from './lydiam/lydiam-pack.mapper.js';
 
 const orderStore = new Map<
   string,
   OrderStatusResponse & { providerOrderId: string }
 >();
 
-/** Primary v1.2 path — quote/order via Lydiam programme (mandatory compliance routing). */
-class LydiamRoutingAdapter implements RoutingAdapter {
+/** In-process routing stub for tests and ADAPTER_MODE=stub. */
+class LydiamRoutingStubAdapter implements RoutingAdapter {
   readonly provider = 'lydiam';
 
   async requestQuote(input: QuoteRequest): Promise<QuoteResponse> {
-    if (!config.LYDIAM_API_BASE_URL && config.NODE_ENV !== 'test') {
-      throw new AdapterError(NOT_IMPLEMENTED, this.provider);
-    }
-
     const providerQuoteId = `lydiam-q-${randomUUID().slice(0, 8)}`;
     return {
       providerQuoteId,
@@ -69,6 +68,94 @@ class LydiamRoutingAdapter implements RoutingAdapter {
       cryptoReceived: true,
       txHash,
     });
+  }
+}
+
+/** Live HTTP routing via Lydiam programme API. */
+class LydiamRoutingLiveAdapter implements RoutingAdapter {
+  readonly provider = 'lydiam';
+  private readonly client = getLydiamHttpClient();
+
+  async requestQuote(input: QuoteRequest): Promise<QuoteResponse> {
+    const response = await this.client.requestQuote({
+      pair: input.pair,
+      direction: input.direction,
+      fiat_amount: input.fiatAmount,
+      corridor: input.corridor,
+    });
+
+    return {
+      providerQuoteId: response.quote_id,
+      deskRate: response.desk_rate,
+      cryptoAmount: response.crypto_amount,
+      expiresAt: new Date(response.expires_at),
+    };
+  }
+
+  async submitOrder(input: OrderSubmission): Promise<OrderResponse> {
+    const response = await this.client.submitOrder({
+      quote_id: input.quoteId,
+      session_id: input.sessionId,
+      direction: input.direction,
+      fiat_amount: input.fiatAmount,
+      crypto_amount: input.cryptoAmount,
+    });
+
+    return {
+      providerOrderId: response.order_id,
+      status: response.status,
+      programmeDepositAddress: response.programme_deposit_address,
+      complianceStatus: mapLydiamComplianceStatus(response.compliance_status),
+    };
+  }
+
+  async getOrderStatus(providerOrderId: string): Promise<OrderStatusResponse> {
+    const response = await this.client.getOrderStatus(providerOrderId);
+    return {
+      status: response.status,
+      complianceStatus: mapLydiamComplianceStatus(response.compliance_status),
+      cryptoReceived: response.crypto_received,
+      txHash: response.tx_hash,
+    };
+  }
+
+  async reportCryptoDeposit(providerOrderId: string, txHash: string): Promise<void> {
+    await this.client.reportCryptoDeposit(providerOrderId, { tx_hash: txHash });
+  }
+}
+
+function createLydiamRoutingDelegate(): RoutingAdapter {
+  if (useLydiamLiveHttp()) {
+    return new LydiamRoutingLiveAdapter();
+  }
+  if (config.NODE_ENV === 'test' || config.ADAPTER_MODE === 'stub') {
+    return new LydiamRoutingStubAdapter();
+  }
+  if (!config.LYDIAM_API_BASE_URL) {
+    throw new AdapterError(NOT_IMPLEMENTED, 'lydiam', 'missing_base_url');
+  }
+  return new LydiamRoutingStubAdapter();
+}
+
+/** Primary v1.2 path — quote/order via Lydiam programme (mandatory compliance routing). */
+export class LydiamRoutingAdapter implements RoutingAdapter {
+  readonly provider = 'lydiam';
+  private readonly delegate = createLydiamRoutingDelegate();
+
+  async requestQuote(input: QuoteRequest): Promise<QuoteResponse> {
+    return this.delegate.requestQuote(input);
+  }
+
+  async submitOrder(input: OrderSubmission): Promise<OrderResponse> {
+    return this.delegate.submitOrder(input);
+  }
+
+  async getOrderStatus(providerOrderId: string): Promise<OrderStatusResponse> {
+    return this.delegate.getOrderStatus(providerOrderId);
+  }
+
+  async reportCryptoDeposit(providerOrderId: string, txHash: string): Promise<void> {
+    return this.delegate.reportCryptoDeposit(providerOrderId, txHash);
   }
 
   static setOrderCleared(providerOrderId: string): void {
@@ -198,4 +285,4 @@ export class RoutingAdapterFactory {
   }
 }
 
-export { RoutingAdapterFactory as RoutingAdapterService, LydiamRoutingAdapter };
+export { RoutingAdapterFactory as RoutingAdapterService };

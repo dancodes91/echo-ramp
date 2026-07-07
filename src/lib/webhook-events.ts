@@ -6,6 +6,8 @@ export const INTERNAL_TO_CANONICAL_EVENT: Record<string, string> = {
   compliance_pending: 'order.submitted',
   order_filled: 'order.filled',
   completed: 'order.completed',
+  transfer_screening_passed: 'transfer.screening_passed',
+  transfer_completed: 'transfer.completed',
   failed: 'order.failed',
   status_change: 'order.submitted',
   test: 'test',

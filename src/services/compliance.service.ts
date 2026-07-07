@@ -6,6 +6,7 @@ import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { AppError } from '../errors/app.error.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
+import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import pino from 'pino';
 import {
   ComplianceSubmissionStatus,
@@ -307,6 +308,11 @@ export class ComplianceService {
 
     await complianceRepo.updateSubmissionStatus(submission.id, payload.status, externalRef);
 
+    if (payload.status === ComplianceSubmissionStatus.Rejected) {
+      await this.handleComplianceRejection(submission.userId, submission.id, externalRef);
+      return;
+    }
+
     if (payload.status !== ComplianceSubmissionStatus.Approved) {
       return;
     }
@@ -320,6 +326,41 @@ export class ComplianceService {
 
     const pack = await this.buildCompliancePack(submission.userId);
     await this.provisionNamedAccountIfNeeded(submission.userId, pack);
+  }
+
+  private async handleComplianceRejection(
+    userId: string,
+    submissionId: string,
+    externalRef: string,
+  ): Promise<void> {
+    const activeSessions = await sessionsRepo.findActiveByUserId(userId);
+
+    for (const session of activeSessions) {
+      try {
+        await sessionStateMachine.transition(
+          session.id,
+          SessionState.Failed,
+          'compliance_rejected',
+          { submission_id: submissionId, external_ref: externalRef },
+        );
+      } catch (err) {
+        if (err instanceof AppError && err.code === 'invalid_transition') {
+          continue;
+        }
+        throw err;
+      }
+
+      await webhookDispatcherService.dispatch(session.integratorId, {
+        eventType: 'failed',
+        sessionId: session.id,
+        data: {
+          reason: 'compliance_rejected',
+          submission_id: submissionId,
+          external_ref: externalRef,
+        },
+        timestamp: new Date(),
+      });
+    }
   }
 
   static extractSumsubEventId(payload: unknown): string | null {

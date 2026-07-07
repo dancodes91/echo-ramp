@@ -113,6 +113,20 @@ export class SessionsRepository {
       [userId, JSON.stringify(patch)],
     );
   }
+
+  async incrementClientTokenVersion(id: string): Promise<EchoSession> {
+    const result = await query(
+      `UPDATE sessions
+       SET client_token_version = client_token_version + 1, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Session not found: ${id}`);
+    }
+    return mapSession(result.rows[0]);
+  }
 }
 
 export const sessionsRepo = new SessionsRepository();

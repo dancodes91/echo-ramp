@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { config } from '../config/index.js';
+import { useSumsubLiveHttp } from '../lib/adapter-mode.js';
 import { signSumsubRequest, verifySumsubWebhookDigest } from '../lib/sumsub-signature.js';
 import { KycLevel, KycStatus } from '../types/index.js';
 import { AdapterError, NOT_IMPLEMENTED } from './adapter.types.js';
@@ -22,7 +23,7 @@ export class SumsubAdapter {
   readonly provider = 'sumsub' as const;
 
   private get isLive(): boolean {
-    return Boolean(config.SUMSUB_APP_TOKEN && config.SUMSUB_SECRET_KEY);
+    return useSumsubLiveHttp();
   }
 
   levelNameFor(level: KycLevel): string {

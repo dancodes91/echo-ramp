@@ -134,6 +134,7 @@ export enum LedgerEventType {
   CryptoWithdrawal = 'crypto_withdrawal',
   OffRamp = 'off_ramp',
   OnRamp = 'on_ramp',
+  InternalTransfer = 'internal_transfer',
   Fee = 'fee',
   StateChange = 'state_change',
 }

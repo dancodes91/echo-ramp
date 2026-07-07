@@ -1,6 +1,7 @@
 ﻿import { randomUUID } from 'node:crypto';
 
 import { config } from '../config/index.js';
+import { useLydiamLiveHttp } from '../lib/adapter-mode.js';
 import {
   AdapterError,
   ComplianceHandoffAdapter,
@@ -8,17 +9,16 @@ import {
   ComplianceSubmissionResult,
   NOT_IMPLEMENTED,
 } from './adapter.types.js';
+import { getLydiamHttpClient } from './lydiam/lydiam-http.client.js';
+import { mapLydiamSubmissionStatus, toLydiamCompliancePack } from './lydiam/lydiam-pack.mapper.js';
 
 const submissionStore = new Map<string, ComplianceSubmissionResult>();
 
-export class LydiamComplianceAdapter implements ComplianceHandoffAdapter {
+/** In-process stub for test/dev when ADAPTER_MODE=stub or creds absent. */
+class LydiamComplianceStubAdapter implements ComplianceHandoffAdapter {
   readonly partner = 'lydiam';
 
   async submitPack(_pack: CompliancePack): Promise<ComplianceSubmissionResult> {
-    if (!config.LYDIAM_API_BASE_URL && config.NODE_ENV !== 'test') {
-      throw new AdapterError(NOT_IMPLEMENTED, this.partner);
-    }
-
     const submissionId = randomUUID();
     const result: ComplianceSubmissionResult = {
       submissionId,
@@ -36,6 +36,60 @@ export class LydiamComplianceAdapter implements ComplianceHandoffAdapter {
       throw new AdapterError('Submission not found', this.partner, 'not_found', 404);
     }
     return stored;
+  }
+}
+
+/** Live HTTP adapter — calls Lydiam programme API when sandbox/live creds configured. */
+class LydiamComplianceLiveAdapter implements ComplianceHandoffAdapter {
+  readonly partner = 'lydiam';
+  private readonly client = getLydiamHttpClient();
+
+  async submitPack(pack: CompliancePack): Promise<ComplianceSubmissionResult> {
+    const body = toLydiamCompliancePack(pack);
+    const response = await this.client.submitCompliancePack(body);
+
+    return {
+      submissionId: response.submission_id,
+      partner: this.partner,
+      externalRef: response.external_ref,
+      status: mapLydiamSubmissionStatus(response.status),
+    };
+  }
+
+  async getSubmissionStatus(submissionId: string): Promise<ComplianceSubmissionResult> {
+    const response = await this.client.getComplianceSubmission(submissionId);
+    return {
+      submissionId: response.submission_id,
+      partner: this.partner,
+      externalRef: response.external_ref,
+      status: mapLydiamSubmissionStatus(response.status),
+    };
+  }
+}
+
+function createComplianceAdapter(): ComplianceHandoffAdapter {
+  if (useLydiamLiveHttp()) {
+    return new LydiamComplianceLiveAdapter();
+  }
+  if (config.NODE_ENV === 'test' || config.ADAPTER_MODE === 'stub') {
+    return new LydiamComplianceStubAdapter();
+  }
+  if (!config.LYDIAM_API_BASE_URL) {
+    throw new AdapterError(NOT_IMPLEMENTED, 'lydiam', 'missing_base_url');
+  }
+  return new LydiamComplianceStubAdapter();
+}
+
+export class LydiamComplianceAdapter implements ComplianceHandoffAdapter {
+  readonly partner = 'lydiam';
+  private readonly delegate = createComplianceAdapter();
+
+  async submitPack(pack: CompliancePack): Promise<ComplianceSubmissionResult> {
+    return this.delegate.submitPack(pack);
+  }
+
+  async getSubmissionStatus(submissionId: string): Promise<ComplianceSubmissionResult> {
+    return this.delegate.getSubmissionStatus(submissionId);
   }
 
   static approveForTest(submissionId: string): void {

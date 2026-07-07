@@ -1,6 +1,7 @@
 ﻿import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { config } from '../config/index.js';
+import { useBcbLiveHttp } from '../lib/adapter-mode.js';
 import {
   AdapterError,
   FiatRailsAdapter,
@@ -11,6 +12,13 @@ import {
 interface BcbTokenCache {
   accessToken: string;
   expiresAt: number;
+}
+
+interface BcbVirtualAccount {
+  iban?: string;
+  currency?: string;
+  correlationId?: string;
+  status?: string;
 }
 
 export class BcbAdapter implements FiatRailsAdapter {
@@ -53,8 +61,47 @@ export class BcbAdapter implements FiatRailsAdapter {
     return body.access_token;
   }
 
+  private async listVirtualAccounts(token: string): Promise<BcbVirtualAccount[]> {
+    const response = await fetch(
+      `${config.BCB_BASE_URL}/v2/accounts/${config.BCB_ACCOUNT_ID}/virtual`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+
+    if (!response.ok) {
+      throw new AdapterError(
+        `BCB list VA failed: ${response.status}`,
+        this.provider,
+        'va_list_failed',
+        response.status,
+      );
+    }
+
+    return (await response.json()) as BcbVirtualAccount[];
+  }
+
+  async findVirtualAccountByCorrelationId(correlationId: string): Promise<BcbVirtualAccount | null> {
+    if (!useBcbLiveHttp()) {
+      return null;
+    }
+
+    const token = await this.getAccessToken();
+    const accounts = await this.listVirtualAccounts(token);
+    return accounts.find((a) => a.correlationId === correlationId) ?? null;
+  }
+
+  private async pollVirtualAccount(correlationId: string): Promise<BcbVirtualAccount | null> {
+    for (let attempt = 0; attempt < config.BCB_VA_POLL_MAX_ATTEMPTS; attempt += 1) {
+      const account = await this.findVirtualAccountByCorrelationId(correlationId);
+      if (account?.iban) {
+        return account;
+      }
+      await new Promise((resolve) => setTimeout(resolve, config.BCB_VA_POLL_INTERVAL_MS));
+    }
+    return null;
+  }
+
   async provisionNamedAccount(input: VirtualAccountProvisionInput) {
-    if (config.NODE_ENV === 'test' || !config.BCB_ACCOUNT_ID) {
+    if (!useBcbLiveHttp()) {
       const suffix = input.userId.replace(/-/g, '').slice(0, 8).toUpperCase();
       return {
         accountIdentifier: `GB00ECHO${suffix}`,
@@ -88,6 +135,16 @@ export class BcbAdapter implements FiatRailsAdapter {
     );
 
     if (response.status === 202) {
+      const polled = await this.pollVirtualAccount(input.correlationId);
+      if (polled?.iban) {
+        return {
+          accountIdentifier: polled.iban,
+          currency: polled.currency ?? input.currency,
+          correlationId: input.correlationId,
+          status: 'active' as const,
+        };
+      }
+
       return {
         accountIdentifier: '',
         currency: input.currency,
@@ -115,35 +172,33 @@ export class BcbAdapter implements FiatRailsAdapter {
   }
 
   async getAccountDetails(accountIdentifier: string) {
+    if (!useBcbLiveHttp()) {
+      return { accountIdentifier, currency: 'USD', status: 'active' };
+    }
+
     if (!config.BCB_ACCOUNT_ID) {
       throw new AdapterError(NOT_IMPLEMENTED, this.provider, 'missing_account_id');
     }
 
     const token = await this.getAccessToken();
-    const response = await fetch(
-      `${config.BCB_BASE_URL}/v2/accounts/${config.BCB_ACCOUNT_ID}/virtual`,
-      { headers: { Authorization: `Bearer ${token}` } },
-    );
-
-    if (!response.ok) {
-      throw new AdapterError(
-        `BCB list VA failed: ${response.status}`,
-        this.provider,
-        'va_list_failed',
-        response.status,
-      );
-    }
-
-    const accounts = (await response.json()) as Array<{ iban: string; currency: string }>;
+    const accounts = await this.listVirtualAccounts(token);
     const match = accounts.find((a) => a.iban === accountIdentifier);
-    if (!match) {
+    if (!match?.iban) {
       throw new AdapterError('Virtual account not found', this.provider, 'not_found', 404);
     }
 
-    return { accountIdentifier: match.iban, currency: match.currency, status: 'active' };
+    return {
+      accountIdentifier: match.iban,
+      currency: match.currency ?? 'USD',
+      status: 'active',
+    };
   }
 
   verifyWebhookSignature(rawBody: string, signature: string | undefined): boolean {
+    if (config.DEV_SKIP_BCB_WEBHOOK_SIG) {
+      return true;
+    }
+
     if (!config.BCB_WEBHOOK_SECRET || !signature) {
       return config.NODE_ENV === 'test';
     }
@@ -174,6 +229,7 @@ export class BcbAdapter implements FiatRailsAdapter {
         credit: boolean;
         iban: string;
         reference?: string;
+        correlationId?: string;
       }>;
     };
 
@@ -186,7 +242,7 @@ export class BcbAdapter implements FiatRailsAdapter {
       iban: credit.iban,
       amount: String(credit.amount_actual),
       currency: credit.currency,
-      correlationId: credit.reference,
+      correlationId: credit.correlationId ?? credit.reference,
       transactionId: credit.id,
     };
   }

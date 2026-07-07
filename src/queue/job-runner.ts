@@ -36,6 +36,13 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
       await processOrderStatusUpdate(payload as { providerOrderId: string });
       break;
     }
+    case 'transfer-confirm': {
+      const { processTransferConfirmationJob } = await import(
+        './processors/transfer-confirm.processor.js'
+      );
+      await processTransferConfirmationJob(payload);
+      break;
+    }
     default:
       throw new Error(`Unknown queue: ${queueName}`);
   }

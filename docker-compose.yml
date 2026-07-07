@@ -26,5 +26,47 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: sh -c "npm ci && npm run migrate && npm run dev"
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DATABASE_URL: postgresql://echo:echo@postgres:5432/echo_ramp
+      REDIS_URL: redis://redis:6379
+      HMAC_SECRET_SALT: dev-hmac-salt
+      JWT_SECRET: dev-jwt-secret
+      DEV_SKIP_HMAC: 'true'
+      QUEUE_ENABLED: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - .:/app
+    command: sh -c "npm ci && npm run worker"
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://echo:echo@postgres:5432/echo_ramp
+      REDIS_URL: redis://redis:6379
+      HMAC_SECRET_SALT: dev-hmac-salt
+      JWT_SECRET: dev-jwt-secret
+      QUEUE_ENABLED: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   postgres_data:

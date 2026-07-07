@@ -100,7 +100,8 @@ Configure via `ROUTING_PROVIDER=lydiam` (default) and `FIAT_PROVIDER=bcb`.
 | `npm start` | Run compiled output |
 | `npm run migrate` | Apply SQL migrations |
 | `npm run seed` | Seed dev integrator |
-| `npm run docker:up` | Start Postgres + Redis |
+| `npm run docker:up` | Start Postgres + Redis (+ optional API/worker) |
+| `npm run worker` | Start BullMQ worker (requires Redis, `QUEUE_ENABLED=true`) |
 | `npm run setup:dev` | Docker + migrate + seed |
 | `npm test` | Run integration tests |
 
@@ -114,13 +115,22 @@ DATABASE_URL=postgresql://echo:echo@localhost:5432/echo_ramp_test npm run migrat
 npm test
 ```
 
-## Phase status
+## Phase status (core build weeks 1–8)
 
-- Session create/get wired to PostgreSQL with idempotency
-- Session state machine with guarded transitions and ledger audit events
-- RFC 7807 problem details on wired API routes
-- Lydiam/BCB adapter layer with stub implementations
-- Compliance handoff flow (Sumsub → pack → Lydiam)
-- BCB webhook inbox + deposit processor
-- Quote/order services via Lydiam routing with `compliance_pending` state
-- Off-ramp integration test with mocked adapters
+- **Phase 0–7:** Core orchestration complete (off/on-ramp, W2W, security tests, CI, worker)
+- **Phase 8:** Live adapter swap layer — `ADAPTER_MODE`, Lydiam HTTP client, BCB VA polling, Plaid transfer auth, UAT checklist
+
+See [Adapter Swap Runbook](docs/ADAPTER_SWAP_RUNBOOK.md) and [UAT Checklist](docs/UAT_CHECKLIST.md).
+
+### Adapter runbook (stub vs live)
+
+| Adapter | Env vars | Stub behaviour (`ADAPTER_MODE=stub`) |
+|---------|----------|--------------------------------------|
+| `LydiamComplianceAdapter` | `LYDIAM_API_BASE_URL`, `LYDIAM_API_KEY` | In-memory test store |
+| `LydiamRoutingAdapter` | `LYDIAM_API_BASE_URL`, `LYDIAM_API_KEY` | Deterministic in-memory quotes/orders |
+| `BcbAdapter` | `BCB_CLIENT_ID`, `BCB_ACCOUNT_ID` | Auto-provisions test IBANs |
+| `PlaidAdapter` | `PLAID_CLIENT_ID`, `PLAID_SECRET` | Sandbox link tokens |
+| `SumsubAdapter` | `SUMSUB_APP_TOKEN`, `SUMSUB_SECRET_KEY` | Mock SDK tokens |
+| `XrplMonitorAdapter` | `XRPL_RPC_URL` | Accepts well-formed tx hashes |
+
+Set `ADAPTER_MODE=sandbox` (or `live`) and partner credentials to call real sandbox APIs.

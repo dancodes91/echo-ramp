@@ -29,6 +29,7 @@ export type TransitionReason =
   | 'order_filled'
   | 'payout_completed'
   | 'crypto_sent'
+  | 'transfer_completed'
   | 'manual_admin';
 
 const TERMINAL_STATES = new Set<SessionState>([
@@ -226,6 +227,14 @@ export function assertCanTransition(
       409,
       { from, to },
     );
+  }
+
+  if (
+    to === SessionState.Completed &&
+    reason === 'transfer_completed' &&
+    isWalletToWallet(ctx.session)
+  ) {
+    return;
   }
 
   if (!isGraphEdgeAllowed(from, to, relaxStateGuards)) {

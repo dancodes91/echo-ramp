@@ -201,5 +201,17 @@ describe('session-state-machine', () => {
         ),
       ).not.toThrow();
     });
+
+    it('wallet_to_wallet completes from any active state via transfer_completed', () => {
+      const session = makeSession({
+        state: SessionState.QuoteRequested,
+        direction: SessionDirection.WalletToWallet,
+      });
+      expect(() =>
+        assertCanTransition(session.state, SessionState.Completed, makeContext(session), {
+          reason: 'transfer_completed',
+        }),
+      ).not.toThrow();
+    });
   });
 });

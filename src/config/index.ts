@@ -16,6 +16,9 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
 
+  /** stub = in-process fakes (default test); sandbox/live = call partner APIs when creds set */
+  ADAPTER_MODE: z.enum(['stub', 'sandbox', 'live']).default('stub'),
+
   FIAT_PROVIDER: z.enum(['bcb']).default('bcb'),
 
   /** Ramp/FX via Lydiam programme (ripple_otc/openfx only if behind Lydiam — TBC). */
@@ -26,9 +29,22 @@ const envSchema = z.object({
   BCB_CLIENT_SECRET: z.string().optional(),
   BCB_ACCOUNT_ID: z.string().optional(),
   BCB_WEBHOOK_SECRET: z.string().optional(),
+  DEV_SKIP_BCB_WEBHOOK_SIG: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  BCB_VA_POLL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(30).default(10),
+  BCB_VA_POLL_INTERVAL_MS: z.coerce.number().int().min(500).max(30_000).default(2_000),
 
   LYDIAM_API_BASE_URL: z.string().url().optional(),
   LYDIAM_API_KEY: z.string().optional(),
+  LYDIAM_WEBHOOK_SECRET: z.string().optional(),
+  DEV_SKIP_LYDIAM_WEBHOOK_SIG: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+
+  XRPL_RPC_URL: z.string().url().optional(),
 
   SUMSUB_APP_TOKEN: z.string().optional(),
   SUMSUB_SECRET_KEY: z.string().optional(),

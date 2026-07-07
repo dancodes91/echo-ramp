@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+defaults:
+  run:
+    working-directory: echo-ramp
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: echo
+          POSTGRES_PASSWORD: echo
+          POSTGRES_DB: echo_ramp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U echo -d echo_ramp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://echo:echo@localhost:5432/echo_ramp_test
+      HMAC_SECRET_SALT: test-secret
+      JWT_SECRET: test-jwt-secret
+      DEV_SKIP_HMAC: 'true'
+      DEV_SKIP_SUMSUB_WEBHOOK_SIG: 'true'
+      DEV_SKIP_PLAID_WEBHOOK_SIG: 'true'
+      DEV_SKIP_BCB_WEBHOOK_SIG: 'true'
+      DEV_SKIP_LYDIAM_WEBHOOK_SIG: 'true'
+      ADAPTER_MODE: stub
+      RELAX_STATE_GUARDS: 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: echo-ramp/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create test database
+        run: PGPASSWORD=echo psql -h localhost -U echo -d echo_ramp -c "CREATE DATABASE echo_ramp_test;"
+
+      - name: Run migrations
+        run: npm run migrate
+
+      - name: Run tests
+        run: npm test
+
+      - name: Typecheck
+        run: npx tsc --noEmit

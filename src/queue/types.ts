@@ -5,6 +5,7 @@ export const QUEUE_NAMES = {
   INBOUND_SUMSUB: 'inbound-sumsub',
   INBOUND_BANK: 'inbound-bank-aggregator',
   INBOUND_LYDIAM: 'inbound-lydiam',
+  TRANSFER_CONFIRM: 'transfer-confirm',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -25,8 +26,14 @@ export interface OrderStatusJob {
   providerOrderId: string;
 }
 
+export interface TransferConfirmJob {
+  transferId: string;
+  txHash: string;
+}
+
 export type QueueJobPayload =
   | WebhookDeliveryJob
   | InboxJob
   | BcbDepositJob
-  | OrderStatusJob;
+  | OrderStatusJob
+  | TransferConfirmJob;

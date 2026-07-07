@@ -1,0 +1,238 @@
+import { getXrplMonitorAdapter } from '../adapters/xrpl-monitor.adapter.js';
+import { transfersRepo } from '../db/repositories/transfers.repo.js';
+import { sessionsRepo } from '../db/repositories/sessions.repo.js';
+import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { ledgerService } from './ledger.service.js';
+import { sessionStateMachine } from './session-state-machine.service.js';
+import { webhookDispatcherService } from './webhook-dispatcher.service.js';
+import { publishEvent } from '../queue/client.js';
+import { QUEUE_NAMES } from '../queue/types.js';
+import {
+  EchoTransfer,
+  LedgerEventType,
+  SessionDirection,
+  SessionState,
+  TransferStatus,
+} from '../types/index.js';
+import { AppError } from '../errors/app.error.js';
+
+export interface InitiateTransferInput {
+  sessionId: string;
+  userId: string;
+  integratorId: string;
+  sourceWalletId: string;
+  destinationWalletId: string;
+  amount: string;
+}
+
+export class TransferService {
+  async initiateTransfer(input: InitiateTransferInput): Promise<EchoTransfer> {
+    const session = await sessionsRepo.findById(input.sessionId);
+    if (!session || session.userId !== input.userId) {
+      throw new TransferError('session_not_found', 'Session not found', 404);
+    }
+
+    if (session.direction !== SessionDirection.WalletToWallet) {
+      throw new TransferError(
+        'invalid_direction',
+        'Transfers are only available for wallet-to-wallet sessions',
+        422,
+      );
+    }
+
+    const existing = await transfersRepo.findBySessionId(input.sessionId);
+    if (existing && existing.status !== TransferStatus.Failed) {
+      throw new TransferError('transfer_exists', 'A transfer already exists for this session', 409);
+    }
+
+    const sourceWallet = await walletsRepo.findById(input.sourceWalletId);
+    const destinationWallet = await walletsRepo.findById(input.destinationWalletId);
+
+    if (
+      !sourceWallet ||
+      !destinationWallet ||
+      sourceWallet.userId !== input.userId ||
+      destinationWallet.userId !== input.userId
+    ) {
+      throw new TransferError('wallet_not_found', 'Source or destination wallet not found', 404);
+    }
+
+    if (sourceWallet.id === destinationWallet.id) {
+      throw new TransferError(
+        'invalid_wallets',
+        'Source and destination wallets must be different',
+        422,
+      );
+    }
+
+    const xrpl = getXrplMonitorAdapter();
+    if (!xrpl.validateAddress(sourceWallet.address) || !xrpl.validateAddress(destinationWallet.address)) {
+      throw new TransferError('invalid_wallet_address', 'Wallet address is not a valid XRPL address', 422);
+    }
+
+    const transfer = await transfersRepo.create({
+      sessionId: input.sessionId,
+      sourceWalletId: sourceWallet.id,
+      destinationWalletId: destinationWallet.id,
+      asset: session.sourceAsset,
+      amount: input.amount,
+      txHash: null,
+      status: TransferStatus.Pending,
+    });
+
+    return this.runWalletScreeningStub(transfer);
+  }
+
+  private async runWalletScreeningStub(transfer: EchoTransfer): Promise<EchoTransfer> {
+    const submitted = await transfersRepo.updateStatus(transfer.id, TransferStatus.Submitted);
+    const session = await sessionsRepo.findById(submitted.sessionId);
+    if (session) {
+      await webhookDispatcherService.dispatch(session.integratorId, {
+        eventType: 'transfer_screening_passed',
+        sessionId: session.id,
+        data: {
+          transfer_id: submitted.id,
+          source_wallet_id: submitted.sourceWalletId,
+          destination_wallet_id: submitted.destinationWalletId,
+          amount: submitted.amount,
+          asset: submitted.asset,
+        },
+        timestamp: new Date(),
+      });
+    }
+    return submitted;
+  }
+
+  async confirmTransfer(
+    transferId: string,
+    sessionId: string,
+    userId: string,
+    txHash: string,
+  ): Promise<EchoTransfer> {
+    const transfer = await transfersRepo.findByIdForSession(transferId, sessionId);
+    if (!transfer) {
+      throw new TransferError('transfer_not_found', 'Transfer not found', 404);
+    }
+
+    const session = await sessionsRepo.findById(sessionId);
+    if (!session || session.userId !== userId) {
+      throw new TransferError('transfer_not_found', 'Transfer not found', 404);
+    }
+
+    if (transfer.status !== TransferStatus.Submitted) {
+      throw new TransferError(
+        'invalid_transfer_state',
+        `Transfer must be in screening_passed state, got ${transfer.status}`,
+        409,
+      );
+    }
+
+    await transfersRepo.updateStatus(transferId, TransferStatus.Submitted, txHash);
+
+    await publishEvent(QUEUE_NAMES.TRANSFER_CONFIRM, { transferId, txHash });
+
+    const updated = await transfersRepo.findById(transferId);
+    if (!updated) {
+      throw new TransferError('transfer_not_found', 'Transfer not found', 404);
+    }
+    return updated;
+  }
+
+  async getTransfer(transferId: string, sessionId: string): Promise<EchoTransfer | null> {
+    return transfersRepo.findByIdForSession(transferId, sessionId);
+  }
+}
+
+export async function processTransferConfirmation(input: {
+  transferId: string;
+  txHash: string;
+}): Promise<void> {
+  const transfer = await transfersRepo.findById(input.transferId);
+  if (!transfer || transfer.status === TransferStatus.Confirmed) {
+    return;
+  }
+
+  const session = await sessionsRepo.findById(transfer.sessionId);
+  if (!session) {
+    return;
+  }
+
+  const sourceWallet = await walletsRepo.findById(transfer.sourceWalletId);
+  const destinationWallet = await walletsRepo.findById(transfer.destinationWalletId);
+  if (!sourceWallet || !destinationWallet) {
+    await transfersRepo.updateStatus(transfer.id, TransferStatus.Failed, input.txHash);
+    return;
+  }
+
+  const xrpl = getXrplMonitorAdapter();
+  const verification = await xrpl.verifyTransferTransaction(
+    input.txHash,
+    sourceWallet.address,
+    destinationWallet.address,
+    transfer.amount,
+  );
+
+  if (!verification.valid) {
+    await transfersRepo.updateStatus(transfer.id, TransferStatus.Failed, input.txHash);
+    await webhookDispatcherService.dispatch(session.integratorId, {
+      eventType: 'failed',
+      sessionId: session.id,
+      data: {
+        transfer_id: transfer.id,
+        reason: verification.reason ?? 'tx_verification_failed',
+      },
+      timestamp: new Date(),
+    });
+    return;
+  }
+
+  await transfersRepo.updateStatus(transfer.id, TransferStatus.Confirmed, input.txHash);
+
+  await ledgerService.appendEvent({
+    sessionId: session.id,
+    eventType: LedgerEventType.InternalTransfer,
+    asset: transfer.asset,
+    amount: transfer.amount,
+    counterparty: 'xrpl',
+    referenceId: input.txHash,
+    metadata: {
+      source_wallet_id: transfer.sourceWalletId,
+      destination_wallet_id: transfer.destinationWalletId,
+      source_address: sourceWallet.address,
+      destination_address: destinationWallet.address,
+      executed_by: 'user',
+    },
+  });
+
+  if (session.state !== SessionState.Completed) {
+    try {
+      await sessionStateMachine.transition(session.id, SessionState.Completed, 'transfer_completed', {
+        transfer_id: transfer.id,
+        tx_hash: input.txHash,
+      });
+    } catch {
+      // Session may already be terminal from a concurrent confirm
+    }
+  }
+
+  await webhookDispatcherService.dispatch(session.integratorId, {
+    eventType: 'transfer_completed',
+    sessionId: session.id,
+    data: {
+      transfer_id: transfer.id,
+      tx_hash: input.txHash,
+      amount: transfer.amount,
+      asset: transfer.asset,
+    },
+    timestamp: new Date(),
+  });
+}
+
+export class TransferError extends AppError {
+  constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
+    super(code, message, statusCode, undefined, details);
+    this.name = 'TransferError';
+  }
+}
+
+export const transferService = new TransferService();

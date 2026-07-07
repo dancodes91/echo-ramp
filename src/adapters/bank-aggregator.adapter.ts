@@ -1,6 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 import { config } from '../config/index.js';
+import { usePlaidLiveHttp } from '../lib/adapter-mode.js';
 import {
   AdapterError,
   BankAggregatorAdapter,
@@ -22,7 +23,7 @@ export class PlaidAdapter implements BankAggregatorAdapter {
   }
 
   private get isLive(): boolean {
-    return Boolean(config.PLAID_CLIENT_ID && config.PLAID_SECRET);
+    return usePlaidLiveHttp();
   }
 
   async createLinkToken(userId: string, corridor: string): Promise<LinkTokenResult> {
@@ -144,13 +145,65 @@ export class PlaidAdapter implements BankAggregatorAdapter {
       };
     }
 
-    // Plaid Transfer / Payment Initiation — structure for future live wiring
-    throw new AdapterError(
-      'Plaid payment authorization requires transfer product setup',
-      this.provider,
-      'payment_not_configured',
-      501,
-    );
+    const authorizationResponse = await fetch(`${this.baseUrl}/transfer/authorization/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: config.PLAID_CLIENT_ID,
+        secret: config.PLAID_SECRET,
+        access_token: input.accessToken,
+        type: 'debit',
+        network: 'ach',
+        ach_class: 'ppd',
+        amount: input.amount,
+        user: {
+          legal_name: 'Echo Ramp User',
+        },
+        idempotency_key: input.reference,
+      }),
+    });
+
+    if (!authorizationResponse.ok) {
+      throw await this.toAdapterError(authorizationResponse, 'transfer_authorization_failed');
+    }
+
+    const authorization = (await authorizationResponse.json()) as {
+      authorization: { id: string };
+    };
+
+    const linkResponse = await fetch(`${this.baseUrl}/link/token/create`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: config.PLAID_CLIENT_ID,
+        secret: config.PLAID_SECRET,
+        client_name: 'Echo Ramp',
+        language: 'en',
+        country_codes: ['US'],
+        user: { client_user_id: input.reference },
+        products: ['transfer'],
+        transfer: {
+          authorization_id: authorization.authorization.id,
+        },
+      }),
+    });
+
+    if (!linkResponse.ok) {
+      throw await this.toAdapterError(linkResponse, 'transfer_link_token_failed');
+    }
+
+    const linkBody = (await linkResponse.json()) as {
+      link_token: string;
+      expiration: string;
+    };
+
+    return {
+      provider: this.provider,
+      sessionUrl: `https://cdn.plaid.com/link/v2/stable/link.html?token=${encodeURIComponent(linkBody.link_token)}`,
+      paymentIntentId: authorization.authorization.id,
+      linkToken: linkBody.link_token,
+      expiresAt: new Date(linkBody.expiration),
+    };
   }
 
   verifyWebhookSignature(rawBody: string, signature: string | undefined): boolean {

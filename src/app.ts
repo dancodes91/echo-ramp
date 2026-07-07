@@ -6,6 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import { config } from './config/index.js';
 import { query } from './db/client.js';
 import { registerAuthMiddleware, registerRawBodyParser } from './middleware/auth.js';
+import { registerClientRateLimit } from './middleware/client-rate-limit.js';
 import { registerErrorHandler } from './middleware/errors.js';
 import { registerIdempotencyMiddleware } from './middleware/idempotency.js';
 import { registerNonCustodyGuard } from './middleware/non-custody-guard.js';
@@ -51,6 +52,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   registerRawBodyParser(app);
   registerNonCustodyGuard(app);
   registerAuthMiddleware(app);
+  registerClientRateLimit(app);
   registerRequestContext(app);
   registerIdempotencyMiddleware(app);
   registerErrorHandler(app);

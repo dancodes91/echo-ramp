@@ -7,6 +7,8 @@ describe('webhook-events', () => {
   it('maps internal events to canonical names', () => {
     expect(toCanonicalEventType('compliance_pending')).toBe('order.submitted');
     expect(toCanonicalEventType('order_filled')).toBe('order.filled');
+    expect(toCanonicalEventType('transfer_completed')).toBe('transfer.completed');
+    expect(toCanonicalEventType('transfer_screening_passed')).toBe('transfer.screening_passed');
   });
 
   it('matches subscriptions with empty events list to all events', () => {

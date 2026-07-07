@@ -26,6 +26,28 @@ export class TransfersRepository {
     return mapTransfer(result.rows[0]);
   }
 
+  async findByIdForSession(id: string, sessionId: string): Promise<EchoTransfer | null> {
+    const result = await query(
+      'SELECT * FROM transfers WHERE id = $1 AND session_id = $2',
+      [id, sessionId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapTransfer(result.rows[0]);
+  }
+
+  async findBySessionId(sessionId: string): Promise<EchoTransfer | null> {
+    const result = await query(
+      `SELECT * FROM transfers WHERE session_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [sessionId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapTransfer(result.rows[0]);
+  }
+
   async create(input: Omit<EchoTransfer, 'id' | 'createdAt' | 'updatedAt'>): Promise<EchoTransfer> {
     const result = await query(
       `INSERT INTO transfers (
@@ -44,6 +66,26 @@ export class TransfersRepository {
         input.status,
       ],
     );
+    return mapTransfer(result.rows[0]);
+  }
+
+  async updateStatus(
+    id: string,
+    status: TransferStatus,
+    txHash?: string | null,
+  ): Promise<EchoTransfer> {
+    const result = await query(
+      `UPDATE transfers
+       SET status = $2,
+           tx_hash = COALESCE($3, tx_hash),
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, status, txHash ?? null],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Transfer not found: ${id}`);
+    }
     return mapTransfer(result.rows[0]);
   }
 }
