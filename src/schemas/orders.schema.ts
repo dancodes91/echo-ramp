@@ -1,0 +1,13 @@
+import { z } from 'zod';
+
+export const submitOrderSchema = z.object({
+  quote_id: z.string().uuid(),
+});
+
+export const orderIdParamsSchema = z.object({
+  orderId: z.string().uuid(),
+});
+
+export const bankPayoutSchema = z.object({
+  bank_link_id: z.string().uuid().optional(),
+});

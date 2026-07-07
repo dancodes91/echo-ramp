@@ -1,7 +1,7 @@
+import { AppError } from '../errors/app.error.js';
 import { getRoutingAdapter } from '../adapters/index.js';
 import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
-import { SessionStateError } from '../errors/session-state.error.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { EchoQuote, QuoteStatus, RoutingProvider, SessionState } from '../types/index.js';
 
@@ -90,19 +90,11 @@ export class QuoteService {
   }
 }
 
-export class QuoteError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    public readonly statusCode: number,
-  ) {
-    super(message);
+export class QuoteError extends AppError {
+  constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
+    super(code, message, statusCode, undefined, details);
     this.name = 'QuoteError';
   }
-}
-
-export function mapSessionStateError(err: SessionStateError): QuoteError {
-  return new QuoteError(err.code, err.message, err.statusCode);
 }
 
 export const quoteService = new QuoteService();

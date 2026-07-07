@@ -1,4 +1,5 @@
 import { EchoSession, SessionDirection, SessionState } from '../types/index.js';
+import { AppError } from '../errors/app.error.js';
 import { signClientToken } from '../lib/jwt.js';
 import { inferCorridor, initialSessionState, toCreateSessionResponse } from '../lib/session-response.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
@@ -111,13 +112,9 @@ export class SessionService {
   }
 }
 
-export class SessionError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    public readonly statusCode: number,
-  ) {
-    super(message);
+export class SessionError extends AppError {
+  constructor(code: string, message: string, statusCode: number) {
+    super(code, message, statusCode);
     this.name = 'SessionError';
   }
 }

@@ -95,6 +95,24 @@ export class SessionsRepository {
     );
     return result.rows.map(mapSession);
   }
+
+  async mergeMetadata(id: string, patch: Record<string, unknown>): Promise<void> {
+    await query(
+      `UPDATE sessions
+       SET metadata = metadata || $2::jsonb, updated_at = NOW()
+       WHERE id = $1`,
+      [id, JSON.stringify(patch)],
+    );
+  }
+
+  async mergeMetadataForUser(userId: string, patch: Record<string, unknown>): Promise<void> {
+    await query(
+      `UPDATE sessions
+       SET metadata = metadata || $2::jsonb, updated_at = NOW()
+       WHERE user_id = $1 AND state NOT IN ('completed', 'failed', 'cancelled')`,
+      [userId, JSON.stringify(patch)],
+    );
+  }
 }
 
 export const sessionsRepo = new SessionsRepository();

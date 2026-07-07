@@ -1,5 +1,6 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
+import { UnauthorizedError } from '../../errors/app.error.js';
 import { complianceService } from '../../services/compliance.service.js';
 
 export const clientKycRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
@@ -10,12 +11,11 @@ export const clientKycRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
   });
 
   app.get('/status', async (request, reply) => {
-    const sessionAuth = request.session;
-    if (!sessionAuth) {
-      return reply.status(401).send({ error: { code: 'unauthorized', message: 'Unauthorized' } });
+    if (!request.session) {
+      throw new UnauthorizedError();
     }
 
-    const kyc = await complianceService.getKycStatus(sessionAuth.userId);
+    const kyc = await complianceService.getKycStatus(request.session.userId);
 
     return reply.status(200).send({
       status: kyc?.status ?? 'pending',

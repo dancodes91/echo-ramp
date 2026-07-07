@@ -1,3 +1,4 @@
+import { AppError } from '../errors/app.error.js';
 import { getRoutingAdapter } from '../adapters/index.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
 import { quotesRepo } from '../db/repositories/quotes.repo.js';
@@ -106,13 +107,9 @@ export class OrderService {
   }
 }
 
-export class OrderError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    public readonly statusCode: number,
-  ) {
-    super(message);
+export class OrderError extends AppError {
+  constructor(code: string, message: string, statusCode: number) {
+    super(code, message, statusCode);
     this.name = 'OrderError';
   }
 }

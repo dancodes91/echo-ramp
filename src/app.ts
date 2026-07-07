@@ -4,9 +4,13 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 
 import { config } from './config/index.js';
+import { query } from './db/client.js';
 import { registerAuthMiddleware, registerRawBodyParser } from './middleware/auth.js';
+import { registerErrorHandler } from './middleware/errors.js';
 import { registerIdempotencyMiddleware } from './middleware/idempotency.js';
 import { registerNonCustodyGuard } from './middleware/non-custody-guard.js';
+import { registerRequestContext } from './middleware/request-context.js';
+import { getRedisClient } from './queue/client.js';
 
 import { serverSessionRoutes } from './api/server/sessions.js';
 import { serverUserRoutes } from './api/server/users.js';
@@ -46,13 +50,42 @@ export async function buildApp(): Promise<FastifyInstance> {
   registerRawBodyParser(app);
   registerNonCustodyGuard(app);
   registerAuthMiddleware(app);
+  registerRequestContext(app);
   registerIdempotencyMiddleware(app);
+  registerErrorHandler(app);
 
-  app.get('/health', async () => ({
-    status: 'ok',
-    service: 'echo-ramp',
-    env: config.NODE_ENV,
-  }));
+  app.get('/health', async (_request, reply) => {
+    const checks: Record<string, 'ok' | 'error'> = {};
+
+    try {
+      await query('SELECT 1');
+      checks.database = 'ok';
+    } catch {
+      checks.database = 'error';
+    }
+
+    if (config.QUEUE_ENABLED) {
+      try {
+        const redis = getRedisClient();
+        if (redis.status !== 'ready') {
+          await redis.connect();
+        }
+        await redis.ping();
+        checks.redis = 'ok';
+      } catch {
+        checks.redis = 'error';
+      }
+    }
+
+    const healthy = Object.values(checks).every((value) => value === 'ok');
+
+    return reply.status(healthy ? 200 : 503).send({
+      status: healthy ? 'ok' : 'degraded',
+      service: 'echo-ramp',
+      env: config.NODE_ENV,
+      checks,
+    });
+  });
 
   await app.register(serverSessionRoutes, { prefix: '/v1/server/sessions' });
   await app.register(serverUserRoutes, { prefix: '/v1/server/users' });

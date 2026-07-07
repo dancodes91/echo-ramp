@@ -1,9 +1,13 @@
 import { CompliancePack } from '../adapters/adapter.types.js';
 import { getComplianceHandoffAdapter } from '../adapters/index.js';
 import { getFiatRailsAdapter } from '../adapters/index.js';
+import { config } from '../config/index.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
+import { sessionsRepo } from '../db/repositories/sessions.repo.js';
+import { AppError } from '../errors/app.error.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
+import pino from 'pino';
 import {
   ComplianceSubmissionStatus,
   KycLevel,
@@ -11,6 +15,8 @@ import {
   NamedAccountStatus,
   SessionState,
 } from '../types/index.js';
+
+const log = pino({ level: config.LOG_LEVEL, name: 'compliance' });
 
 export interface KycRecord {
   userId: string;
@@ -165,8 +171,23 @@ export class ComplianceService {
           (s) => s.state === SessionState.NamedAccountPending,
         );
       }
-    } catch {
-      // BCB credentials not configured — remain in named_account_pending
+    } catch (err) {
+      log.warn({ err, userId }, 'BCB named account provision failed');
+      await sessionStateMachine.transitionEligibleSessionsForUser(
+        userId,
+        SessionState.NamedAccountPending,
+        'named_account_provision_failed',
+        (s) =>
+          s.state === SessionState.NamedAccountPending ||
+          s.state === SessionState.ComplianceHandoffOk,
+      );
+      await sessionsRepo.mergeMetadataForUser(userId, {
+        named_account_error: {
+          code: 'provider_unavailable',
+          retriable: true,
+          at: new Date().toISOString(),
+        },
+      });
     }
   }
 
@@ -212,13 +233,9 @@ export class ComplianceService {
   }
 }
 
-export class ComplianceError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    public readonly statusCode: number,
-  ) {
-    super(message);
+export class ComplianceError extends AppError {
+  constructor(code: string, message: string, statusCode: number) {
+    super(code, message, statusCode);
     this.name = 'ComplianceError';
   }
 }

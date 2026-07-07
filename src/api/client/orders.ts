@@ -1,65 +1,47 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
-import { SessionStateError } from '../../errors/session-state.error.js';
-import { OrderError, orderService } from '../../services/order.service.js';
-import { mapSessionStateError } from '../../services/quote.service.js';
+import { NotFoundError, UnauthorizedError } from '../../errors/app.error.js';
+import { parseBody, parseParams } from '../../lib/validate.js';
+import {
+  bankPayoutSchema,
+  orderIdParamsSchema,
+  submitOrderSchema,
+} from '../../schemas/orders.schema.js';
+import { orderService } from '../../services/order.service.js';
 
 export const clientOrderRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.post('/', async (request, reply) => {
-    const sessionAuth = request.session;
-    if (!sessionAuth) {
-      return reply.status(401).send({ error: { code: 'unauthorized', message: 'Unauthorized' } });
+    if (!request.session) {
+      throw new UnauthorizedError();
     }
 
-    const body = request.body as { quote_id?: string };
+    const body = parseBody(submitOrderSchema, request.body);
 
-    if (!body.quote_id) {
-      return reply.status(400).send({
-        error: { code: 'invalid_request', message: 'quote_id is required' },
-      });
-    }
+    const order = await orderService.submitOrder({
+      sessionId: request.session.sessionId,
+      quoteId: body.quote_id,
+      integratorId: request.session.integratorId,
+    });
 
-    try {
-      const order = await orderService.submitOrder({
-        sessionId: sessionAuth.sessionId,
-        quoteId: body.quote_id,
-        integratorId: sessionAuth.integratorId,
-      });
-
-      return reply.status(201).send({
-        order_id: order.id,
-        provider_order_id: order.providerOrderId,
-        status: order.status,
-        compliance_status: order.complianceStatus,
-        programme_deposit_address: order.programmeDepositAddress,
-      });
-    } catch (err) {
-      if (err instanceof OrderError) {
-        return reply.status(err.statusCode).send({
-          error: { code: err.code, message: err.message },
-        });
-      }
-      if (err instanceof SessionStateError) {
-        const mapped = mapSessionStateError(err);
-        return reply.status(mapped.statusCode).send({
-          error: { code: mapped.code, message: mapped.message },
-        });
-      }
-      throw err;
-    }
+    return reply.status(201).send({
+      order_id: order.id,
+      provider_order_id: order.providerOrderId,
+      status: order.status,
+      compliance_status: order.complianceStatus,
+      programme_deposit_address: order.programmeDepositAddress,
+    });
   });
 
   app.get('/:orderId', async (request, reply) => {
-    const sessionAuth = request.session;
-    if (!sessionAuth) {
-      return reply.status(401).send({ error: { code: 'unauthorized', message: 'Unauthorized' } });
+    if (!request.session) {
+      throw new UnauthorizedError();
     }
 
-    const { orderId } = request.params as { orderId: string };
+    const { orderId } = parseParams(orderIdParamsSchema, request.params);
     const order = await orderService.getOrder(orderId);
 
-    if (!order || order.sessionId !== sessionAuth.sessionId) {
-      return reply.status(404).send({ error: { code: 'not_found', message: 'Order not found' } });
+    if (!order || order.sessionId !== request.session.sessionId) {
+      throw new NotFoundError('Order not found');
     }
 
     return reply.status(200).send({
@@ -72,24 +54,14 @@ export const clientOrderRoutes: FastifyPluginAsync = async (app: FastifyInstance
   });
 
   app.post('/:orderId/bank-payout', async (request, reply) => {
-    const sessionAuth = request.session;
-    if (!sessionAuth) {
-      return reply.status(401).send({ error: { code: 'unauthorized', message: 'Unauthorized' } });
+    if (!request.session) {
+      throw new UnauthorizedError();
     }
 
-    const { orderId } = request.params as { orderId: string };
-    const body = request.body as { bank_link_id?: string };
+    const { orderId } = parseParams(orderIdParamsSchema, request.params);
+    const body = parseBody(bankPayoutSchema, request.body ?? {});
 
-    try {
-      const session = await orderService.initiateBankPayout(orderId, body.bank_link_id ?? '');
-      return reply.status(200).send(session);
-    } catch (err) {
-      if (err instanceof OrderError) {
-        return reply.status(err.statusCode).send({
-          error: { code: err.code, message: err.message },
-        });
-      }
-      throw err;
-    }
+    const session = await orderService.initiateBankPayout(orderId, body.bank_link_id ?? '');
+    return reply.status(200).send(session);
   });
 };

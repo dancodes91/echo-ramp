@@ -117,6 +117,8 @@ npm test
 ## Phase status
 
 - Session create/get wired to PostgreSQL with idempotency
+- Session state machine with guarded transitions and ledger audit events
+- RFC 7807 problem details on wired API routes
 - Lydiam/BCB adapter layer with stub implementations
 - Compliance handoff flow (Sumsub → pack → Lydiam)
 - BCB webhook inbox + deposit processor
