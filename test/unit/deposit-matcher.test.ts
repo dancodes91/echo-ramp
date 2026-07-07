@@ -4,6 +4,7 @@ import {
   matchDepositToOrder,
   normalizeFiatAmount,
   shouldFillOffRampOrder,
+  shouldSubmitOnRampOrder,
 } from '../../src/domain/deposit-matcher.js';
 import {
   ComplianceCheckpointStatus,
@@ -125,6 +126,27 @@ describe('deposit-matcher', () => {
     });
 
     expect(match).toBeNull();
+  });
+
+  it('identifies on-ramp deposit candidates awaiting routing submission', () => {
+    const session = makeSession({ direction: SessionDirection.OnRamp });
+    const order = makeOrder({
+      direction: 'on_ramp',
+      status: OrderStatus.PendingSubmission,
+      providerOrderId: null,
+      complianceStatus: null,
+      txHash: null,
+    });
+    const orders = new Map([[session.id, order]]);
+
+    const match = matchDepositToOrder([session], orders, {
+      amount: '25000.00',
+      currency: 'USD',
+    });
+
+    expect(match?.order.id).toBe('order-1');
+    expect(shouldSubmitOnRampOrder(match!)).toBe(true);
+    expect(shouldFillOffRampOrder(match!)).toBe(false);
   });
 
   it('picks the most recent order when multiple candidates match', () => {

@@ -1,6 +1,7 @@
 import {
   matchDepositToOrder,
   shouldFillOffRampOrder,
+  shouldSubmitOnRampOrder,
 } from '../../domain/deposit-matcher.js';
 import { namedAccountsRepo } from '../../db/repositories/named-accounts.repo.js';
 import { ordersRepo } from '../../db/repositories/orders.repo.js';
@@ -9,6 +10,7 @@ import { webhooksRepo } from '../../db/repositories/webhooks.repo.js';
 import { ledgerService } from '../../services/ledger.service.js';
 import { sessionStateMachine } from '../../services/session-state-machine.service.js';
 import { webhookDispatcherService } from '../../services/webhook-dispatcher.service.js';
+import { processOnRampFiatDeposit } from './on-ramp-deposit.processor.js';
 import {
   LedgerEventType,
   OrderStatus,
@@ -60,6 +62,10 @@ export async function processBcbDeposit(
     referenceId: deposit.transactionId,
     metadata: { iban: deposit.iban, correlationId: deposit.correlationId },
   });
+
+  if (shouldSubmitOnRampOrder(match)) {
+    await processOnRampFiatDeposit(match, deposit);
+  }
 
   if (shouldFillOffRampOrder(match)) {
     await ordersRepo.updateStatus(match.order.id, OrderStatus.Filled);

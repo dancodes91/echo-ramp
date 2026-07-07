@@ -125,6 +125,41 @@ export class OrdersRepository {
     }
     return mapOrder(result.rows[0]);
   }
+
+  async updateRoutingSubmission(
+    id: string,
+    input: {
+      providerOrderId: string;
+      programmeDepositAddress: string | null;
+      complianceStatus: ComplianceCheckpointStatus;
+      status: OrderStatus;
+      routingProvider: EchoOrder['routingProvider'];
+    },
+  ): Promise<EchoOrder> {
+    const result = await query(
+      `UPDATE orders
+       SET provider_order_id = $2,
+           programme_deposit_address = $3,
+           compliance_status = $4,
+           status = $5,
+           routing_provider = $6,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        input.providerOrderId,
+        input.programmeDepositAddress,
+        input.complianceStatus,
+        input.status,
+        input.routingProvider,
+      ],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Order not found: ${id}`);
+    }
+    return mapOrder(result.rows[0]);
+  }
 }
 
 export const ordersRepo = new OrdersRepository();

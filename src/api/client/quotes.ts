@@ -2,7 +2,7 @@
 
 import { NotFoundError, UnauthorizedError } from '../../errors/app.error.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
-import { acceptQuoteParamsSchema, requestQuoteSchema } from '../../schemas/quotes.schema.js';
+import { acceptQuoteBodySchema, acceptQuoteParamsSchema, requestQuoteSchema } from '../../schemas/quotes.schema.js';
 import { sessionsRepo } from '../../db/repositories/sessions.repo.js';
 import { quoteService } from '../../services/quote.service.js';
 
@@ -46,11 +46,29 @@ export const clientQuoteRoutes: FastifyPluginAsync = async (app: FastifyInstance
     }
 
     const { quoteId } = parseParams(acceptQuoteParamsSchema, request.params);
-    const quote = await quoteService.acceptQuote(quoteId, request.session.sessionId);
+    const body = parseBody(acceptQuoteBodySchema, request.body ?? {});
+
+    const result = await quoteService.acceptQuote(quoteId, request.session.sessionId, {
+      walletId: body.wallet_id,
+      bankLinkId: body.bank_link_id,
+      integratorId: request.session.integratorId,
+    });
+
+    if ('order' in result) {
+      return reply.status(201).send({
+        quote_id: result.quote.id,
+        status: result.quote.status,
+        order_id: result.order.order.id,
+        order_status: result.order.order.status,
+        payment_authorisation_id: result.order.paymentAuthorisationId,
+        link_token: result.order.linkToken,
+        session_url: result.order.sessionUrl,
+      });
+    }
 
     return reply.status(200).send({
-      quote_id: quote.id,
-      status: quote.status,
+      quote_id: result.id,
+      status: result.status,
     });
   });
 };

@@ -93,6 +93,18 @@ class LydiamRoutingAdapter implements RoutingAdapter {
     }
   }
 
+  static setOrderFilled(providerOrderId: string, txHash: string): void {
+    const stored = orderStore.get(providerOrderId);
+    if (stored) {
+      orderStore.set(providerOrderId, {
+        ...stored,
+        status: 'filled',
+        complianceStatus: 'cleared',
+        txHash,
+      });
+    }
+  }
+
   static clearTestStore(): void {
     orderStore.clear();
   }

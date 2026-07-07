@@ -10,3 +10,8 @@ export const requestQuoteSchema = z.object({
 export const acceptQuoteParamsSchema = z.object({
   quoteId: z.string().uuid(),
 });
+
+export const acceptQuoteBodySchema = z.object({
+  wallet_id: z.string().uuid().optional(),
+  bank_link_id: z.string().uuid().optional(),
+});

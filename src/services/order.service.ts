@@ -30,7 +30,124 @@ export interface SubmitOrderInput {
   integratorId: string;
 }
 
+export interface CreateOnRampOrderInput {
+  sessionId: string;
+  quoteId: string;
+  integratorId: string;
+  walletId?: string;
+  bankLinkId?: string;
+}
+
 export class OrderService {
+  async createPendingOnRampOrder(input: CreateOnRampOrderInput): Promise<{
+    order: EchoOrder;
+    paymentAuthorisationId: string;
+    linkToken: string;
+    sessionUrl: string;
+  }> {
+    const session = await sessionsRepo.findById(input.sessionId);
+    if (!session) {
+      throw new OrderError('session_not_found', 'Session not found', 404);
+    }
+
+    if (session.direction !== SessionDirection.OnRamp) {
+      throw new OrderError('invalid_direction', 'Pending on-ramp orders require an on-ramp session', 422);
+    }
+
+    const quote = await quotesRepo.findById(input.quoteId);
+    if (!quote || quote.sessionId !== input.sessionId) {
+      throw new OrderError('quote_not_found', 'Quote not found', 404);
+    }
+
+    if (quote.direction !== 'on_ramp') {
+      throw new OrderError('invalid_quote_direction', 'Quote direction must be on_ramp', 422);
+    }
+
+    if (quote.status !== QuoteStatus.Accepted) {
+      throw new OrderError('quote_invalid', 'Quote must be accepted before creating an on-ramp order', 422);
+    }
+
+    const existing = await ordersRepo.findBySessionId(input.sessionId);
+    if (existing) {
+      throw new OrderError('order_exists', 'An order already exists for this session', 409);
+    }
+
+    const wallet = input.walletId
+      ? await walletsRepo.findById(input.walletId)
+      : await walletsRepo.findPrimaryByUserId(session.userId);
+
+    if (!wallet || wallet.userId !== session.userId) {
+      throw new OrderError('wallet_required', 'A destination wallet is required for on-ramp orders', 422);
+    }
+
+    const bankLink = input.bankLinkId
+      ? await bankLinksRepo.findById(input.bankLinkId)
+      : await bankLinkService.getPrimaryLinkedAccount(session.userId);
+
+    if (!bankLink || bankLink.userId !== session.userId || bankLink.status !== 'linked') {
+      throw new OrderError('bank_link_required', 'A linked bank account is required for on-ramp funding', 422);
+    }
+
+    const order = await ordersRepo.create({
+      sessionId: input.sessionId,
+      quoteId: input.quoteId,
+      providerOrderId: null,
+      direction: 'on_ramp',
+      fiatAmount: quote.fiatAmount,
+      cryptoAmount: quote.cryptoAmount,
+      userWalletId: wallet.id,
+      routingProvider: null,
+      complianceStatus: null,
+      programmeDepositAddress: null,
+      status: OrderStatus.PendingSubmission,
+      txHash: null,
+      filledAt: null,
+      settledAt: null,
+      failureReason: null,
+    });
+
+    const currency = session.amountCurrency ?? 'USD';
+    const adapter = getBankAggregatorAdapter(bankLink.provider);
+    const accessToken = bankLinkService.getDecryptedAccessToken(bankLink);
+    const authSession = await adapter.createPaymentAuthorization({
+      accessToken,
+      amount: quote.fiatAmount,
+      currency,
+      reference: order.id,
+    });
+
+    const authorisation = await paymentAuthorisationsRepo.create({
+      orderId: order.id,
+      userId: session.userId,
+      bankLinkId: bankLink.id,
+      provider: bankLink.provider,
+      paymentIntentId: authSession.paymentIntentId,
+      amount: quote.fiatAmount,
+      currency,
+      status: PaymentAuthorisationStatus.Initiated,
+    });
+
+    await sessionStateMachine.transition(input.sessionId, SessionState.OrderPending, 'order_submitted');
+
+    await webhookDispatcherService.dispatch(input.integratorId, {
+      eventType: 'quote_accepted',
+      sessionId: input.sessionId,
+      data: {
+        order_id: order.id,
+        quote_id: quote.id,
+        payment_authorisation_id: authorisation.id,
+      },
+      timestamp: new Date(),
+    });
+
+    return {
+      order,
+      paymentAuthorisationId: authorisation.id,
+      linkToken: authSession.linkToken ?? authSession.paymentIntentId,
+      sessionUrl: authSession.sessionUrl,
+    };
+  }
+
   async submitOrder(input: SubmitOrderInput): Promise<EchoOrder> {
     const session = await sessionsRepo.findById(input.sessionId);
     if (!session) {
@@ -40,6 +157,14 @@ export class OrderService {
     const quote = await quotesRepo.findById(input.quoteId);
     if (!quote || quote.sessionId !== input.sessionId) {
       throw new OrderError('quote_not_found', 'Quote not found', 404);
+    }
+
+    if (quote.direction === 'on_ramp') {
+      throw new OrderError(
+        'use_quote_accept',
+        'On-ramp orders are created when the quote is accepted; use POST /client/quotes/{id}/accept',
+        422,
+      );
     }
 
     if (quote.status !== QuoteStatus.Accepted && quote.status !== QuoteStatus.Ready) {
@@ -59,16 +184,11 @@ export class OrderService {
     }
 
     let userWalletId: string | null = null;
-    if (quote.direction === 'off_ramp') {
-      const wallet = await walletsRepo.findPrimaryByUserId(session.userId);
-      if (!wallet) {
-        throw new OrderError('wallet_required', 'A registered wallet is required for off-ramp orders', 422);
-      }
-      userWalletId = wallet.id;
-    } else if (quote.direction === 'on_ramp') {
-      const wallet = await walletsRepo.findPrimaryByUserId(session.userId);
-      userWalletId = wallet?.id ?? null;
+    const wallet = await walletsRepo.findPrimaryByUserId(session.userId);
+    if (!wallet) {
+      throw new OrderError('wallet_required', 'A registered wallet is required for off-ramp orders', 422);
     }
+    userWalletId = wallet.id;
 
     const routing = getRoutingAdapter();
     const orderResponse = await routing.submitOrder({

@@ -28,6 +28,7 @@ export type TransitionReason =
   | 'fiat_deposit_matched'
   | 'order_filled'
   | 'payout_completed'
+  | 'crypto_sent'
   | 'manual_admin';
 
 const TERMINAL_STATES = new Set<SessionState>([

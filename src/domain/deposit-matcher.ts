@@ -100,6 +100,14 @@ export function matchDepositToOrder(
   return candidates[0] ?? null;
 }
 
+export function shouldSubmitOnRampOrder(candidate: DepositCandidate): boolean {
+  return (
+    candidate.session.direction === SessionDirection.OnRamp &&
+    candidate.order.status === OrderStatus.PendingSubmission &&
+    candidate.order.providerOrderId === null
+  );
+}
+
 export function shouldFillOffRampOrder(candidate: DepositCandidate): boolean {
   return (
     candidate.session.direction === SessionDirection.OffRamp &&

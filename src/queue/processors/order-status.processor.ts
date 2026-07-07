@@ -7,7 +7,6 @@ import { webhookDispatcherService } from '../../services/webhook-dispatcher.serv
 import {
   ComplianceCheckpointStatus,
   OrderStatus,
-  SessionDirection,
   SessionState,
 } from '../../types/index.js';
 
@@ -51,13 +50,6 @@ export async function processOrderStatusUpdate(payload: OrderStatusPayload): Pro
       OrderStatus.Failed,
     );
     await sessionStateMachine.transition(order.sessionId, SessionState.Failed, 'compliance_rejected');
-  } else if (status.status === 'filled' && session?.direction === SessionDirection.OnRamp) {
-    await ordersRepo.updateComplianceStatus(
-      order.id,
-      ComplianceCheckpointStatus.Cleared,
-      OrderStatus.Filled,
-    );
-    await sessionStateMachine.transition(order.sessionId, SessionState.OrderFilled, 'order_filled');
   }
 }
 

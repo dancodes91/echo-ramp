@@ -4,7 +4,8 @@ import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
-import { EchoQuote, QuoteStatus, RoutingProvider, SessionState } from '../types/index.js';
+import { EchoQuote, QuoteStatus, RoutingProvider, SessionDirection, SessionState } from '../types/index.js';
+import { orderService } from './order.service.js';
 
 export interface RequestQuoteInput {
   sessionId: string;
@@ -81,7 +82,17 @@ export class QuoteService {
     return quote;
   }
 
-  async acceptQuote(quoteId: string, sessionId: string): Promise<EchoQuote> {
+  async acceptQuote(
+    quoteId: string,
+    sessionId: string,
+    options?: { walletId?: string; bankLinkId?: string; integratorId?: string },
+  ): Promise<
+    | EchoQuote
+    | {
+        quote: EchoQuote;
+        order: Awaited<ReturnType<typeof orderService.createPendingOnRampOrder>>;
+      }
+  > {
     const quote = await quotesRepo.findById(quoteId);
     if (!quote || quote.sessionId !== sessionId) {
       throw new QuoteError('quote_not_found', 'Quote not found', 404);
@@ -91,7 +102,39 @@ export class QuoteService {
       throw new QuoteError('quote_expired', 'Quote has expired', 410);
     }
 
-    return quotesRepo.updateStatus(quoteId, QuoteStatus.Accepted);
+    const session = await sessionsRepo.findById(sessionId);
+    if (!session) {
+      throw new QuoteError('session_not_found', 'Session not found', 404);
+    }
+
+    const accepted = await quotesRepo.updateStatus(quoteId, QuoteStatus.Accepted);
+
+    if (session.direction === SessionDirection.OnRamp) {
+      if (!options?.integratorId) {
+        throw new QuoteError('integrator_required', 'Integrator context is required', 500);
+      }
+
+      const onRampOrder = await orderService.createPendingOnRampOrder({
+        sessionId,
+        quoteId,
+        integratorId: options.integratorId,
+        walletId: options.walletId,
+        bankLinkId: options.bankLinkId,
+      });
+
+      return { quote: accepted, order: onRampOrder };
+    }
+
+    if (options?.integratorId) {
+      await webhookDispatcherService.dispatch(options.integratorId, {
+        eventType: 'quote_accepted',
+        sessionId,
+        data: { quote_id: accepted.id },
+        timestamp: new Date(),
+      });
+    }
+
+    return accepted;
   }
 
   async getActiveQuote(sessionId: string): Promise<EchoQuote | null> {
