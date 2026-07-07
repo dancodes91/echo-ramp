@@ -1,0 +1,103 @@
+import { AppError } from '../errors/app.error.js';
+import { isValidXrplClassicAddress } from '../lib/xrpl-address.js';
+import { sessionsRepo } from '../db/repositories/sessions.repo.js';
+import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { sessionStateMachine } from './session-state-machine.service.js';
+import { SessionDirection, SessionState, UserWallet } from '../types/index.js';
+
+export interface RegisterWalletInput {
+  userId: string;
+  sessionId: string;
+  address: string;
+  chain: string;
+  asset?: string;
+}
+
+export class WalletService {
+  async listWallets(userId: string): Promise<UserWallet[]> {
+    return walletsRepo.findByUserId(userId);
+  }
+
+  async registerWallet(input: RegisterWalletInput): Promise<UserWallet> {
+    const session = await sessionsRepo.findById(input.sessionId);
+    if (!session || session.userId !== input.userId) {
+      throw new WalletError('session_not_found', 'Session not found', 404);
+    }
+
+    const chain = input.chain.toUpperCase();
+    if (chain !== 'XRPL') {
+      throw new WalletError('unsupported_chain', `Chain ${chain} is not supported in v1`, 422);
+    }
+
+    if (!isValidXrplClassicAddress(input.address)) {
+      throw new WalletError('invalid_address', 'Invalid XRPL wallet address', 422);
+    }
+
+    const existing = await walletsRepo.findByUserAndAddress(
+      input.userId,
+      input.address,
+      chain,
+    );
+    if (existing) {
+      await this.unlockQuoteIfNeeded(session.id, session.state, session.direction);
+      return existing;
+    }
+
+    const asset =
+      input.asset ??
+      (session.direction === SessionDirection.OnRamp
+        ? session.targetAsset
+        : session.sourceAsset);
+
+    const wallet = await walletsRepo.create({
+      userId: input.userId,
+      address: input.address,
+      chain,
+      asset,
+    });
+
+    await this.unlockQuoteIfNeeded(session.id, session.state, session.direction);
+    return wallet;
+  }
+
+  async getPrimaryWallet(userId: string): Promise<UserWallet | null> {
+    return walletsRepo.findPrimaryByUserId(userId);
+  }
+
+  private async unlockQuoteIfNeeded(
+    sessionId: string,
+    state: SessionState,
+    direction: SessionDirection,
+  ): Promise<void> {
+    if (state !== SessionState.WalletRequired) {
+      return;
+    }
+
+    const needsWallet =
+      direction === SessionDirection.OffRamp ||
+      direction === SessionDirection.OnRamp ||
+      direction === SessionDirection.WalletToWallet;
+
+    if (!needsWallet) {
+      return;
+    }
+
+    try {
+      await sessionStateMachine.transition(sessionId, SessionState.QuoteRequested, 'wallet_registered');
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'invalid_transition') {
+        return;
+      }
+      throw err;
+    }
+  }
+}
+
+export class WalletError extends AppError {
+  constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
+    super(code, message, statusCode, undefined, details);
+    this.name = 'WalletError';
+  }
+}
+
+export const walletService = new WalletService();

@@ -3,6 +3,7 @@ import { getRoutingAdapter } from '../adapters/index.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
 import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
+import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import {
@@ -37,6 +38,30 @@ export class OrderService {
       throw new OrderError('quote_invalid', 'Quote must be accepted before submitting order', 422);
     }
 
+    if (
+      session.state !== SessionState.QuoteReady &&
+      session.state !== SessionState.CompliancePending &&
+      session.state !== SessionState.OrderPending
+    ) {
+      throw new OrderError(
+        'invalid_session_state',
+        `Cannot submit order while session is in state ${session.state}`,
+        409,
+      );
+    }
+
+    let userWalletId: string | null = null;
+    if (quote.direction === 'off_ramp') {
+      const wallet = await walletsRepo.findPrimaryByUserId(session.userId);
+      if (!wallet) {
+        throw new OrderError('wallet_required', 'A registered wallet is required for off-ramp orders', 422);
+      }
+      userWalletId = wallet.id;
+    } else if (quote.direction === 'on_ramp') {
+      const wallet = await walletsRepo.findPrimaryByUserId(session.userId);
+      userWalletId = wallet?.id ?? null;
+    }
+
     const routing = getRoutingAdapter();
     const orderResponse = await routing.submitOrder({
       quoteId: quote.providerQuoteId ?? input.quoteId,
@@ -53,7 +78,7 @@ export class OrderService {
       direction: quote.direction,
       fiatAmount: quote.fiatAmount,
       cryptoAmount: quote.cryptoAmount,
-      userWalletId: null,
+      userWalletId,
       routingProvider: RoutingProvider.Lydiam,
       complianceStatus:
         orderResponse.complianceStatus === 'pending'
@@ -108,8 +133,8 @@ export class OrderService {
 }
 
 export class OrderError extends AppError {
-  constructor(code: string, message: string, statusCode: number) {
-    super(code, message, statusCode);
+  constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
+    super(code, message, statusCode, undefined, details);
     this.name = 'OrderError';
   }
 }

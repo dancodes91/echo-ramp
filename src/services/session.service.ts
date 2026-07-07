@@ -1,9 +1,12 @@
 import { EchoSession, SessionDirection, SessionState } from '../types/index.js';
 import { AppError } from '../errors/app.error.js';
 import { signClientToken } from '../lib/jwt.js';
-import { inferCorridor, initialSessionState, toCreateSessionResponse } from '../lib/session-response.js';
+import { inferCorridor, initialSessionState, toClientSessionResponse, toCreateSessionResponse } from '../lib/session-response.js';
+import { complianceRepo } from '../db/repositories/compliance.repo.js';
+import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { usersRepo } from '../db/repositories/users.repo.js';
+import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { TransitionReason } from '../domain/session-state-machine.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 
@@ -101,6 +104,45 @@ export class SessionService {
       return null;
     }
     return { session, integratorUserId: user.integratorUserId };
+  }
+
+  async getClientSessionView(
+    sessionId: string,
+    userId: string,
+    integratorId: string,
+    clientToken: string,
+  ): Promise<ReturnType<typeof toClientSessionResponse> | null> {
+    const session = await sessionsRepo.findById(sessionId);
+    if (!session || session.userId !== userId || session.integratorId !== integratorId) {
+      return null;
+    }
+
+    const [user, kycProfile, namedAccount, wallets] = await Promise.all([
+      usersRepo.findById(userId),
+      complianceRepo.findKycProfileByUserId(userId),
+      namedAccountsRepo.findByUserId(userId),
+      walletsRepo.findByUserId(userId),
+    ]);
+
+    return toClientSessionResponse({
+      session,
+      clientToken,
+      integratorUserId: user?.integratorUserId,
+      kyc: {
+        level: kycProfile?.level ?? null,
+        status: kycProfile?.status ?? null,
+      },
+      namedAccount: namedAccount
+        ? {
+            id: namedAccount.id,
+            account_identifier: namedAccount.accountIdentifier,
+            currency: namedAccount.currency,
+            provider: namedAccount.provider,
+            status: namedAccount.status,
+          }
+        : null,
+      wallets,
+    });
   }
 
   async transitionState(

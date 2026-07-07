@@ -1,4 +1,4 @@
-import { EchoSession, SessionState } from '../types/index.js';
+import { EchoSession, SessionState, UserWallet } from '../types/index.js';
 
 export function deriveRequiredActions(state: SessionState): string[] {
   switch (state) {
@@ -47,6 +47,33 @@ export interface SessionDetailApiResponse extends CreateSessionApiResponse {
   updated_at: string;
 }
 
+export interface SessionKycSummary {
+  level: string | null;
+  status: string | null;
+}
+
+export interface SessionNamedAccountSummary {
+  id: string;
+  account_identifier: string;
+  currency: string;
+  provider: string;
+  status: string;
+}
+
+export interface SessionWalletSummary {
+  id: string;
+  address: string;
+  chain: string;
+  asset: string;
+  status: 'approved';
+}
+
+export interface ClientSessionApiResponse extends SessionDetailApiResponse {
+  kyc: SessionKycSummary;
+  named_account: SessionNamedAccountSummary | null;
+  wallets: SessionWalletSummary[];
+}
+
 export function toCreateSessionResponse(
   session: EchoSession,
   clientToken: string,
@@ -78,6 +105,28 @@ export function toSessionDetailResponse(
     metadata: session.metadata,
     expires_at: session.expiresAt.toISOString(),
     updated_at: session.updatedAt.toISOString(),
+  };
+}
+
+export function toClientSessionResponse(input: {
+  session: EchoSession;
+  clientToken: string;
+  integratorUserId?: string;
+  kyc: SessionKycSummary;
+  namedAccount: SessionNamedAccountSummary | null;
+  wallets: UserWallet[];
+}): ClientSessionApiResponse {
+  return {
+    ...toSessionDetailResponse(input.session, input.clientToken, input.integratorUserId),
+    kyc: input.kyc,
+    named_account: input.namedAccount,
+    wallets: input.wallets.map((wallet) => ({
+      id: wallet.id,
+      address: wallet.address,
+      chain: wallet.chain,
+      asset: wallet.asset,
+      status: 'approved',
+    })),
   };
 }
 

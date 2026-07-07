@@ -88,8 +88,8 @@ describe('quote guards with strict session state machine', () => {
 
     expect(quoteResponse.statusCode).toBe(409);
     const body = quoteResponse.json();
-    expect(body.error_code).toBe('invalid_transition');
-    expect(body.type).toContain('invalid_transition');
+    expect(body.error_code).toBe('invalid_session_state');
+    expect(body.type).toContain('invalid_session_state');
     expect(body.detail).toContain('kyc_required');
   });
 });

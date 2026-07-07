@@ -13,6 +13,7 @@ import {
   KycLevel,
   KycStatus,
   NamedAccountStatus,
+  SessionDirection,
   SessionState,
 } from '../types/index.js';
 
@@ -114,12 +115,7 @@ export class ComplianceService {
   async provisionNamedAccountIfNeeded(userId: string, pack: CompliancePack): Promise<void> {
     const existing = await namedAccountsRepo.findByUserId(userId);
     if (existing?.status === NamedAccountStatus.Active) {
-      await sessionStateMachine.transitionEligibleSessionsForUser(
-        userId,
-        SessionState.BankLinkRequired,
-        'named_account_active',
-        (s) => s.state === SessionState.NamedAccountPending,
-      );
+      await this.transitionAfterNamedAccountActive(userId);
       return;
     }
 
@@ -164,12 +160,7 @@ export class ComplianceService {
       }
 
       if (result.status === 'active') {
-        await sessionStateMachine.transitionEligibleSessionsForUser(
-          userId,
-          SessionState.BankLinkRequired,
-          'named_account_active',
-          (s) => s.state === SessionState.NamedAccountPending,
-        );
+        await this.transitionAfterNamedAccountActive(userId);
       }
     } catch (err) {
       log.warn({ err, userId }, 'BCB named account provision failed');
@@ -189,6 +180,26 @@ export class ComplianceService {
         },
       });
     }
+  }
+
+  private async transitionAfterNamedAccountActive(userId: string): Promise<void> {
+    await sessionStateMachine.transitionEligibleSessionsForUser(
+      userId,
+      SessionState.WalletRequired,
+      'named_account_active',
+      (s) =>
+        s.state === SessionState.NamedAccountPending &&
+        s.direction === SessionDirection.OffRamp,
+    );
+
+    await sessionStateMachine.transitionEligibleSessionsForUser(
+      userId,
+      SessionState.BankLinkRequired,
+      'named_account_active',
+      (s) =>
+        s.state === SessionState.NamedAccountPending &&
+        s.direction !== SessionDirection.OffRamp,
+    );
   }
 
   async handleKycWebhook(payload: unknown): Promise<void> {

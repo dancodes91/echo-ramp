@@ -9,9 +9,12 @@ import { closePool, getPool } from '../../src/db/client.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { namedAccountsRepo } from '../../src/db/repositories/named-accounts.repo.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
+import { sessionStateMachine } from '../../src/services/session-state-machine.service.js';
 import { simulateComplianceCleared } from '../../src/queue/processors/order-status.processor.js';
 import { WebhookDispatcherService } from '../../src/services/webhook-dispatcher.service.js';
-import { NamedAccountStatus } from '../../src/types/index.js';
+import { NamedAccountStatus, SessionState } from '../../src/types/index.js';
+
+const TEST_WALLET = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
 
 let app: FastifyInstance;
 
@@ -121,6 +124,22 @@ describe('off-ramp corridor E2E (mocked Lydiam/BCB)', () => {
       bcbCorrelationId: `echo-${userId.slice(0, 8)}`,
       status: NamedAccountStatus.Active,
     });
+
+    await sessionStateMachine.transition(sessionId, SessionState.WalletRequired, 'named_account_active');
+
+    const walletResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/client/wallets',
+      headers: {
+        authorization: `Bearer ${clientToken}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        address: TEST_WALLET,
+        chain: 'XRPL',
+      },
+    });
+    expect(walletResponse.statusCode).toBe(201);
 
     const quoteResponse = await app.inject({
       method: 'POST',

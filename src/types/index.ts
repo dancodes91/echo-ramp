@@ -234,6 +234,15 @@ export interface EndUser {
   updatedAt: Date;
 }
 
+export interface UserWallet {
+  id: string;
+  userId: string;
+  address: string;
+  chain: string;
+  asset: string;
+  createdAt: Date;
+}
+
 export interface CompliancePackRecord {
   id: string;
   userId: string;

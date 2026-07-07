@@ -11,6 +11,7 @@
   LedgerEvent,
   NamedFiatAccount,
   RoutingProvider,
+  UserWallet,
 } from '../types/index.js';
 import type { QueryResultRow } from 'pg';
 
@@ -110,6 +111,17 @@ export function mapComplianceSubmission(row: QueryResultRow): ComplianceSubmissi
     status: row.status,
     submittedAt: row.submitted_at,
     resolvedAt: row.resolved_at,
+  };
+}
+
+export function mapUserWallet(row: QueryResultRow): UserWallet {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    address: row.address,
+    chain: row.chain,
+    asset: row.asset,
+    createdAt: row.created_at,
   };
 }
 

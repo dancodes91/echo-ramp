@@ -21,13 +21,17 @@ export class QuoteService {
 
     await quotesRepo.expireStaleBySessionId(input.sessionId);
 
-    if (session.state === SessionState.QuoteReady) {
-      await sessionStateMachine.transition(
-        input.sessionId,
-        SessionState.QuoteRequested,
-        'quote_requested',
+    const quotableStates = [SessionState.QuoteRequested, SessionState.QuoteReady];
+    if (!quotableStates.includes(session.state)) {
+      throw new QuoteError(
+        'invalid_session_state',
+        `Cannot request quote while session is in state ${session.state}`,
+        409,
+        { state: session.state, allowed_states: quotableStates },
       );
-    } else if (session.state !== SessionState.QuoteRequested) {
+    }
+
+    if (session.state === SessionState.QuoteReady) {
       await sessionStateMachine.transition(
         input.sessionId,
         SessionState.QuoteRequested,

@@ -56,6 +56,7 @@ const BASE_TRANSITIONS: Record<SessionState, SessionState[]> = {
   ],
   [SessionState.NamedAccountPending]: [
     SessionState.BankLinkRequired,
+    SessionState.WalletRequired,
     SessionState.NamedAccountPending,
     SessionState.Failed,
     SessionState.Cancelled,
@@ -151,6 +152,14 @@ function checkPrerequisites(
   }
 
   if (to === SessionState.BankLinkRequired && !ctx.namedAccountActive) {
+    missing.push('named_account_active');
+  }
+
+  if (
+    to === SessionState.WalletRequired &&
+    from === SessionState.NamedAccountPending &&
+    !ctx.namedAccountActive
+  ) {
     missing.push('named_account_active');
   }
 
