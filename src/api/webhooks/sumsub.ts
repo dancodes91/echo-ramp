@@ -1,14 +1,28 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
-import { complianceService, ComplianceError } from '../../services/compliance.service.js';
+import {
+  handleSumsubWebhook,
+  SumsubWebhookError,
+} from '../../services/sumsub-webhook.service.js';
+import { ComplianceError } from '../../services/compliance.service.js';
 
 export const sumsubWebhookRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.post('/', async (request, reply) => {
     try {
-      await complianceService.handleKycWebhook(request.body);
-      return reply.status(200).send({ received: true });
+      const digest =
+        (request.headers['x-payload-digest'] as string | undefined) ??
+        (request.headers['X-Payload-Digest'] as string | undefined);
+      const rawBody = request.rawBody ?? JSON.stringify(request.body);
+      const result = await handleSumsubWebhook(rawBody, request.body, digest);
+
+      return reply.status(200).send({
+        received: true,
+        inbox_id: result.inboxId,
+        duplicate: result.duplicate,
+        processed: result.processed,
+      });
     } catch (err) {
-      if (err instanceof ComplianceError) {
+      if (err instanceof SumsubWebhookError || err instanceof ComplianceError) {
         return reply.status(err.statusCode).send({
           error: { code: err.code, message: err.message },
         });

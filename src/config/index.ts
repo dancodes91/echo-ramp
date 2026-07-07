@@ -32,6 +32,14 @@ const envSchema = z.object({
 
   SUMSUB_APP_TOKEN: z.string().optional(),
   SUMSUB_SECRET_KEY: z.string().optional(),
+  SUMSUB_BASE_URL: z.string().url().default('https://api.sumsub.com'),
+  SUMSUB_LEVEL_BASIC: z.string().default('basic-kyc-level'),
+  SUMSUB_LEVEL_ADVANCED: z.string().default('advanced-kyc-level'),
+  SUMSUB_TOKEN_TTL_SECS: z.coerce.number().int().positive().default(600),
+  DEV_SKIP_SUMSUB_WEBHOOK_SIG: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   PLAID_CLIENT_ID: z.string().optional(),
   PLAID_SECRET: z.string().optional(),
   TRUELAYER_CLIENT_ID: z.string().optional(),

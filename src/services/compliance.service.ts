@@ -1,6 +1,5 @@
 import { CompliancePack } from '../adapters/adapter.types.js';
-import { getComplianceHandoffAdapter } from '../adapters/index.js';
-import { getFiatRailsAdapter } from '../adapters/index.js';
+import { getComplianceHandoffAdapter, getFiatRailsAdapter, getSumsubAdapter } from '../adapters/index.js';
 import { config } from '../config/index.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
@@ -26,9 +25,34 @@ export interface KycRecord {
   sumsubApplicantId: string | null;
 }
 
+export interface KycInitiateResult {
+  kycProvider: 'sumsub';
+  externalToken: string;
+  applicantId: string;
+  redirectUrl: string;
+  level: KycLevel;
+}
+
 export class ComplianceService {
-  async initiateKyc(_userId: string, _level: KycLevel): Promise<{ accessToken: string; applicantId: string }> {
-    throw new Error('Not implemented — awaiting Sumsub sandbox credentials');
+  async initiateKyc(userId: string, level: KycLevel = KycLevel.Basic): Promise<KycInitiateResult> {
+    const adapter = getSumsubAdapter();
+    const result = await adapter.createOrRefreshApplicant(userId, level);
+
+    await complianceRepo.upsertKycProfile({
+      userId,
+      sumsubApplicantId: result.applicantId,
+      level,
+      status: KycStatus.Pending,
+      rawSnapshot: { initiatedAt: new Date().toISOString() },
+    });
+
+    return {
+      kycProvider: 'sumsub',
+      externalToken: result.accessToken,
+      applicantId: result.applicantId,
+      redirectUrl: result.redirectUrl,
+      level,
+    };
   }
 
   async getKycStatus(userId: string): Promise<KycRecord | null> {
@@ -202,22 +226,30 @@ export class ComplianceService {
     );
   }
 
-  async handleKycWebhook(payload: unknown): Promise<void> {
+  async handleKycWebhook(payload: unknown, options?: { skipProcessing?: boolean }): Promise<{
+    processed: boolean;
+    skipped: boolean;
+  }> {
+    if (options?.skipProcessing) {
+      return { processed: false, skipped: true };
+    }
+
     const body = payload as {
       type?: string;
       applicantId?: string;
       externalUserId?: string;
+      correlationId?: string;
       reviewResult?: { reviewAnswer?: string };
       applicant?: { id?: string; externalUserId?: string };
     };
 
     if (body.type !== 'applicantReviewed' && body.type !== 'applicantWorkflowCompleted') {
-      return;
+      return { processed: false, skipped: true };
     }
 
     const reviewAnswer = body.reviewResult?.reviewAnswer;
     if (reviewAnswer !== 'GREEN') {
-      return;
+      return { processed: false, skipped: true };
     }
 
     const userId = body.externalUserId ?? body.applicant?.externalUserId;
@@ -241,6 +273,73 @@ export class ComplianceService {
       (s) => s.state === SessionState.KycRequired,
     );
     await this.submitToPartner(userId);
+    return { processed: true, skipped: false };
+  }
+
+  async handleLydiamComplianceWebhook(payload: {
+    event_type: string;
+    submission_id?: string;
+    external_ref?: string;
+    provider_order_id?: string;
+    status?: ComplianceSubmissionStatus;
+  }): Promise<void> {
+    if (payload.event_type === 'order_compliance_cleared' && payload.provider_order_id) {
+      const { processOrderStatusUpdate } = await import('../queue/processors/order-status.processor.js');
+      const { LydiamRoutingAdapter } = await import('../adapters/routing.adapter.js');
+      LydiamRoutingAdapter.setOrderCleared(payload.provider_order_id);
+      await processOrderStatusUpdate({ providerOrderId: payload.provider_order_id });
+      return;
+    }
+
+    if (payload.event_type !== 'compliance_submission_updated') {
+      return;
+    }
+
+    const externalRef = payload.external_ref;
+    if (!externalRef || !payload.status) {
+      throw new ComplianceError('invalid_webhook', 'Missing external_ref or status in Lydiam webhook', 400);
+    }
+
+    const submission = await complianceRepo.findSubmissionByExternalRef('lydiam', externalRef);
+    if (!submission) {
+      throw new ComplianceError('submission_not_found', 'Compliance submission not found', 404);
+    }
+
+    await complianceRepo.updateSubmissionStatus(submission.id, payload.status, externalRef);
+
+    if (payload.status !== ComplianceSubmissionStatus.Approved) {
+      return;
+    }
+
+    await sessionStateMachine.transitionEligibleSessionsForUser(
+      submission.userId,
+      SessionState.ComplianceHandoffOk,
+      'compliance_partner_approved',
+      (s) => s.state === SessionState.ComplianceHandoffPending,
+    );
+
+    const pack = await this.buildCompliancePack(submission.userId);
+    await this.provisionNamedAccountIfNeeded(submission.userId, pack);
+  }
+
+  static extractSumsubEventId(payload: unknown): string | null {
+    const body = payload as {
+      correlationId?: string;
+      type?: string;
+      applicantId?: string;
+      reviewResult?: { reviewAnswer?: string };
+    };
+
+    if (body.correlationId) {
+      return body.correlationId;
+    }
+
+    if (body.type && body.applicantId) {
+      const answer = body.reviewResult?.reviewAnswer ?? 'unknown';
+      return `${body.type}:${body.applicantId}:${answer}`;
+    }
+
+    return null;
   }
 }
 

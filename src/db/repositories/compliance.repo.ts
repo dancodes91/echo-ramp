@@ -125,6 +125,23 @@ export class ComplianceRepository {
     }
     return mapComplianceSubmission(result.rows[0]);
   }
+
+  async findSubmissionByExternalRef(
+    partner: string,
+    externalRef: string,
+  ): Promise<ComplianceSubmission | null> {
+    const result = await query(
+      `SELECT * FROM compliance_submissions
+       WHERE partner = $1 AND external_ref = $2
+       ORDER BY submitted_at DESC
+       LIMIT 1`,
+      [partner, externalRef],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapComplianceSubmission(result.rows[0]);
+  }
 }
 
 export const complianceRepo = new ComplianceRepository();

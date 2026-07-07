@@ -23,7 +23,7 @@ export async function handleBcbWebhook(
   const bcb = getBcbAdapter();
   const signatureVerified = bcb.verifyWebhookSignature(rawBody, signature);
 
-  const inbox = await webhooksRepo.storeInbound('bcb', payload, signatureVerified);
+  const { record: inbox } = await webhooksRepo.storeInbound('bcb', payload, signatureVerified);
 
   if (!signatureVerified) {
     throw new BcbWebhookError('invalid_signature', 'Invalid BCB webhook signature', 401);

@@ -6,6 +6,7 @@ export interface WebhookInboxRecord {
   source: string;
   payload: unknown;
   signatureVerified: boolean;
+  externalEventId: string | null;
   processedAt: Date | null;
   createdAt: Date;
 }
@@ -16,6 +17,7 @@ function mapWebhookInbox(row: QueryResultRow): WebhookInboxRecord {
     source: row.source,
     payload: row.payload,
     signatureVerified: row.signature_verified,
+    externalEventId: row.external_event_id ?? null,
     processedAt: row.processed_at,
     createdAt: row.created_at,
   };
@@ -26,14 +28,22 @@ export class WebhooksRepository {
     source: string,
     payload: unknown,
     signatureVerified = false,
-  ): Promise<WebhookInboxRecord> {
+    externalEventId?: string | null,
+  ): Promise<{ record: WebhookInboxRecord; duplicate: boolean }> {
+    if (externalEventId) {
+      const existing = await this.findBySourceAndEventId(source, externalEventId);
+      if (existing) {
+        return { record: existing, duplicate: true };
+      }
+    }
+
     const result = await query(
-      `INSERT INTO webhook_inbox (source, payload, signature_verified)
-       VALUES ($1, $2, $3)
+      `INSERT INTO webhook_inbox (source, payload, signature_verified, external_event_id)
+       VALUES ($1, $2, $3, $4)
        RETURNING *`,
-      [source, JSON.stringify(payload), signatureVerified],
+      [source, JSON.stringify(payload), signatureVerified, externalEventId ?? null],
     );
-    return mapWebhookInbox(result.rows[0]);
+    return { record: mapWebhookInbox(result.rows[0]), duplicate: false };
   }
 
   async markProcessed(id: string): Promise<void> {
@@ -42,6 +52,23 @@ export class WebhooksRepository {
 
   async findById(id: string): Promise<WebhookInboxRecord | null> {
     const result = await query('SELECT * FROM webhook_inbox WHERE id = $1', [id]);
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapWebhookInbox(result.rows[0]);
+  }
+
+  async findBySourceAndEventId(
+    source: string,
+    externalEventId: string,
+  ): Promise<WebhookInboxRecord | null> {
+    const result = await query(
+      `SELECT * FROM webhook_inbox
+       WHERE source = $1 AND external_event_id = $2
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [source, externalEventId],
+    );
     if (result.rowCount === 0) {
       return null;
     }
