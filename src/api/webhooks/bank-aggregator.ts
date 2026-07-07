@@ -14,10 +14,11 @@ export const bankAggregatorWebhookRoutes: FastifyPluginAsync = async (app: Fasti
       const rawBody = request.rawBody ?? JSON.stringify(request.body);
       const result = await handleBankAggregatorWebhook(rawBody, request.body, signature);
 
-      return reply.status(200).send({
+      return reply.status(result.queued ? 202 : 200).send({
         received: true,
         inbox_id: result.inboxId,
         duplicate: result.duplicate,
+        queued: result.queued,
       });
     } catch (err) {
       if (err instanceof BankAggregatorWebhookError) {

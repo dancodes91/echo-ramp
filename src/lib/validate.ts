@@ -21,3 +21,13 @@ export function parseParams<T>(schema: z.ZodSchema<T>, params: unknown): T {
   }
   return result.data;
 }
+
+export function parseQuery<T>(schema: z.ZodSchema<T>, query: unknown): T {
+  const result = schema.safeParse(query);
+  if (!result.success) {
+    throw new ValidationError(result.error.errors[0]?.message ?? 'Invalid query parameters', {
+      issues: result.error.errors,
+    });
+  }
+  return result.data;
+}

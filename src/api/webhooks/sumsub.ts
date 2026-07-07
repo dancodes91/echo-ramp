@@ -15,11 +15,12 @@ export const sumsubWebhookRoutes: FastifyPluginAsync = async (app: FastifyInstan
       const rawBody = request.rawBody ?? JSON.stringify(request.body);
       const result = await handleSumsubWebhook(rawBody, request.body, digest);
 
-      return reply.status(200).send({
+      return reply.status(result.queued ? 202 : 200).send({
         received: true,
         inbox_id: result.inboxId,
         duplicate: result.duplicate,
         processed: result.processed,
+        queued: result.queued,
       });
     } catch (err) {
       if (err instanceof SumsubWebhookError || err instanceof ComplianceError) {

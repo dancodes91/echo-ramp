@@ -1,3 +1,11 @@
+import { randomBytes } from 'node:crypto';
+
+import { encryptField } from '../lib/field-encryption.js';
+import { toCanonicalEventType, subscriptionMatchesEvent } from '../lib/webhook-events.js';
+import { integratorWebhooksRepo } from '../db/repositories/integrator-webhooks.repo.js';
+import { publishEvent } from '../queue/client.js';
+import { QUEUE_NAMES } from '../queue/types.js';
+
 export interface OutboundWebhookPayload {
   eventType: string;
   sessionId: string;
@@ -7,20 +15,57 @@ export interface OutboundWebhookPayload {
 
 const deliveryLog: OutboundWebhookPayload[] = [];
 
+function buildDeliveryBody(
+  canonicalEvent: string,
+  payload: OutboundWebhookPayload,
+): Record<string, unknown> {
+  return {
+    event: canonicalEvent,
+    session_id: payload.sessionId,
+    timestamp: payload.timestamp.toISOString(),
+    data: payload.data,
+  };
+}
+
+export function generateWebhookSecret(): string {
+  return `wh_sec_${randomBytes(24).toString('base64url')}`;
+}
+
 export class WebhookDispatcherService {
   async dispatch(integratorId: string, payload: OutboundWebhookPayload): Promise<void> {
-    deliveryLog.push({ ...payload, data: { ...payload.data, integrator_id: integratorId } });
+    deliveryLog.push({ ...payload });
+
+    const canonicalEvent = toCanonicalEventType(payload.eventType);
+    const subscriptions = await integratorWebhooksRepo.listActiveSubscriptionsForIntegrator(
+      integratorId,
+    );
+
+    const matching = subscriptions.filter((sub) =>
+      subscriptionMatchesEvent(sub.events, canonicalEvent),
+    );
+
+    if (matching.length === 0) {
+      return;
+    }
+
+    const body = buildDeliveryBody(canonicalEvent, payload);
+
+    for (const subscription of matching) {
+      const delivery = await integratorWebhooksRepo.createDelivery({
+        subscriptionId: subscription.id,
+        eventType: canonicalEvent,
+        payload: body,
+      });
+
+      await publishEvent(QUEUE_NAMES.WEBHOOK_DELIVERY, { deliveryId: delivery.id });
+    }
   }
 
   async enqueueDelivery(integratorId: string, payload: OutboundWebhookPayload): Promise<void> {
     await this.dispatch(integratorId, payload);
   }
 
-  async processInboundWebhook(_provider: string, _payload: unknown): Promise<void> {
-    // Inbound webhooks are processed by provider-specific routes
-  }
-
-  /** Test helper — inspect dispatched webhooks. */
+  /** Test helper — inspect dispatch intents regardless of subscriptions. */
   static getDeliveryLog(): OutboundWebhookPayload[] {
     return [...deliveryLog];
   }
@@ -31,3 +76,7 @@ export class WebhookDispatcherService {
 }
 
 export const webhookDispatcherService = new WebhookDispatcherService();
+
+export function encryptWebhookSecret(secret: string): string {
+  return encryptField(secret);
+}

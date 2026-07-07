@@ -3,6 +3,7 @@ import { getRoutingAdapter } from '../adapters/index.js';
 import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
+import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { EchoQuote, QuoteStatus, RoutingProvider, SessionState } from '../types/index.js';
 
 export interface RequestQuoteInput {
@@ -64,6 +65,19 @@ export class QuoteService {
     });
 
     await sessionStateMachine.transition(input.sessionId, SessionState.QuoteReady, 'quote_created');
+
+    await webhookDispatcherService.dispatch(session.integratorId, {
+      eventType: 'quote_ready',
+      sessionId: input.sessionId,
+      data: {
+        quote_id: quote.id,
+        pair: quote.pair,
+        fiat_amount: quote.fiatAmount,
+        crypto_amount: quote.cryptoAmount,
+      },
+      timestamp: new Date(),
+    });
+
     return quote;
   }
 

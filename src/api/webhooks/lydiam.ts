@@ -1,23 +1,8 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
-import { webhooksRepo } from '../../db/repositories/webhooks.repo.js';
 import { ComplianceSubmissionStatus } from '../../types/index.js';
-import { ComplianceError, complianceService } from '../../services/compliance.service.js';
-
-function extractLydiamEventId(payload: {
-  event_type?: string;
-  submission_id?: string;
-  external_ref?: string;
-  provider_order_id?: string;
-}): string | null {
-  if (payload.event_type === 'order_compliance_cleared' && payload.provider_order_id) {
-    return `order_compliance_cleared:${payload.provider_order_id}`;
-  }
-  if (payload.event_type === 'compliance_submission_updated' && payload.external_ref) {
-    return `compliance_submission_updated:${payload.external_ref}`;
-  }
-  return payload.event_type ?? null;
-}
+import { ComplianceError } from '../../services/compliance.service.js';
+import { handleLydiamWebhook } from '../../services/lydiam-webhook.service.js';
 
 export const lydiamWebhookRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.post('/', async (request, reply) => {
@@ -30,29 +15,13 @@ export const lydiamWebhookRoutes: FastifyPluginAsync = async (app: FastifyInstan
         status?: ComplianceSubmissionStatus;
       };
 
-      const externalEventId = extractLydiamEventId(payload);
-      const { record, duplicate } = await webhooksRepo.storeInbound(
-        'lydiam',
-        payload,
-        true,
-        externalEventId,
-      );
+      const result = await handleLydiamWebhook(payload);
 
-      if (duplicate) {
-        return reply.status(200).send({
-          received: true,
-          inbox_id: record.id,
-          duplicate: true,
-        });
-      }
-
-      await complianceService.handleLydiamComplianceWebhook(payload);
-      await webhooksRepo.markProcessed(record.id);
-
-      return reply.status(200).send({
+      return reply.status(result.queued ? 202 : 200).send({
         received: true,
-        inbox_id: record.id,
-        duplicate: false,
+        inbox_id: result.inboxId,
+        duplicate: result.duplicate,
+        queued: result.queued,
       });
     } catch (err) {
       if (err instanceof ComplianceError) {

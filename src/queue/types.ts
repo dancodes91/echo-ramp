@@ -1,0 +1,32 @@
+export const QUEUE_NAMES = {
+  WEBHOOK_DELIVERY: 'webhook-delivery',
+  BCB_DEPOSIT: 'bcb-deposit',
+  ORDER_STATUS: 'order-status',
+  INBOUND_SUMSUB: 'inbound-sumsub',
+  INBOUND_BANK: 'inbound-bank-aggregator',
+  INBOUND_LYDIAM: 'inbound-lydiam',
+} as const;
+
+export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
+
+export interface WebhookDeliveryJob {
+  deliveryId: string;
+}
+
+export interface InboxJob {
+  inboxId: string;
+}
+
+export interface BcbDepositJob {
+  inboxId: string;
+}
+
+export interface OrderStatusJob {
+  providerOrderId: string;
+}
+
+export type QueueJobPayload =
+  | WebhookDeliveryJob
+  | InboxJob
+  | BcbDepositJob
+  | OrderStatusJob;

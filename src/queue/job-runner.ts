@@ -1,0 +1,52 @@
+import type { QueueName } from './types.js';
+
+export async function runJobInline(queueName: QueueName, payload: unknown): Promise<void> {
+  switch (queueName) {
+    case 'webhook-delivery': {
+      const { executeWebhookDelivery } = await import('./processors/webhook-delivery.processor.js');
+      await executeWebhookDelivery((payload as { deliveryId: string }).deliveryId, {
+        fastRetry: true,
+      });
+      break;
+    }
+    case 'bcb-deposit': {
+      const { processBcbInbox } = await import('../services/bcb-webhook.service.js');
+      await processBcbInbox((payload as { inboxId: string }).inboxId);
+      break;
+    }
+    case 'inbound-sumsub': {
+      const { processSumsubInbox } = await import('../services/sumsub-webhook.service.js');
+      await processSumsubInbox((payload as { inboxId: string }).inboxId);
+      break;
+    }
+    case 'inbound-bank-aggregator': {
+      const { processBankAggregatorInbox } = await import(
+        '../services/bank-aggregator-webhook.service.js'
+      );
+      await processBankAggregatorInbox((payload as { inboxId: string }).inboxId);
+      break;
+    }
+    case 'inbound-lydiam': {
+      const { processLydiamInbox } = await import('../services/lydiam-webhook.service.js');
+      await processLydiamInbox((payload as { inboxId: string }).inboxId);
+      break;
+    }
+    case 'order-status': {
+      const { processOrderStatusUpdate } = await import('./processors/order-status.processor.js');
+      await processOrderStatusUpdate(payload as { providerOrderId: string });
+      break;
+    }
+    default:
+      throw new Error(`Unknown queue: ${queueName}`);
+  }
+}
+
+export async function runJob(queueName: QueueName, payload: unknown): Promise<void> {
+  if (queueName === 'webhook-delivery') {
+    const { attemptWebhookDelivery } = await import('./processors/webhook-delivery.processor.js');
+    await attemptWebhookDelivery((payload as { deliveryId: string }).deliveryId);
+    return;
+  }
+
+  await runJobInline(queueName, payload);
+}

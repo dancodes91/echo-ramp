@@ -9,6 +9,7 @@ import { usersRepo } from '../db/repositories/users.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { TransitionReason } from '../domain/session-state-machine.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
+import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 
 export interface CreateSessionInput {
   integratorId: string;
@@ -80,6 +81,12 @@ export class SessionService {
     });
 
     const responseBody = toCreateSessionResponse(session, clientToken);
+    await webhookDispatcherService.dispatch(input.integratorId, {
+      eventType: 'created',
+      sessionId: session.id,
+      data: { integrator_user_id: input.integratorUserId },
+      timestamp: new Date(),
+    });
     return { session, clientToken, responseBody };
   }
 
