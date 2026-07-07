@@ -61,7 +61,19 @@ export const clientOrderRoutes: FastifyPluginAsync = async (app: FastifyInstance
     const { orderId } = parseParams(orderIdParamsSchema, request.params);
     const body = parseBody(bankPayoutSchema, request.body ?? {});
 
-    const session = await orderService.initiateBankPayout(orderId, body.bank_link_id ?? '');
-    return reply.status(200).send(session);
+    const session = await orderService.initiateBankPayout(
+      orderId,
+      body.bank_link_id,
+      request.session.userId,
+    );
+    return reply.status(200).send({
+      payment_authorisation_id: session.paymentAuthorisationId,
+      provider: session.provider,
+      link_token: session.linkToken,
+      session_url: session.sessionUrl,
+      amount: session.amount,
+      currency: session.currency,
+      status: session.status,
+    });
   });
 };

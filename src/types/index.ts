@@ -101,8 +101,23 @@ export enum EndUserStatus {
 }
 
 export enum BankLinkStatus {
+  Pending = 'pending',
   Linked = 'linked',
   Unlinked = 'unlinked',
+}
+
+export enum BankLinkProvider {
+  PlaidUs = 'plaid_us',
+  TruelayerUk = 'truelayer_uk',
+  TinkEu = 'tink_eu',
+  VoltUk = 'volt_uk',
+}
+
+export enum PaymentAuthorisationStatus {
+  Initiated = 'initiated',
+  Authorised = 'authorised',
+  Completed = 'completed',
+  Failed = 'failed',
 }
 
 export enum TransferStatus {
@@ -230,6 +245,47 @@ export interface EndUser {
   integratorId: string;
   integratorUserId: string;
   status: EndUserStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface UserBankLink {
+  id: string;
+  userId: string;
+  provider: BankLinkProvider;
+  providerTokenEncrypted: string | null;
+  providerItemId: string | null;
+  providerAccountId: string | null;
+  maskedAccountNumber: string | null;
+  institutionName: string | null;
+  status: BankLinkStatus;
+  linkedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PaymentAuthorisation {
+  id: string;
+  orderId: string;
+  userId: string;
+  bankLinkId: string;
+  provider: BankLinkProvider;
+  paymentIntentId: string;
+  amount: string;
+  currency: string;
+  status: PaymentAuthorisationStatus;
+  authorisedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface WebhookSubscription {
+  id: string;
+  integratorId: string;
+  url: string;
+  events: string[];
+  secretEncrypted: string | null;
+  enabled: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

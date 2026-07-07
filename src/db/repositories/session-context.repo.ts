@@ -10,7 +10,7 @@ export interface UserSessionContextFlags {
 
 export class SessionContextRepository {
   async loadUserFlags(userId: string): Promise<UserSessionContextFlags> {
-    const [kycResult, submissionResult, namedAccountResult, walletResult] =
+    const [kycResult, submissionResult, namedAccountResult, walletResult, bankLinkResult] =
       await Promise.all([
         query<{ status: string }>(
           `SELECT status FROM sumsub_kyc_profiles WHERE user_id = $1 LIMIT 1`,
@@ -31,6 +31,12 @@ export class SessionContextRepository {
           `SELECT EXISTS(SELECT 1 FROM user_wallets WHERE user_id = $1) AS exists`,
           [userId],
         ),
+        query<{ exists: boolean }>(
+          `SELECT EXISTS(
+             SELECT 1 FROM user_bank_links WHERE user_id = $1 AND status = 'linked'
+           ) AS exists`,
+          [userId],
+        ),
       ]);
 
     const kycStatus = kycResult.rows[0]?.status;
@@ -42,7 +48,7 @@ export class SessionContextRepository {
       complianceSubmissionApproved: submissionStatus === 'approved',
       namedAccountActive: namedAccountStatus === 'active',
       hasWallet: walletResult.rows[0]?.exists ?? false,
-      hasBankLink: false,
+      hasBankLink: bankLinkResult.rows[0]?.exists ?? false,
     };
   }
 }

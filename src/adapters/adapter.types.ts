@@ -115,6 +115,45 @@ export interface NamedAccountProvisionResult {
   status: 'pending' | 'active';
 }
 
+export interface PaymentAuthorizationSession {
+  provider: string;
+  sessionUrl: string;
+  paymentIntentId: string;
+  expiresAt: Date;
+  linkToken?: string;
+}
+
+// ─── Bank aggregator — Plaid, TrueLayer, etc. ────────────────────────────────
+
+export interface LinkTokenResult {
+  linkToken: string;
+  expiration: Date;
+}
+
+export interface ExchangePublicTokenResult {
+  accessToken: string;
+  itemId: string;
+  accounts: Array<{
+    id: string;
+    mask: string;
+    name: string;
+    institutionName?: string;
+  }>;
+}
+
+export interface BankAggregatorAdapter {
+  readonly provider: string;
+  createLinkToken(userId: string, corridor: string): Promise<LinkTokenResult>;
+  exchangePublicToken(publicToken: string): Promise<ExchangePublicTokenResult>;
+  createPaymentAuthorization(input: {
+    accessToken: string;
+    amount: string;
+    currency: string;
+    reference: string;
+  }): Promise<PaymentAuthorizationSession>;
+  verifyWebhookSignature(rawBody: string, signature: string | undefined): boolean;
+}
+
 export interface FiatRailsAdapter {
   readonly provider: 'bcb';
   provisionNamedAccount(

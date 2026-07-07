@@ -11,6 +11,7 @@
   LedgerEvent,
   NamedFiatAccount,
   RoutingProvider,
+  UserBankLink,
   UserWallet,
 } from '../types/index.js';
 import type { QueryResultRow } from 'pg';
@@ -111,6 +112,23 @@ export function mapComplianceSubmission(row: QueryResultRow): ComplianceSubmissi
     status: row.status,
     submittedAt: row.submitted_at,
     resolvedAt: row.resolved_at,
+  };
+}
+
+export function mapUserBankLink(row: QueryResultRow): UserBankLink {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    provider: row.provider,
+    providerTokenEncrypted: row.provider_token_encrypted,
+    providerItemId: row.provider_item_id,
+    providerAccountId: row.provider_account_id,
+    maskedAccountNumber: row.masked_account_number,
+    institutionName: row.institution_name,
+    status: row.status,
+    linkedAt: row.linked_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 

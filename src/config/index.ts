@@ -42,6 +42,12 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   PLAID_CLIENT_ID: z.string().optional(),
   PLAID_SECRET: z.string().optional(),
+  PLAID_ENV: z.enum(['sandbox', 'production']).default('sandbox'),
+  PLAID_WEBHOOK_VERIFICATION_KEY: z.string().optional(),
+  DEV_SKIP_PLAID_WEBHOOK_SIG: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   TRUELAYER_CLIENT_ID: z.string().optional(),
   TRUELAYER_CLIENT_SECRET: z.string().optional(),
 

@@ -13,6 +13,7 @@ export default defineConfig({
       JWT_SECRET: 'test-jwt-secret',
       DEV_SKIP_HMAC: 'true',
       DEV_SKIP_SUMSUB_WEBHOOK_SIG: 'true',
+      DEV_SKIP_PLAID_WEBHOOK_SIG: 'true',
       ROUTING_PROVIDER: 'lydiam',
       FIAT_PROVIDER: 'bcb',
       RELAX_STATE_GUARDS: 'true',

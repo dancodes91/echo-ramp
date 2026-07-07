@@ -1,19 +1,26 @@
 import { AppError } from '../errors/app.error.js';
+import { getBankAggregatorAdapter } from '../adapters/index.js';
 import { getRoutingAdapter } from '../adapters/index.js';
+import { bankLinksRepo } from '../db/repositories/bank-links.repo.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
+import { paymentAuthorisationsRepo } from '../db/repositories/payment-authorisations.repo.js';
 import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
+import { bankLinkService } from './bank-link.service.js';
+import { ledgerService } from './ledger.service.js';
 import {
   ComplianceCheckpointStatus,
   EchoOrder,
   OrderStatus,
-  PaymentAuthorizationSession,
+  PaymentAuthorisationStatus,
   QuoteStatus,
   RoutingProvider,
+  SessionDirection,
   SessionState,
+  LedgerEventType,
 } from '../types/index.js';
 
 export interface SubmitOrderInput {
@@ -117,14 +124,101 @@ export class OrderService {
   }
 
   async initiateBankPayout(
-    _orderId: string,
-    _bankLinkId: string,
-  ): Promise<PaymentAuthorizationSession> {
-    throw new OrderError(
-      'not_implemented',
-      'Bank payout requires user authentication via Plaid — awaiting sandbox',
-      501,
-    );
+    orderId: string,
+    bankLinkId: string | undefined,
+    sessionUserId: string,
+  ): Promise<{
+    paymentAuthorisationId: string;
+    provider: string;
+    linkToken: string;
+    sessionUrl: string;
+    amount: string;
+    currency: string;
+    status: string;
+  }> {
+    const order = await ordersRepo.findById(orderId);
+    if (!order) {
+      throw new OrderError('order_not_found', 'Order not found', 404);
+    }
+
+    const session = await sessionsRepo.findById(order.sessionId);
+    if (!session || session.userId !== sessionUserId) {
+      throw new OrderError('order_not_found', 'Order not found', 404);
+    }
+
+    if (session.direction !== SessionDirection.OffRamp) {
+      throw new OrderError('invalid_direction', 'Bank payout is only available for off-ramp orders', 422);
+    }
+
+    if (session.state !== SessionState.OrderFilled && session.state !== SessionState.OrderPending) {
+      throw new OrderError(
+        'invalid_session_state',
+        `Bank payout requires session in order_filled state, got ${session.state}`,
+        409,
+      );
+    }
+
+    if (order.status !== OrderStatus.Filled && order.status !== OrderStatus.Settled) {
+      throw new OrderError(
+        'order_not_filled',
+        'Bank payout can only be initiated after the order is filled',
+        422,
+      );
+    }
+
+    const bankLink = bankLinkId
+      ? await bankLinksRepo.findById(bankLinkId)
+      : await bankLinkService.getPrimaryLinkedAccount(session.userId);
+
+    if (!bankLink || bankLink.userId !== session.userId || bankLink.status !== 'linked') {
+      throw new OrderError('bank_link_required', 'A linked bank account is required for payout', 422);
+    }
+
+    const adapter = getBankAggregatorAdapter(bankLink.provider);
+    const accessToken = bankLinkService.getDecryptedAccessToken(bankLink);
+    const currency = session.amountCurrency ?? 'USD';
+
+    const authSession = await adapter.createPaymentAuthorization({
+      accessToken,
+      amount: order.fiatAmount,
+      currency,
+      reference: order.id,
+    });
+
+    const authorisation = await paymentAuthorisationsRepo.create({
+      orderId: order.id,
+      userId: session.userId,
+      bankLinkId: bankLink.id,
+      provider: bankLink.provider,
+      paymentIntentId: authSession.paymentIntentId,
+      amount: order.fiatAmount,
+      currency,
+      status: PaymentAuthorisationStatus.Initiated,
+    });
+
+    await ledgerService.appendEvent({
+      sessionId: session.id,
+      eventType: LedgerEventType.FiatWithdrawal,
+      asset: currency,
+      amount: order.fiatAmount,
+      counterparty: bankLink.provider,
+      referenceId: authorisation.id,
+      metadata: {
+        executed_by: 'user',
+        provider: bankLink.provider,
+        payment_intent_id: authSession.paymentIntentId,
+      },
+    });
+
+    return {
+      paymentAuthorisationId: authorisation.id,
+      provider: bankLink.provider,
+      linkToken: authSession.linkToken ?? authSession.paymentIntentId,
+      sessionUrl: authSession.sessionUrl,
+      amount: order.fiatAmount,
+      currency,
+      status: PaymentAuthorisationStatus.Initiated,
+    };
   }
 
   async updateStatus(orderId: string, status: OrderStatus): Promise<EchoOrder> {
