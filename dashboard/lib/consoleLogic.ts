@@ -1,0 +1,164 @@
+import type { DebugSnapshot, SessionDirection, SimAction } from './types';
+
+export const SIM_ACTIONS_BY_DIRECTION: Record<SessionDirection, SimAction[]> = {
+  off_ramp: [
+    'kyc-approved',
+    'pack-approved',
+    'compliance-cleared',
+    'fiat-deposit',
+    'payout-completed',
+  ],
+  on_ramp: [
+    'kyc-approved',
+    'pack-approved',
+    'funding-completed',
+    'compliance-cleared',
+    'crypto-sent',
+  ],
+  wallet_to_wallet: ['xrpl-broadcast'],
+};
+
+export const SIM_ACTION_LABELS: Record<SimAction, string> = {
+  'kyc-approved': 'Approve KYC (Sumsub)',
+  'pack-approved': 'Approve compliance pack (Lydiam)',
+  'compliance-cleared': 'Clear compliance (Lydiam)',
+  'fiat-deposit': 'Fiat deposit (BCB)',
+  'payout-completed': 'Payout completed (Plaid)',
+  'funding-completed': 'Funding completed',
+  'crypto-sent': 'Crypto sent (Lydiam)',
+  'xrpl-broadcast': 'Broadcast XRPL tx (simulated)',
+};
+
+export function actionEnabled(action: SimAction, debug: DebugSnapshot | null): boolean {
+  if (!debug?.session) return false;
+  const {
+    session,
+    order,
+    payment_authorisation: pay,
+    named_account: named,
+    kyc,
+    compliance_submission: submission,
+    transfer,
+  } = debug;
+  const stateName = session.state;
+
+  if (['completed', 'failed', 'cancelled'].includes(stateName)) {
+    return false;
+  }
+
+  switch (action) {
+    case 'kyc-approved':
+      return stateName === 'kyc_required' || (!kyc && session.direction !== 'wallet_to_wallet');
+    case 'pack-approved':
+      return (
+        stateName === 'compliance_handoff_pending' &&
+        Boolean(submission?.external_ref) &&
+        submission?.status !== 'approved'
+      );
+    case 'fiat-deposit':
+      return (
+        session.direction === 'off_ramp' &&
+        Boolean(named?.account_identifier) &&
+        Boolean(order?.tx_hash) &&
+        order?.compliance_status === 'cleared' &&
+        ['submitted', 'compliance_pending'].includes(order?.status ?? '') &&
+        session.state !== 'order_filled'
+      );
+    case 'funding-completed':
+      return (
+        session.direction === 'on_ramp' &&
+        Boolean(named?.account_identifier) &&
+        order?.status === 'pending_submission'
+      );
+    case 'compliance-cleared':
+      return (
+        Boolean(order?.provider_order_id) &&
+        order?.compliance_status !== 'cleared' &&
+        (session.direction !== 'off_ramp' || Boolean(order?.tx_hash))
+      );
+    case 'crypto-sent':
+      return (
+        session.direction === 'on_ramp' &&
+        Boolean(order?.provider_order_id) &&
+        order?.compliance_status === 'cleared' &&
+        !['filled', 'settled'].includes(order?.status ?? '')
+      );
+    case 'payout-completed':
+      return (
+        session.direction === 'off_ramp' &&
+        Boolean(pay?.payment_intent_id) &&
+        pay?.status !== 'completed'
+      );
+    case 'xrpl-broadcast':
+      return (
+        session.direction === 'wallet_to_wallet' &&
+        transfer?.status === 'submitted' &&
+        !transfer?.tx_hash
+      );
+    default:
+      return false;
+  }
+}
+
+export function nextStepHint(
+  debug: DebugSnapshot | null,
+  opts: {
+    lastBroadcastHash: string | null;
+    lastBroadcastTransferId: string | null;
+  } = { lastBroadcastHash: null, lastBroadcastTransferId: null },
+): string {
+  if (!debug?.session) return 'Create a session to begin.';
+  const { session, order, payment_authorisation: pay, transfer, wallets } = debug;
+  const s = session.state;
+
+  if (s === 'completed') return 'Flow complete.';
+  if (s === 'failed' || s === 'cancelled') return `Session ${s}.`;
+
+  if (session.direction === 'wallet_to_wallet') {
+    if ((wallets || []).length < 2) {
+      return 'Next: in the widget — register two XRPL wallets (source and destination).';
+    }
+    if (!transfer) return 'Next: in the widget — enter an amount and “Start transfer”.';
+    const broadcastForThisTransfer =
+      opts.lastBroadcastHash && opts.lastBroadcastTransferId === transfer.id;
+    if (transfer.status === 'submitted' && !broadcastForThisTransfer) {
+      return 'Next: click “Broadcast XRPL tx (simulated)” — it plays the role of your wallet signing on XRPL.';
+    }
+    if (transfer.status === 'submitted' && broadcastForThisTransfer) {
+      return `Next: in the widget — paste this tx hash and “Confirm on-chain send”: ${opts.lastBroadcastHash}`;
+    }
+    if (transfer.status === 'failed') {
+      return 'Verification failed (wrong tx hash) — in the widget click “Start a new transfer”, then broadcast again.';
+    }
+    return 'Transfer confirmed — waiting for the session to settle.';
+  }
+
+  if (s === 'kyc_required') return 'Next: click “Approve KYC (Sumsub)”.';
+  if (s === 'compliance_handoff_pending') return 'Next: click “Approve compliance pack (Lydiam)”.';
+  if (s === 'compliance_handoff_ok' || s === 'named_account_pending') {
+    return 'Provisioning named account — this should advance automatically.';
+  }
+  if (s === 'bank_link_required') return 'Next: in the widget — click “Connect bank”.';
+  if (s === 'wallet_required') {
+    return 'Next: in the widget — add your XRPL wallet (address starting with r).';
+  }
+
+  if (session.direction === 'off_ramp') {
+    if (!order) return 'Next: in the widget — get a quote, then “Accept quote & create order”.';
+    if (!order.tx_hash) {
+      return 'Next: in the widget — paste a dummy tx hash (≥8 chars) and “Confirm send”.';
+    }
+    if (order.compliance_status !== 'cleared') return 'Next: click “Clear compliance (Lydiam)”.';
+    if (s !== 'order_filled') return 'Next: click “Fiat deposit (BCB)”.';
+    if (!pay) {
+      return 'Next: in the widget — “Connect bank for payout”, then “Start bank payout”.';
+    }
+    if (pay.status !== 'completed') return 'Next: click “Payout completed (Plaid)”.';
+    return 'Payout completed — waiting for the session to settle.';
+  }
+
+  if (!order) return 'Next: in the widget — get a quote, then “Accept quote & authorise payment”.';
+  if (order.status === 'pending_submission') return 'Next: click “Funding completed”.';
+  if (order.compliance_status !== 'cleared') return 'Next: click “Clear compliance (Lydiam)”.';
+  return 'Next: click “Crypto sent (Lydiam)”.';
+}

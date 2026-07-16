@@ -65,9 +65,12 @@ export class WebhookDispatcherService {
     await this.dispatch(integratorId, payload);
   }
 
-  /** Test helper — inspect dispatch intents regardless of subscriptions. */
+  /**
+   * Test helper — inspect dispatch intents regardless of subscriptions.
+   * Returns a live view so callers can hold a reference across dispatches.
+   */
   static getDeliveryLog(): OutboundWebhookPayload[] {
-    return [...deliveryLog];
+    return deliveryLog;
   }
 
   static clearDeliveryLog(): void {

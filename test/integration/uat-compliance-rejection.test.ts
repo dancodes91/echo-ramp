@@ -91,7 +91,7 @@ describe('UAT: compliance rejection path', () => {
     ]);
 
     const packResult = await pool.query(
-      `INSERT INTO compliance_packs (user_id, pack_json) VALUES ($1, '{}') RETURNING id`,
+      `INSERT INTO compliance_packs (user_id, pack) VALUES ($1, '{}') RETURNING id`,
       [userId],
     );
     const packId = packResult.rows[0].id as string;

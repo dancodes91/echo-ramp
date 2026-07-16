@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import { config } from '../config/index.js';
 import { useXrplLiveMonitor } from '../lib/adapter-mode.js';
 import { isValidXrplClassicAddress } from '../lib/xrpl-address.js';
@@ -5,6 +7,66 @@ import { isValidXrplClassicAddress } from '../lib/xrpl-address.js';
 export interface XrplTransactionVerification {
   valid: boolean;
   reason?: string;
+}
+
+// ─── Simulated XRPL ledger (stub mode) ───────────────────────────────────────
+// Lets local demos exercise the same verification path as production: a
+// "broadcast" registers a tx here, and verification checks source/destination/
+// amount against it exactly like the live JSON-RPC path does.
+
+interface StubLedgerTransaction {
+  source: string;
+  destination: string;
+  amount: string;
+  asset: string;
+  result: 'tesSUCCESS' | 'tecPATH_DRY';
+}
+
+const stubLedger = new Map<string, StubLedgerTransaction>();
+// Wallet pairs that have broadcast via the simulator: for these, unknown
+// hashes are rejected (strict, production-like) instead of the legacy
+// permissive fallback.
+const stubBroadcastPairs = new Set<string>();
+
+function pairKey(source: string, destination: string): string {
+  return `${source}→${destination}`;
+}
+
+export function submitStubXrplTransaction(input: {
+  source: string;
+  destination: string;
+  amount: string;
+  asset: string;
+  fail?: boolean;
+}): string {
+  const txHash = randomBytes(32).toString('hex').toUpperCase();
+  stubLedger.set(txHash, {
+    source: input.source,
+    destination: input.destination,
+    amount: input.amount,
+    asset: input.asset,
+    result: input.fail ? 'tecPATH_DRY' : 'tesSUCCESS',
+  });
+  stubBroadcastPairs.add(pairKey(input.source, input.destination));
+  return txHash;
+}
+
+function verifyAgainstStubLedger(
+  tx: StubLedgerTransaction,
+  sourceAddress: string,
+  destinationAddress: string,
+  amount: string,
+): XrplTransactionVerification {
+  if (tx.result !== 'tesSUCCESS') {
+    return { valid: false, reason: 'transaction_failed' };
+  }
+  if (tx.source !== sourceAddress || tx.destination !== destinationAddress) {
+    return { valid: false, reason: 'address_mismatch' };
+  }
+  if (amount && Number(tx.amount) !== Number(amount)) {
+    return { valid: false, reason: 'amount_mismatch' };
+  }
+  return { valid: true };
 }
 
 interface XrplTxResponse {
@@ -48,6 +110,18 @@ export class XrplMonitorAdapter {
     }
 
     if (!useXrplLiveMonitor()) {
+      // Production-parity path: txs broadcast onto the simulated ledger get the
+      // same address/amount checks as live RPC.
+      const stubTx = stubLedger.get(txHash);
+      if (stubTx) {
+        return verifyAgainstStubLedger(stubTx, sourceAddress, destinationAddress, amount);
+      }
+      // Once this wallet pair has used the simulator, unknown hashes fail like
+      // they would on the real ledger; otherwise keep the legacy permissive
+      // behaviour so hand-typed hashes (tests, quick demos) still pass.
+      if (stubBroadcastPairs.has(pairKey(sourceAddress, destinationAddress))) {
+        return { valid: false, reason: 'transaction_not_found' };
+      }
       return { valid: true };
     }
 

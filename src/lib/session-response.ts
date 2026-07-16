@@ -1,6 +1,6 @@
-import { EchoSession, SessionState, UserWallet } from '../types/index.js';
+import { EchoSession, SessionDirection, SessionState, UserWallet } from '../types/index.js';
 
-export function deriveRequiredActions(state: SessionState): string[] {
+export function deriveRequiredActions(state: SessionState, direction?: SessionDirection): string[] {
   switch (state) {
     case SessionState.KycRequired:
       return ['kyc'];
@@ -14,7 +14,9 @@ export function deriveRequiredActions(state: SessionState): string[] {
     case SessionState.BankLinkRequired:
       return ['bank_link'];
     case SessionState.WalletRequired:
-      return ['wallet'];
+      // Both names are emitted: 'wallet' (widget step router) and
+      // 'register_wallet' (public API naming).
+      return ['wallet', 'register_wallet'];
     case SessionState.QuoteRequested:
     case SessionState.QuoteReady:
       return ['quote'];
@@ -22,6 +24,9 @@ export function deriveRequiredActions(state: SessionState): string[] {
     case SessionState.OrderFilled:
       return ['order'];
     default:
+      if (direction === SessionDirection.WalletToWallet) {
+        return ['transfer'];
+      }
       return [];
   }
 }
@@ -68,10 +73,29 @@ export interface SessionWalletSummary {
   status: 'approved';
 }
 
+export interface SessionActiveQuoteSummary {
+  quote_id: string;
+  status: string;
+  expires_at: string;
+  fiat_amount: string;
+  crypto_amount: string;
+  desk_rate: string;
+}
+
+export interface SessionActiveOrderSummary {
+  order_id: string;
+  status: string;
+  compliance_status: string | null;
+  programme_deposit_address: string | null;
+  tx_hash: string | null;
+}
+
 export interface ClientSessionApiResponse extends SessionDetailApiResponse {
   kyc: SessionKycSummary;
   named_account: SessionNamedAccountSummary | null;
   wallets: SessionWalletSummary[];
+  active_quote: SessionActiveQuoteSummary | null;
+  active_order: SessionActiveOrderSummary | null;
 }
 
 export function toCreateSessionResponse(
@@ -82,7 +106,7 @@ export function toCreateSessionResponse(
     session_id: session.id,
     client_token: clientToken,
     state: session.state,
-    required_actions: deriveRequiredActions(session.state),
+    required_actions: deriveRequiredActions(session.state, session.direction),
     created_at: session.createdAt.toISOString(),
   };
 }
@@ -115,6 +139,8 @@ export function toClientSessionResponse(input: {
   kyc: SessionKycSummary;
   namedAccount: SessionNamedAccountSummary | null;
   wallets: UserWallet[];
+  activeQuote?: SessionActiveQuoteSummary | null;
+  activeOrder?: SessionActiveOrderSummary | null;
 }): ClientSessionApiResponse {
   return {
     ...toSessionDetailResponse(input.session, input.clientToken, input.integratorUserId),
@@ -127,6 +153,8 @@ export function toClientSessionResponse(input: {
       asset: wallet.asset,
       status: 'approved',
     })),
+    active_quote: input.activeQuote ?? null,
+    active_order: input.activeOrder ?? null,
   };
 }
 

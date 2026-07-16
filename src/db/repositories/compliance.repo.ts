@@ -100,14 +100,15 @@ export class ComplianceRepository {
     status: ComplianceSubmissionStatus,
     externalRef?: string | null,
   ): Promise<ComplianceSubmission> {
+    const isResolved = status === 'approved' || status === 'rejected';
     const result = await query(
       `UPDATE compliance_submissions
        SET status = $2,
            external_ref = COALESCE($3, external_ref),
-           resolved_at = CASE WHEN $2 IN ('approved', 'rejected') THEN NOW() ELSE resolved_at END
+           resolved_at = CASE WHEN $4 THEN NOW() ELSE resolved_at END
        WHERE id = $1
        RETURNING *`,
-      [id, status, externalRef ?? null],
+      [id, status, externalRef ?? null, isResolved],
     );
     if (result.rowCount === 0) {
       throw new Error(`Compliance submission not found: ${id}`);

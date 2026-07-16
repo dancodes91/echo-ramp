@@ -81,14 +81,15 @@ export class PaymentAuthorisationsRepository {
     id: string,
     status: PaymentAuthorisationStatus,
   ): Promise<PaymentAuthorisation> {
+    const isCompleted = status === 'completed';
     const result = await query(
       `UPDATE user_payment_authorisations
        SET status = $2,
-           authorised_at = CASE WHEN $2 = 'completed' THEN NOW() ELSE authorised_at END,
+           authorised_at = CASE WHEN $3 THEN NOW() ELSE authorised_at END,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
-      [id, status],
+      [id, status, isCompleted],
     );
     if (result.rowCount === 0) {
       throw new Error(`Payment authorisation not found: ${id}`);

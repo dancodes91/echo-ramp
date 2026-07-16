@@ -18,7 +18,7 @@ Echo coordinates licensed third-party providers (Lydiam programme, BCB fiat rail
 npm install
 
 # Start Postgres + Redis
-npm run docker:up
+npm run docker:up -d postgres redis
 
 # Copy environment template
 cp .env.example .env
@@ -72,6 +72,18 @@ curl -X POST http://localhost:3000/v1/server/sessions \
 | `/v1/server` | Integrator backend (Server API) |
 | `/v1/client` | Widget BFF (Client API) |
 | `/v1/webhooks` | Inbound vendor webhooks |
+| `/v1/dev` | Stub-mode demo toolkit (local only) |
+
+### Integrator dashboard (Ramp Console)
+
+Production-shaped Next.js dashboard at `dashboard/` — includes a functional **Ramp Console** (session create, stub webhook simulation, embedded widget) plus UI-only Overview / Sessions / Webhooks / API Keys / Settings. See [docs/DEMO.md](docs/DEMO.md):
+
+```bash
+npm install --prefix dashboard   # once
+npm run dev                      # API :3000
+npm run dev:widget               # widget :5173
+npm run dashboard                # Next.js dashboard :3001
+```
 
 ## Adapter layout (v1.2 Lydiam/BCB)
 
@@ -104,6 +116,8 @@ Configure via `ROUTING_PROVIDER=lydiam` (default) and `FIAT_PROVIDER=bcb`.
 | `npm run worker` | Start BullMQ worker (requires Redis, `QUEUE_ENABLED=true`) |
 | `npm run setup:dev` | Docker + migrate + seed |
 | `npm test` | Run integration tests |
+| `npm run dashboard` | Integrator dashboard (Next.js :3001) |
+| `npm run dashboard:build` | Production build of the dashboard |
 
 ## Tests
 

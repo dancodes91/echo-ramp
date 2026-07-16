@@ -50,6 +50,29 @@ export class WebhooksRepository {
     await query(`UPDATE webhook_inbox SET processed_at = NOW() WHERE id = $1`, [id]);
   }
 
+  /**
+   * Atomically claims an unprocessed, signature-verified inbox row by setting
+   * processed_at. Exactly one concurrent worker wins the claim; the rest get
+   * null. Callers must releaseClaim() on failure so redeliveries can retry.
+   */
+  async claimForProcessing(id: string): Promise<WebhookInboxRecord | null> {
+    const result = await query(
+      `UPDATE webhook_inbox
+       SET processed_at = NOW()
+       WHERE id = $1 AND processed_at IS NULL AND signature_verified = TRUE
+       RETURNING *`,
+      [id],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapWebhookInbox(result.rows[0]);
+  }
+
+  async releaseClaim(id: string): Promise<void> {
+    await query(`UPDATE webhook_inbox SET processed_at = NULL WHERE id = $1`, [id]);
+  }
+
   async findById(id: string): Promise<WebhookInboxRecord | null> {
     const result = await query('SELECT * FROM webhook_inbox WHERE id = $1', [id]);
     if (result.rowCount === 0) {
@@ -73,6 +96,14 @@ export class WebhooksRepository {
       return null;
     }
     return mapWebhookInbox(result.rows[0]);
+  }
+
+  async listRecent(limit = 40): Promise<WebhookInboxRecord[]> {
+    const result = await query(
+      `SELECT * FROM webhook_inbox ORDER BY created_at DESC LIMIT $1`,
+      [limit],
+    );
+    return result.rows.map(mapWebhookInbox);
   }
 }
 

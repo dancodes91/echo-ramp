@@ -106,11 +106,6 @@ const BASE_TRANSITIONS: Record<SessionState, SessionState[]> = {
   [SessionState.Cancelled]: [],
 };
 
-const QUOTE_RELAX_TARGETS = new Set<SessionState>([
-  SessionState.QuoteRequested,
-  SessionState.QuoteReady,
-]);
-
 const SETTLEMENT_REASONS = new Set<TransitionReason>([
   'fiat_deposit_matched',
   'order_filled',
@@ -122,12 +117,13 @@ export function allowedTargets(from: SessionState, relaxStateGuards = false): Se
     return [...base];
   }
 
+  // Relaxed mode (dev/test): any non-terminal state may jump to any other state
+  // so flows can be driven directly (e.g. seeding a session into bank_link_required).
   const relaxed = new Set(base);
-  for (const target of QUOTE_RELAX_TARGETS) {
-    relaxed.add(target);
-  }
-  if (from === SessionState.KycRequired) {
-    relaxed.add(SessionState.QuoteReady);
+  for (const target of Object.keys(BASE_TRANSITIONS) as SessionState[]) {
+    if (target !== from) {
+      relaxed.add(target);
+    }
   }
   return [...relaxed];
 }
@@ -144,6 +140,12 @@ function checkPrerequisites(
   relaxStateGuards: boolean,
 ): string[] {
   const missing: string[] = [];
+
+  // Relaxed mode skips prerequisite enforcement entirely; the graph edge
+  // check (terminal states) still applies.
+  if (relaxStateGuards) {
+    return missing;
+  }
 
   if (to === SessionState.KycOk && !ctx.kycApproved) {
     missing.push('kyc_approved');

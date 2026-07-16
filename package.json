@@ -4,12 +4,20 @@
   "description": "Echo Ramp v1 — non-custodial on/off-ramp orchestration API",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "sdk",
+    "widget"
+  ],
   "engines": {
     "node": ">=20.0.0"
   },
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "build": "tsc",
+    "build:widget": "npm run build -w @echo-ramp/widget && npm run build -w @echo-ramp/sdk",
+    "dev:widget": "npm run dev -w @echo-ramp/widget",
+    "dev:sdk": "npm run dev -w @echo-ramp/sdk",
+    "typecheck:widget": "npm run typecheck -w @echo-ramp/widget && npm run typecheck -w @echo-ramp/sdk",
     "start": "node dist/main.js",
     "migrate": "tsx src/db/migrate.ts",
     "seed": "tsx src/db/seed.ts",
@@ -18,10 +26,16 @@
     "setup:dev": "npm run docker:up && npm run migrate && npm run seed",
     "test": "vitest run",
     "test:watch": "vitest",
-    "worker": "tsx src/queue/worker.ts"
+    "test:widget": "npm run test -w @echo-ramp/widget && npm run test -w @echo-ramp/sdk",
+    "test:e2e": "playwright test",
+    "worker": "tsx src/queue/worker.ts",
+    "dashboard:prepare": "npm run build -w @echo-ramp/sdk && node scripts/prepare-dashboard.mjs",
+    "dashboard": "npm run dashboard:prepare && npm run dev --prefix dashboard",
+    "dashboard:build": "npm run dashboard:prepare && npm run build --prefix dashboard"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",
+    "dotenv": "^16.4.7",
     "@fastify/helmet": "^13.0.1",
     "@fastify/rate-limit": "^10.2.2",
     "bullmq": "^5.49.1",
@@ -32,6 +46,7 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.51.0",
     "@types/node": "^22.13.10",
     "@types/pg": "^8.11.11",
     "tsx": "^4.19.3",

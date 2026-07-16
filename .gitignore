@@ -1,5 +1,8 @@
 node_modules/
 dist/
+dashboard/public/sdk/
+dashboard/.next/
+dashboard/node_modules/
 .env
 .env.local
 *.log

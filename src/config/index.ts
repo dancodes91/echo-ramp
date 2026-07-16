@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { z } from 'zod';
 
 const envSchema = z.object({
@@ -85,7 +86,9 @@ const envSchema = z.object({
 export type Config = z.infer<typeof envSchema> & { JWT_SECRET: string };
 
 function loadConfig(): Config {
-  const parsed = envSchema.safeParse(process.env);
+  // dotenv loads blank lines like `LYDIAM_API_KEY=` as empty strings; treat them as unset
+  const env = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== ''));
+  const parsed = envSchema.safeParse(env);
 
   if (!parsed.success) {
     const formatted = parsed.error.issues

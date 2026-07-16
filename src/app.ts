@@ -29,6 +29,8 @@ import { sumsubWebhookRoutes } from './api/webhooks/sumsub.js';
 import { lydiamWebhookRoutes } from './api/webhooks/lydiam.js';
 import { bcbWebhookRoutes } from './api/webhooks/bcb.js';
 import { bankAggregatorWebhookRoutes } from './api/webhooks/bank-aggregator.js';
+import { devDemoRoutes } from './api/dev/demo.js';
+import { isStubMode } from './lib/adapter-mode.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -106,6 +108,10 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(lydiamWebhookRoutes, { prefix: '/v1/webhooks/lydiam' });
   await app.register(bcbWebhookRoutes, { prefix: '/v1/webhooks/bcb' });
   await app.register(bankAggregatorWebhookRoutes, { prefix: '/v1/webhooks/bank-aggregator' });
+
+  if (config.NODE_ENV !== 'production' && isStubMode()) {
+    await app.register(devDemoRoutes, { prefix: '/v1/dev' });
+  }
 
   return app;
 }

@@ -138,7 +138,11 @@ describe('client session and wallet prerequisites', () => {
     const body = afterSession.json();
     expect(body.kyc.status).toBe('approved');
     expect(body.session_id).toBe(sessionId);
-    expect(body.required_actions).toContain('provision_named_account');
+    // In stub mode the compliance handoff and named-account provisioning
+    // complete synchronously inside the webhook, so the session lands on
+    // wallet registration (see kyc-flow.test.ts for the same chain).
+    expect(body.state).toBe('wallet_required');
+    expect(body.required_actions).toContain('register_wallet');
   });
 
   it('wallet registration unlocks quote when state guards are strict', async () => {

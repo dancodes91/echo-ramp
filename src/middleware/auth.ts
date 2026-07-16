@@ -32,7 +32,12 @@ const WEBHOOK_PREFIX = '/v1/webhooks';
 const TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000;
 
 function isPublicRoute(url: string): boolean {
-  return url === '/health' || url.startsWith(WEBHOOK_PREFIX);
+  return (
+    url === '/health' ||
+    url.startsWith(WEBHOOK_PREFIX) ||
+    // Local stub-mode demo toolkit — handlers gate against production themselves.
+    url.startsWith('/v1/dev')
+  );
 }
 
 function isClientRoute(url: string): boolean {
@@ -153,7 +158,9 @@ async function authenticateClientRequest(
 }
 
 export function registerAuthMiddleware(app: FastifyInstance): void {
-  app.addHook('onRequest', async (request, reply) => {
+  // preValidation (not onRequest) so the parsed rawBody is available for
+  // HMAC signature verification of server-to-server requests.
+  app.addHook('preValidation', async (request, reply) => {
     const url = normalizePath(request.url);
 
     if (isPublicRoute(url)) {

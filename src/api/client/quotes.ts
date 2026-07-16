@@ -3,6 +3,7 @@
 import { NotFoundError, UnauthorizedError } from '../../errors/app.error.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
 import { acceptQuoteBodySchema, acceptQuoteParamsSchema, requestQuoteSchema } from '../../schemas/quotes.schema.js';
+import { quotesRepo } from '../../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../../db/repositories/sessions.repo.js';
 import { quoteService } from '../../services/quote.service.js';
 
@@ -29,6 +30,29 @@ export const clientQuoteRoutes: FastifyPluginAsync = async (app: FastifyInstance
     });
 
     return reply.status(201).send({
+      quote_id: quote.id,
+      provider_quote_id: quote.providerQuoteId,
+      routing_provider: quote.routingProvider,
+      desk_rate: quote.deskRate,
+      fiat_amount: quote.fiatAmount,
+      crypto_amount: quote.cryptoAmount,
+      expires_at: quote.expiresAt.toISOString(),
+      status: quote.status,
+    });
+  });
+
+  app.get('/latest', async (request, reply) => {
+    if (!request.session) {
+      throw new UnauthorizedError();
+    }
+
+    await quotesRepo.expireStaleBySessionId(request.session.sessionId);
+    const quote = await quotesRepo.findActiveBySessionId(request.session.sessionId);
+    if (!quote) {
+      return reply.status(200).send(null);
+    }
+
+    return reply.status(200).send({
       quote_id: quote.id,
       provider_quote_id: quote.providerQuoteId,
       routing_provider: quote.routingProvider,

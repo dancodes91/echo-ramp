@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Echo Ramp embed test</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        padding: 16px;
+      }
+      #echo-ramp {
+        max-width: 480px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="echo-ramp"></div>
+    <script>
+      window.__echoEvents = [];
+    </script>
+    <script src="/sdk/echo-ramp.js"></script>
+    <script>
+      fetch('/session-token.json')
+        .then((r) => r.json())
+        .then(({ clientToken }) => {
+          window.__ramp = EchoRamp.mount('#echo-ramp', {
+            clientToken,
+            environment: 'sandbox',
+            apiBaseUrl: 'http://127.0.0.1:3000',
+            widgetBaseUrl: 'http://127.0.0.1:5173',
+            onEvent: (event) => window.__echoEvents.push(event),
+          });
+        });
+    </script>
+  </body>
+</html>

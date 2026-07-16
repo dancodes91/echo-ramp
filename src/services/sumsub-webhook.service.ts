@@ -16,16 +16,22 @@ export class SumsubWebhookError extends Error {
 }
 
 export async function processSumsubInbox(inboxId: string): Promise<boolean> {
-  const inbox = await webhooksRepo.findById(inboxId);
-  if (!inbox || inbox.processedAt || !inbox.signatureVerified) {
+  const claimed = await webhooksRepo.claimForProcessing(inboxId);
+  if (!claimed) {
     return false;
   }
 
-  const result = await complianceService.handleKycWebhook(inbox.payload);
-  if (result.processed) {
-    await webhooksRepo.markProcessed(inboxId);
+  try {
+    const result = await complianceService.handleKycWebhook(claimed.payload);
+    if (!result.processed) {
+      // Not an event we act on (yet) — leave it retryable, as before.
+      await webhooksRepo.releaseClaim(inboxId);
+    }
+    return result.processed;
+  } catch (err) {
+    await webhooksRepo.releaseClaim(inboxId);
+    throw err;
   }
-  return result.processed;
 }
 
 export async function handleSumsubWebhook(
@@ -48,20 +54,22 @@ export async function handleSumsubWebhook(
     throw new SumsubWebhookError('invalid_signature', 'Invalid Sumsub webhook signature', 401);
   }
 
-  if (duplicate) {
+  // Only swallow duplicates that were fully processed; redeliveries of an event
+  // that previously failed mid-processing must be retried.
+  if (duplicate && record.processedAt) {
     return {
       inboxId: record.id,
       duplicate: true,
-      processed: record.processedAt !== null,
+      processed: true,
       queued: false,
     };
   }
 
   if (isQueueProcessingEnabled()) {
     await publishEvent(QUEUE_NAMES.INBOUND_SUMSUB, { inboxId: record.id });
-    return { inboxId: record.id, duplicate: false, processed: false, queued: true };
+    return { inboxId: record.id, duplicate, processed: false, queued: true };
   }
 
   const processed = await processSumsubInbox(record.id);
-  return { inboxId: record.id, duplicate: false, processed, queued: false };
+  return { inboxId: record.id, duplicate, processed, queued: false };
 }

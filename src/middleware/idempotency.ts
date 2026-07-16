@@ -7,34 +7,45 @@ const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 
 const IDEMPOTENCY_EXEMPT_PREFIXES = ['/v1/webhooks', '/health'];
 
+/** Routes where the Idempotency-Key header is mandatory (not just honoured). */
+const IDEMPOTENCY_REQUIRED_PREFIXES = ['/v1/server/sessions'];
+
 function normalizePath(url: string): string {
   return url.split('?')[0] ?? url;
 }
 
-function requiresIdempotency(method: string, url: string): boolean {
+function isMutating(method: string, url: string): boolean {
   if (!MUTATING_METHODS.has(method)) {
     return false;
   }
   return !IDEMPOTENCY_EXEMPT_PREFIXES.some((prefix) => url.startsWith(prefix));
 }
 
+function requiresIdempotencyKey(url: string): boolean {
+  return IDEMPOTENCY_REQUIRED_PREFIXES.some((prefix) => url.startsWith(prefix));
+}
+
 export function registerIdempotencyMiddleware(app: FastifyInstance): void {
   app.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
     const url = normalizePath(request.url);
 
-    if (!requiresIdempotency(request.method, url)) {
+    if (!isMutating(request.method, url)) {
       return;
     }
 
     const idempotencyKey = request.headers['idempotency-key'];
 
     if (!idempotencyKey || typeof idempotencyKey !== 'string') {
-      return reply.status(400).send({
-        error: {
-          code: 'missing_idempotency_key',
-          message: 'Idempotency-Key header is required for mutating requests',
-        },
-      });
+      if (requiresIdempotencyKey(url)) {
+        return reply.status(400).send({
+          error: {
+            code: 'missing_idempotency_key',
+            message: 'Idempotency-Key header is required for mutating requests',
+          },
+        });
+      }
+      // Optional elsewhere: replay protection applies only when a key is sent.
+      return;
     }
 
     request.idempotencyKey = idempotencyKey;

@@ -4,6 +4,8 @@ import { signClientToken } from '../lib/jwt.js';
 import { inferCorridor, initialSessionState, toClientSessionResponse, toCreateSessionResponse } from '../lib/session-response.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
+import { ordersRepo } from '../db/repositories/orders.repo.js';
+import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { usersRepo } from '../db/repositories/users.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
@@ -124,11 +126,13 @@ export class SessionService {
       return null;
     }
 
-    const [user, kycProfile, namedAccount, wallets] = await Promise.all([
+    const [user, kycProfile, namedAccount, wallets, activeQuote, activeOrder] = await Promise.all([
       usersRepo.findById(userId),
       complianceRepo.findKycProfileByUserId(userId),
       namedAccountsRepo.findByUserId(userId),
       walletsRepo.findByUserId(userId),
+      quotesRepo.findActiveBySessionId(sessionId),
+      ordersRepo.findBySessionId(sessionId),
     ]);
 
     return toClientSessionResponse({
@@ -149,6 +153,25 @@ export class SessionService {
           }
         : null,
       wallets,
+      activeQuote: activeQuote
+        ? {
+            quote_id: activeQuote.id,
+            status: activeQuote.status,
+            expires_at: activeQuote.expiresAt.toISOString(),
+            fiat_amount: activeQuote.fiatAmount,
+            crypto_amount: activeQuote.cryptoAmount,
+            desk_rate: activeQuote.deskRate,
+          }
+        : null,
+      activeOrder: activeOrder
+        ? {
+            order_id: activeOrder.id,
+            status: activeOrder.status,
+            compliance_status: activeOrder.complianceStatus,
+            programme_deposit_address: activeOrder.programmeDepositAddress,
+            tx_hash: activeOrder.txHash,
+          }
+        : null,
     });
   }
 

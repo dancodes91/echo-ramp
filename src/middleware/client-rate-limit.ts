@@ -29,7 +29,8 @@ function consumeSessionBudget(sessionId: string): boolean {
 
 /** Per-session token rate limit for Client API routes (runs after auth). */
 export function registerClientRateLimit(app: FastifyInstance): void {
-  app.addHook('onRequest', async (request: FastifyRequest, reply: FastifyReply) => {
+  // preValidation so it runs after the auth hook has populated request.session.
+  app.addHook('preValidation', async (request: FastifyRequest, reply: FastifyReply) => {
     const path = request.url.split('?')[0] ?? request.url;
     if (!clientRoute(path) || !request.session) {
       return;

@@ -20,6 +20,24 @@ const orderStore = new Map<
   OrderStatusResponse & { providerOrderId: string }
 >();
 
+/**
+ * The stub store is in-memory and lost on dev-server restarts, while orders
+ * persist in Postgres. Lazily re-seed unknown provider order IDs so a restart
+ * mid-flow doesn't strand existing orders.
+ */
+function ensureStubOrder(providerOrderId: string): OrderStatusResponse & { providerOrderId: string } {
+  let stored = orderStore.get(providerOrderId);
+  if (!stored) {
+    stored = {
+      providerOrderId,
+      status: 'submitted',
+      complianceStatus: 'pending',
+    };
+    orderStore.set(providerOrderId, stored);
+  }
+  return stored;
+}
+
 /** In-process routing stub for tests and ADAPTER_MODE=stub. */
 class LydiamRoutingStubAdapter implements RoutingAdapter {
   readonly provider = 'lydiam';
@@ -51,18 +69,11 @@ class LydiamRoutingStubAdapter implements RoutingAdapter {
   }
 
   async getOrderStatus(providerOrderId: string): Promise<OrderStatusResponse> {
-    const stored = orderStore.get(providerOrderId);
-    if (!stored) {
-      throw new AdapterError('Order not found', this.provider, 'not_found', 404);
-    }
-    return stored;
+    return ensureStubOrder(providerOrderId);
   }
 
   async reportCryptoDeposit(providerOrderId: string, txHash: string): Promise<void> {
-    const stored = orderStore.get(providerOrderId);
-    if (!stored) {
-      throw new AdapterError('Order not found', this.provider, 'not_found', 404);
-    }
+    const stored = ensureStubOrder(providerOrderId);
     orderStore.set(providerOrderId, {
       ...stored,
       cryptoReceived: true,
@@ -159,37 +170,31 @@ export class LydiamRoutingAdapter implements RoutingAdapter {
   }
 
   static setOrderCleared(providerOrderId: string): void {
-    const stored = orderStore.get(providerOrderId);
-    if (stored) {
-      orderStore.set(providerOrderId, {
-        ...stored,
-        status: 'submitted',
-        complianceStatus: 'cleared',
-      });
-    }
+    const stored = ensureStubOrder(providerOrderId);
+    orderStore.set(providerOrderId, {
+      ...stored,
+      status: 'submitted',
+      complianceStatus: 'cleared',
+    });
   }
 
   static setCryptoReceived(providerOrderId: string, txHash: string): void {
-    const stored = orderStore.get(providerOrderId);
-    if (stored) {
-      orderStore.set(providerOrderId, {
-        ...stored,
-        cryptoReceived: true,
-        txHash,
-      });
-    }
+    const stored = ensureStubOrder(providerOrderId);
+    orderStore.set(providerOrderId, {
+      ...stored,
+      cryptoReceived: true,
+      txHash,
+    });
   }
 
   static setOrderFilled(providerOrderId: string, txHash: string): void {
-    const stored = orderStore.get(providerOrderId);
-    if (stored) {
-      orderStore.set(providerOrderId, {
-        ...stored,
-        status: 'filled',
-        complianceStatus: 'cleared',
-        txHash,
-      });
-    }
+    const stored = ensureStubOrder(providerOrderId);
+    orderStore.set(providerOrderId, {
+      ...stored,
+      status: 'filled',
+      complianceStatus: 'cleared',
+      txHash,
+    });
   }
 
   static clearTestStore(): void {

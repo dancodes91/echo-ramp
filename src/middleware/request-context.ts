@@ -9,10 +9,13 @@ declare module 'fastify' {
 export function registerRequestContext(app: FastifyInstance): void {
   app.addHook('onRequest', async (request) => {
     request.requestStartMs = Date.now();
+    request.log = request.log.child({ request_id: request.id });
+  });
 
-    const bindings: Record<string, string> = {
-      request_id: request.id,
-    };
+  // Auth runs at preValidation, so integrator/session bindings are only
+  // available here (this hook is registered after the auth hook).
+  app.addHook('preValidation', async (request) => {
+    const bindings: Record<string, string> = {};
 
     if (request.integrator?.integratorId) {
       bindings.integrator_id = request.integrator.integratorId;
@@ -22,7 +25,9 @@ export function registerRequestContext(app: FastifyInstance): void {
       bindings.session_id = request.session.sessionId;
     }
 
-    request.log = request.log.child(bindings);
+    if (Object.keys(bindings).length > 0) {
+      request.log = request.log.child(bindings);
+    }
   });
 
   app.addHook('onResponse', async (request: FastifyRequest, reply: FastifyReply) => {

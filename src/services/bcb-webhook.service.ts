@@ -3,6 +3,7 @@ import { webhooksRepo } from '../db/repositories/webhooks.repo.js';
 import { isQueueProcessingEnabled, publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
 import { processBcbDeposit } from '../queue/processors/bcb-deposit.processor.js';
+import { withClaimedInbox } from './webhook-inbox.js';
 
 export class BcbWebhookError extends Error {
   constructor(
@@ -16,14 +17,11 @@ export class BcbWebhookError extends Error {
 }
 
 export async function processBcbInbox(inboxId: string): Promise<void> {
-  const inbox = await webhooksRepo.findById(inboxId);
-  if (!inbox || inbox.processedAt || !inbox.signatureVerified) {
-    return;
-  }
-
-  const bcb = getBcbAdapter();
-  const deposit = await bcb.handleFiatReceiptWebhook(inbox.payload, undefined);
-  await processBcbDeposit(deposit, inboxId);
+  await withClaimedInbox(inboxId, async (inbox) => {
+    const bcb = getBcbAdapter();
+    const deposit = await bcb.handleFiatReceiptWebhook(inbox.payload, undefined);
+    await processBcbDeposit(deposit);
+  });
 }
 
 export async function handleBcbWebhook(

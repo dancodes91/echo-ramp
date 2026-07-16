@@ -1,6 +1,7 @@
 import { getBankAggregatorAdapter } from '../adapters/index.js';
 import { bankLinksRepo } from '../db/repositories/bank-links.repo.js';
 import { webhooksRepo } from '../db/repositories/webhooks.repo.js';
+import { withClaimedInbox } from './webhook-inbox.js';
 import { isQueueProcessingEnabled, publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
 import { BankLinkStatus } from '../types/index.js';
@@ -17,38 +18,33 @@ export class BankAggregatorWebhookError extends Error {
 }
 
 export async function processBankAggregatorInbox(inboxId: string): Promise<void> {
-  const inbox = await webhooksRepo.findById(inboxId);
-  if (!inbox || inbox.processedAt || !inbox.signatureVerified) {
-    return;
-  }
+  await withClaimedInbox(inboxId, async (inbox) => {
+    const body = inbox.payload as {
+      webhook_type?: string;
+      webhook_code?: string;
+      item_id?: string;
+      transfer_id?: string;
+      payment_id?: string;
+    };
 
-  const body = inbox.payload as {
-    webhook_type?: string;
-    webhook_code?: string;
-    item_id?: string;
-    transfer_id?: string;
-    payment_id?: string;
-  };
-
-  if (body.webhook_code === 'ITEM_LOGIN_REQUIRED' && body.item_id) {
-    const link = await bankLinksRepo.findByProviderItemId(body.item_id);
-    if (link) {
-      await bankLinksRepo.updateStatus(link.id, BankLinkStatus.Unlinked);
+    if (body.webhook_code === 'ITEM_LOGIN_REQUIRED' && body.item_id) {
+      const link = await bankLinksRepo.findByProviderItemId(body.item_id);
+      if (link) {
+        await bankLinksRepo.updateStatus(link.id, BankLinkStatus.Unlinked);
+      }
     }
-  }
 
-  if (
-    body.webhook_type === 'TRANSFER' &&
-    (body.webhook_code === 'TRANSFER_COMPLETED' || body.webhook_code === 'POSTED')
-  ) {
-    const paymentIntentId = body.transfer_id ?? body.payment_id;
-    if (paymentIntentId) {
-      const { completeBankPayout } = await import('../services/payout-completion.service.js');
-      await completeBankPayout(paymentIntentId);
+    if (
+      body.webhook_type === 'TRANSFER' &&
+      (body.webhook_code === 'TRANSFER_COMPLETED' || body.webhook_code === 'POSTED')
+    ) {
+      const paymentIntentId = body.transfer_id ?? body.payment_id;
+      if (paymentIntentId) {
+        const { completeBankPayout } = await import('../services/payout-completion.service.js');
+        await completeBankPayout(paymentIntentId);
+      }
     }
-  }
-
-  await webhooksRepo.markProcessed(inboxId);
+  });
 }
 
 export async function handleBankAggregatorWebhook(
@@ -83,15 +79,17 @@ export async function handleBankAggregatorWebhook(
     throw new BankAggregatorWebhookError('invalid_signature', 'Invalid Plaid webhook signature', 401);
   }
 
-  if (duplicate) {
+  // Only swallow duplicates that were fully processed; redeliveries of an event
+  // that previously failed mid-processing must be retried.
+  if (duplicate && record.processedAt) {
     return { inboxId: record.id, duplicate: true, queued: false };
   }
 
   if (isQueueProcessingEnabled()) {
     await publishEvent(QUEUE_NAMES.INBOUND_BANK, { inboxId: record.id });
-    return { inboxId: record.id, duplicate: false, queued: true };
+    return { inboxId: record.id, duplicate, queued: true };
   }
 
   await processBankAggregatorInbox(record.id);
-  return { inboxId: record.id, duplicate: false, queued: false };
+  return { inboxId: record.id, duplicate, queued: false };
 }

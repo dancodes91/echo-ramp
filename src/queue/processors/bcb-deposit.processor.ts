@@ -6,7 +6,6 @@ import {
 import { namedAccountsRepo } from '../../db/repositories/named-accounts.repo.js';
 import { ordersRepo } from '../../db/repositories/orders.repo.js';
 import { sessionsRepo } from '../../db/repositories/sessions.repo.js';
-import { webhooksRepo } from '../../db/repositories/webhooks.repo.js';
 import { ledgerService } from '../../services/ledger.service.js';
 import { sessionStateMachine } from '../../services/session-state-machine.service.js';
 import { webhookDispatcherService } from '../../services/webhook-dispatcher.service.js';
@@ -26,13 +25,10 @@ export interface BcbDepositPayload {
   transactionId: string;
 }
 
-export async function processBcbDeposit(
-  deposit: BcbDepositPayload,
-  inboxId: string,
-): Promise<void> {
+// Inbox bookkeeping (claim/processed) is handled by the caller.
+export async function processBcbDeposit(deposit: BcbDepositPayload): Promise<void> {
   const namedAccount = await namedAccountsRepo.findByAccountIdentifier(deposit.iban);
   if (!namedAccount) {
-    await webhooksRepo.markProcessed(inboxId);
     return;
   }
 
@@ -49,7 +45,6 @@ export async function processBcbDeposit(
   const match = matchDepositToOrder(sessions, ordersBySessionId, deposit);
 
   if (!match) {
-    await webhooksRepo.markProcessed(inboxId);
     return;
   }
 
@@ -76,6 +71,22 @@ export async function processBcbDeposit(
       { transaction_id: deposit.transactionId },
     );
 
+    // Conversion record: crypto sent by the user has been converted and the
+    // fiat proceeds have landed on the named account.
+    await ledgerService.appendEvent({
+      sessionId: match.session.id,
+      eventType: LedgerEventType.OffRamp,
+      asset: deposit.currency,
+      amount: deposit.amount,
+      counterparty: 'lydiam',
+      referenceId: match.order.txHash ?? deposit.transactionId,
+      metadata: {
+        order_id: match.order.id,
+        transaction_id: deposit.transactionId,
+        tx_hash: match.order.txHash,
+      },
+    });
+
     await webhookDispatcherService.dispatch(match.session.integratorId, {
       eventType: 'order_filled',
       sessionId: match.session.id,
@@ -87,6 +98,4 @@ export async function processBcbDeposit(
       timestamp: new Date(),
     });
   }
-
-  await webhooksRepo.markProcessed(inboxId);
 }

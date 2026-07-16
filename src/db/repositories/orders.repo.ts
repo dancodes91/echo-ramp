@@ -83,15 +83,16 @@ export class OrdersRepository {
     complianceStatus: ComplianceCheckpointStatus,
     status?: OrderStatus,
   ): Promise<EchoOrder> {
+    const isFilled = status === 'filled';
     const result = await query(
       `UPDATE orders
        SET compliance_status = $2,
            status = COALESCE($3, status),
-           filled_at = CASE WHEN $3 = 'filled' THEN NOW() ELSE filled_at END,
+           filled_at = CASE WHEN $4 THEN NOW() ELSE filled_at END,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *`,
-      [id, complianceStatus, status ?? null],
+      [id, complianceStatus, status ?? null, isFilled],
     );
     if (result.rowCount === 0) {
       throw new Error(`Order not found: ${id}`);

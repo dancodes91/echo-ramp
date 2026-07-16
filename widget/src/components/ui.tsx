@@ -1,0 +1,142 @@
+import type { ReactNode } from 'react';
+
+export function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="echo-card">
+      <h2 className="echo-card__title">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function Alert({ variant, children }: { variant: 'info' | 'error' | 'success'; children: ReactNode }) {
+  return <div className={`echo-alert echo-alert--${variant}`}>{children}</div>;
+}
+
+export function Button({
+  children,
+  onClick,
+  disabled,
+  variant = 'primary',
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  variant?: 'primary' | 'secondary' | 'icon';
+}) {
+  return (
+    <button type="button" className={`echo-btn echo-btn--${variant}`} onClick={onClick} disabled={disabled}>
+      {children}
+    </button>
+  );
+}
+
+export function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="echo-field">
+      <span className="echo-field__label">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input className="echo-input" {...props} />;
+}
+
+export function StatusBadge({
+  status,
+}: {
+  status: 'success' | 'pending' | 'error' | 'neutral' | string;
+}) {
+  const normalised = status.toLowerCase();
+  const variant =
+    normalised.includes('complete') ||
+    normalised.includes('approved') ||
+    normalised.includes('active') ||
+    normalised.includes('cleared') ||
+    normalised.includes('filled') ||
+    normalised.includes('settled') ||
+    normalised === 'success'
+      ? 'success'
+      : normalised.includes('fail') ||
+          normalised.includes('reject') ||
+          normalised.includes('error') ||
+          normalised.includes('cancel')
+        ? 'error'
+        : normalised.includes('pending') ||
+            normalised.includes('required') ||
+            normalised.includes('review') ||
+            normalised === 'pending'
+          ? 'pending'
+          : 'neutral';
+
+  return <span className={`echo-badge echo-badge--${variant}`}>{status.replace(/_/g, ' ')}</span>;
+}
+
+export function KeyValueList({
+  rows,
+}: {
+  rows: Array<{ label: string; value: ReactNode }>;
+}) {
+  return (
+    <dl className="echo-kv">
+      {rows.map((row) => (
+        <div className="echo-kv__row" key={row.label}>
+          <dt className="echo-kv__label">{row.label}</dt>
+          <dd className="echo-kv__value">{row.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export interface StepperItem {
+  id: string;
+  label: string;
+}
+
+export function Stepper({
+  steps,
+  currentId,
+}: {
+  steps: StepperItem[];
+  currentId: string;
+}) {
+  const currentIndex = Math.max(
+    0,
+    steps.findIndex((step) => step.id === currentId),
+  );
+  // When the flow has reached the final step, every step is done.
+  const allDone = currentId === 'completed' && currentIndex === steps.length - 1;
+
+  return (
+    <ol className="echo-stepper" aria-label="Progress">
+      {steps.map((step, index) => {
+        const state =
+          allDone || index < currentIndex ? 'done' : index === currentIndex ? 'current' : 'upcoming';
+        return (
+          <li key={step.id} className={`echo-stepper__item echo-stepper__item--${state}`}>
+            <span className="echo-stepper__dot">{state === 'done' ? '✓' : index + 1}</span>
+            <span className="echo-stepper__label">{step.label}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export function ProgressBar({ value }: { value: number }) {
+  const clamped = Math.max(0, Math.min(100, value));
+  return (
+    <div className="echo-progress" role="progressbar" aria-valuenow={clamped} aria-valuemin={0} aria-valuemax={100}>
+      <div className="echo-progress__bar" style={{ width: `${clamped}%` }} />
+    </div>
+  );
+}
