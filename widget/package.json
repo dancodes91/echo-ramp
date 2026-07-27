@@ -11,6 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@palisadeinc/identity-sdk": "^1.2.3",
     "@sumsub/websdk": "^2.3.11",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
