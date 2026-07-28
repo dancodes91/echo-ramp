@@ -1,0 +1,223 @@
+// @vitest-environment happy-dom
+import { StrictMode, act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { palisadeErrorMessage, usePalisadeWallet } from './usePalisadeWallet.js';
+
+type Handler = (payload?: unknown) => void;
+
+const mocks = vi.hoisted(() => {
+  class FakeSdk {
+    handlers = new Map<string, Handler>();
+    connectCalls = 0;
+
+    constructor(public config: { clientId: string }) {
+      instances.push(this as FakeSdk);
+    }
+
+    on(event: string, callback: Handler) {
+      this.handlers.set(event, callback);
+    }
+
+    // Mirrors the real SDK: off(event) drops every listener for that event.
+    off(event: string) {
+      this.handlers.delete(event);
+    }
+
+    connect() {
+      this.connectCalls += 1;
+    }
+
+    emit(event: string, payload?: unknown) {
+      this.handlers.get(event)?.(payload);
+    }
+  }
+
+  const instances: FakeSdk[] = [];
+  return { FakeSdk, instances };
+});
+
+// Deliberately mirrors the published bundle, which exports only this class even
+// though its type declarations also promise Environment/ErrorCode/ERROR_INFO.
+// Importing any of those as a value breaks the production build.
+vi.mock('@palisadeinc/identity-sdk', () => ({
+  PalisadeIdentitySDK: mocks.FakeSdk,
+}));
+
+const WALLET = {
+  Address: 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh',
+  ID: 'wallet_1',
+  PublicKey: 'ED0000',
+  Status: 'ACTIVE',
+};
+
+interface Harness {
+  readonly current: ReturnType<typeof usePalisadeWallet>;
+  unmount: () => void;
+}
+
+function renderHook(): Harness {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  let latest: ReturnType<typeof usePalisadeWallet> | null = null;
+
+  function Probe() {
+    latest = usePalisadeWallet();
+    return null;
+  }
+
+  act(() => {
+    root.render(createElement(StrictMode, null, createElement(Probe)));
+  });
+
+  return {
+    get current() {
+      if (!latest) {
+        throw new Error('hook did not render');
+      }
+      return latest;
+    },
+    unmount() {
+      act(() => root.unmount());
+      container.remove();
+    },
+  };
+}
+
+function liveSdk() {
+  const sdk = mocks.instances.at(-1);
+  if (!sdk) {
+    throw new Error('SDK was not constructed');
+  }
+  return sdk;
+}
+
+describe('usePalisadeWallet', () => {
+  beforeEach(() => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    mocks.instances.length = 0;
+    vi.stubEnv('VITE_PALISADE_CLIENT_ID', 'client_test');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('reports unconfigured without a clientId and never builds an SDK', () => {
+    vi.stubEnv('VITE_PALISADE_CLIENT_ID', '');
+    const harness = renderHook();
+
+    expect(harness.current.configured).toBe(false);
+    expect(harness.current.status).toBe('unconfigured');
+    expect(mocks.instances).toHaveLength(0);
+
+    harness.unmount();
+  });
+
+  it('connects and exposes the wallet', () => {
+    const harness = renderHook();
+    expect(harness.current.status).toBe('idle');
+
+    act(() => harness.current.connect());
+    expect(harness.current.status).toBe('connecting');
+    expect(liveSdk().connectCalls).toBe(1);
+
+    act(() => liveSdk().emit('connected', WALLET));
+
+    expect(harness.current.status).toBe('connected');
+    expect(harness.current.wallet?.Address).toBe(WALLET.Address);
+    expect(harness.current.error).toBeNull();
+
+    harness.unmount();
+  });
+
+  it('keeps listening after StrictMode remounts the effect', () => {
+    // The SDK is a singleton and off() removes all listeners for an event, so a
+    // remount must not leave the surviving instance without handlers.
+    const harness = renderHook();
+    expect(mocks.instances.length).toBeGreaterThan(1);
+
+    act(() => liveSdk().emit('connected', WALLET));
+    expect(harness.current.status).toBe('connected');
+
+    harness.unmount();
+    expect(liveSdk().handlers.size).toBe(0);
+  });
+
+  it('maps provider errors to actionable copy', () => {
+    const harness = renderHook();
+
+    act(() =>
+      liveSdk().emit('error', {
+        code: 'PAL.ERROR.006',
+        description: 'Unauthorized',
+        level: 'SERVICE',
+        title: 'Unauthorized',
+      }),
+    );
+
+    expect(harness.current.status).toBe('error');
+    expect(harness.current.error).toContain('did not authorise this site');
+
+    harness.unmount();
+  });
+
+  it('retains the error message when the SDK disconnects after failing', () => {
+    const harness = renderHook();
+
+    act(() =>
+      liveSdk().emit('error', {
+        code: 'PAL.ERROR.106',
+        description: 'JWT is not authenticated',
+        level: 'SDK',
+        title: 'JWT Not Authenticated',
+      }),
+    );
+    act(() => liveSdk().emit('disconnected'));
+
+    expect(harness.current.status).toBe('error');
+    expect(harness.current.error).toContain('expired');
+    expect(harness.current.wallet).toBeNull();
+
+    harness.unmount();
+  });
+
+  it('returns to idle on a clean disconnect', () => {
+    const harness = renderHook();
+
+    act(() => liveSdk().emit('connected', WALLET));
+    act(() => liveSdk().emit('disconnected'));
+
+    expect(harness.current.status).toBe('idle');
+    expect(harness.current.wallet).toBeNull();
+    expect(harness.current.error).toBeNull();
+
+    harness.unmount();
+  });
+
+  it('detects that cookies are writable in a first-party context', () => {
+    const harness = renderHook();
+    expect(harness.current.cookiesBlocked).toBe(false);
+    harness.unmount();
+  });
+});
+
+describe('palisadeErrorMessage', () => {
+  it('explains an unsupported browser', () => {
+    expect(palisadeErrorMessage({ code: 'PAL.ERROR.003', description: 'nope' })).toContain(
+      'cannot create a passkey wallet',
+    );
+  });
+
+  it('falls back to the provider description', () => {
+    expect(palisadeErrorMessage({ code: 'PAL.ERROR.999', description: 'Something specific' })).toBe(
+      'Something specific',
+    );
+  });
+
+  it('has a generic fallback when no description is supplied', () => {
+    expect(palisadeErrorMessage({ code: 'PAL.ERROR.999' })).toContain('Could not connect');
+  });
+});

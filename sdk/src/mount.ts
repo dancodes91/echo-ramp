@@ -32,6 +32,9 @@ export function mount(container: string | HTMLElement, options: MountOptions): M
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('title', 'Echo Ramp');
+  // The embedded wallet opens a provider-hosted popup for passkey approval and
+  // keeps its session in a cookie on the widget origin, so the popup and
+  // same-origin tokens are required for wallet connect to work at all.
   iframe.setAttribute(
     'sandbox',
     'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms',

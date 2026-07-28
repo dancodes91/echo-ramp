@@ -7,9 +7,9 @@
  * Requires VITE_PALISADE_CLIENT_ID (issued by Ripple after domain onboarding).
  */
 import {
-  Environment,
   PalisadeIdentitySDK,
   type Config,
+  type Environment,
   type ErrorInfo,
   type TransactionApprovedData,
   type TransactionFailedData,
@@ -18,14 +18,15 @@ import {
 
 export type {
   ErrorInfo,
+  PalisadeIdentitySDK,
   TransactionApprovedData,
   TransactionFailedData,
   Wallet,
 };
 
-export { Environment, ErrorCode, ERROR_INFO } from '@palisadeinc/identity-sdk';
+const PALISADE_ENVIRONMENTS = ['SANDBOX', 'PRODUCTION', 'DEVELOPMENT'] as const;
 
-export type PalisadeEnvironment = 'SANDBOX' | 'PRODUCTION' | 'DEVELOPMENT';
+export type PalisadeEnvironment = (typeof PALISADE_ENVIRONMENTS)[number];
 
 export interface CreatePalisadeOptions {
   clientId?: string;
@@ -54,15 +55,11 @@ function resolveEnvironment(explicit?: PalisadeEnvironment): Environment {
     explicit ??
     (import.meta.env.VITE_PALISADE_ENVIRONMENT as PalisadeEnvironment | undefined) ??
     'SANDBOX';
-  switch (raw) {
-    case 'PRODUCTION':
-      return Environment.PRODUCTION;
-    case 'DEVELOPMENT':
-      return Environment.DEVELOPMENT;
-    case 'SANDBOX':
-    default:
-      return Environment.SANDBOX;
-  }
+  const value = PALISADE_ENVIRONMENTS.includes(raw) ? raw : 'SANDBOX';
+  // The published bundle exports only the SDK class: its Environment enum is
+  // declared in the .d.ts but absent at runtime, so importing it as a value
+  // breaks the build. The enum members are these same strings.
+  return value as unknown as Environment;
 }
 
 export function isPalisadeConfigured(): boolean {
