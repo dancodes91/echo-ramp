@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { ApiClient } from '../api/client.js';
 import { Alert, Button, Card, Field, TextInput } from '../components/ui.js';
@@ -52,20 +52,19 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
     ? session.wallets.some((w) => w.address === connectedAddress)
     : false;
 
-  // Register the connected wallet once. Re-connecting returns the same address
-  // and the API is idempotent, but the guard avoids a redundant round trip.
-  const submittedRef = useRef<string | null>(null);
+  // Populate the confirm field when Palisade connects — do not auto-register.
+  // The user must explicitly confirm the address before the session advances.
   useEffect(() => {
-    if (!connectedAddress || submittedRef.current === connectedAddress || palisadeRegistered) {
+    if (!connectedAddress) {
       return;
     }
-    submittedRef.current = connectedAddress;
     if (!isValidXrplAddress(connectedAddress)) {
       setError('Your wallet returned an address Echo cannot use yet — v1 supports XRPL only.');
       return;
     }
-    void registerAddress(connectedAddress);
-  }, [connectedAddress, palisadeRegistered, registerAddress]);
+    setAddress(connectedAddress);
+    setError(null);
+  }, [connectedAddress]);
 
   // In a wallet-to-wallet flow one connect yields one address, so the second
   // wallet always comes from manual entry.
@@ -73,9 +72,11 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
     !palisade.configured ||
     manualRequested ||
     palisade.cookiesBlocked ||
+    Boolean(connectedAddress) ||
     (isW2w && session.wallets.length >= 1);
   const showPalisade = palisade.configured && !palisadeRegistered;
   const connecting = palisade.status === 'connecting';
+  const fromPalisade = connectedAddress != null && address.trim() === connectedAddress.trim();
 
   return (
     <Card title={isW2w ? 'Register wallets' : 'Your RLUSD wallet'}>
@@ -83,7 +84,7 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
         {isW2w
           ? 'Add two XRPL wallets — source and destination. Echo never holds your keys or funds.'
           : palisade.configured
-            ? 'Create a passkey-secured wallet, or use an XRPL wallet you already control. Echo never holds your keys or funds.'
+            ? 'Create a passkey-secured wallet, or use an XRPL wallet you already control. Confirm the address below before continuing. Echo never holds your keys or funds.'
             : 'Provide the XRPL wallet you control. You will send or receive RLUSD from this address.'}
       </Alert>
       {session.wallets.length > 0 && (
@@ -107,7 +108,11 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
                 </Alert>
               )}
               <Button onClick={palisade.connect} disabled={busy || connecting}>
-                {connecting ? 'Waiting for wallet…' : 'Create or connect wallet'}
+                {connecting
+                  ? 'Waiting for wallet…'
+                  : connectedAddress
+                    ? 'Reconnect wallet'
+                    : 'Create or connect wallet'}
               </Button>
               <p className="echo-muted">
                 Opens a secure Palisade window. You approve with a passkey on your device — the keys
@@ -129,10 +134,16 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
                   onChange={(e) => setAddress(e.target.value)}
                   placeholder="r..."
                   autoComplete="off"
+                  readOnly={fromPalisade}
                 />
               </Field>
-              <Button onClick={() => void registerAddress(address)} disabled={busy}>
-                {busy ? 'Saving…' : 'Add wallet'}
+              {fromPalisade && (
+                <p className="echo-muted">
+                  Connected wallet loaded above — confirm to register it for this session.
+                </p>
+              )}
+              <Button onClick={() => void registerAddress(address)} disabled={busy || !address.trim()}>
+                {busy ? 'Saving…' : fromPalisade ? 'Confirm wallet' : 'Add wallet'}
               </Button>
             </>
           )}

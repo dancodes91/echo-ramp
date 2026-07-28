@@ -137,7 +137,8 @@ export function OffRampOrderScreen({ api, session, quote, onRefresh }: OffRampOr
   return (
     <Card title="Off-ramp settlement">
       <Alert variant="info">
-        You send RLUSD from your wallet to the programme deposit address. Echo does not move funds on your behalf.
+        Off-ramp: you send {session.source_asset} from your confirmed wallet to the programme deposit
+        address. Echo does not move funds on your behalf.
       </Alert>
       {!order && quote && walletId && (
         <Button onClick={createOrder} disabled={busy}>
@@ -152,10 +153,18 @@ export function OffRampOrderScreen({ api, session, quote, onRefresh }: OffRampOr
               ...(order.compliance_status
                 ? [{ label: 'Compliance', value: <StatusBadge status={order.compliance_status} /> }]
                 : []),
+              ...(session.wallets[0]
+                ? [
+                    {
+                      label: 'Your wallet (send from)',
+                      value: <span className="echo-code">{session.wallets[0].address}</span>,
+                    },
+                  ]
+                : []),
               ...(order.programme_deposit_address
                 ? [
                     {
-                      label: `Send ${session.source_asset} to`,
+                      label: `Send ${session.source_asset} to (programme)`,
                       value: <span className="echo-code">{order.programme_deposit_address}</span>,
                     },
                   ]
