@@ -117,7 +117,8 @@ export function connectWallet(sdk: PalisadeIdentitySDK): Promise<Wallet> {
 
 /**
  * Prompt the user to passkey-approve an encoded transaction and resolve with
- * the signed payload. Prefer signTransaction when Echo submits on-chain itself.
+ * the signed payload. Prefer submitTransaction in the widget — Palisade also
+ * broadcasts — unless Echo must assemble/broadcast the signed blob itself.
  */
 export function signTransaction(
   sdk: PalisadeIdentitySDK,
@@ -128,6 +129,11 @@ export function signTransaction(
 
 /**
  * Prompt the user to passkey-approve and let Palisade submit the transaction.
+ * Preferred for off-ramp RLUSD Payments (Ripple guidance).
+ *
+ * NOTE: Do not call this helper while usePalisadeWallet / PalisadeWalletProvider
+ * owns listeners — SDK off(event) removes every listener for that event. Prefer
+ * provider.submitEncodedTransaction instead.
  */
 export function submitTransaction(
   sdk: PalisadeIdentitySDK,

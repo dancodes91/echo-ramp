@@ -204,6 +204,23 @@ export class ApiClient {
     );
   }
 
+  getPaymentInstructions(orderId: string) {
+    return this.request<{
+      order_id: string;
+      network: string;
+      ws_url: string;
+      source_address: string;
+      destination: string;
+      destination_tag: number | null;
+      memo: string | null;
+      amount: string;
+      currency: string;
+      issuer: string;
+      asset: string;
+      faucet_enabled: boolean;
+    }>('GET', `/v1/client/orders/${orderId}/payment-instructions`, { idempotent: false });
+  }
+
   bankPayout(orderId: string, bankLinkId?: string) {
     return this.request<{
       payment_authorisation_id: string;

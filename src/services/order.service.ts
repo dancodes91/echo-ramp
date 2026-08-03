@@ -8,6 +8,7 @@ import { paymentAuthorisationsRepo } from '../db/repositories/payment-authorisat
 import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { tryResolveRlusdNetworkConfig } from '../lib/xrpl-rlusd.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { bankLinkService } from './bank-link.service.js';
@@ -36,6 +37,21 @@ export interface CreateOnRampOrderInput {
   integratorId: string;
   walletId?: string;
   bankLinkId?: string;
+}
+
+export interface OrderPaymentInstructions {
+  orderId: string;
+  network: string;
+  wsUrl: string;
+  sourceAddress: string;
+  destination: string;
+  destinationTag: number | null;
+  memo: string | null;
+  amount: string;
+  currency: string;
+  issuer: string;
+  asset: string;
+  faucetEnabled: boolean;
 }
 
 export class OrderService {
@@ -275,7 +291,9 @@ export class OrderService {
       });
     } catch (err) {
       if (err instanceof CryptoDepositError) {
-        throw new OrderError(err.code, err.message, err.statusCode);
+        throw new OrderError(err.code, err.message, err.statusCode, {
+          retryable: err.retryable,
+        });
       }
       throw err;
     }
@@ -289,6 +307,86 @@ export class OrderService {
 
   async getOrder(orderId: string): Promise<EchoOrder | null> {
     return ordersRepo.findById(orderId);
+  }
+
+  /**
+   * Server-authoritative payment instructions for an off-ramp order.
+   * The widget must build the XRPL Payment from this payload — never from
+   * browser-editable destination fields.
+   */
+  async getPaymentInstructions(
+    orderId: string,
+    sessionUserId: string,
+  ): Promise<OrderPaymentInstructions> {
+    const order = await ordersRepo.findById(orderId);
+    if (!order) {
+      throw new OrderError('order_not_found', 'Order not found', 404);
+    }
+
+    const session = await sessionsRepo.findById(order.sessionId);
+    if (!session || session.userId !== sessionUserId) {
+      throw new OrderError('order_not_found', 'Order not found', 404);
+    }
+
+    if (session.direction !== SessionDirection.OffRamp) {
+      throw new OrderError(
+        'invalid_direction',
+        'Payment instructions are only available for off-ramp orders',
+        422,
+      );
+    }
+
+    if (!order.programmeDepositAddress) {
+      throw new OrderError(
+        'deposit_address_missing',
+        'Order has no programme deposit address yet',
+        422,
+      );
+    }
+
+    const wallet = order.userWalletId
+      ? await walletsRepo.findById(order.userWalletId)
+      : await walletsRepo.findPrimaryByUserId(session.userId);
+    if (!wallet) {
+      throw new OrderError('wallet_required', 'A registered wallet is required', 422);
+    }
+
+    const resolved = tryResolveRlusdNetworkConfig();
+    if (!resolved.ok) {
+      throw new OrderError('xrpl_config_invalid', resolved.error, 422);
+    }
+    const xrpl = resolved.config;
+
+    // Destination tag / memo stay null until BCB/Lydiam confirm they are required.
+    // When present on the order/session metadata they are forwarded unchanged.
+    const meta = session.metadata ?? {};
+    const destinationTag =
+      typeof meta.destination_tag === 'number'
+        ? meta.destination_tag
+        : typeof meta.destinationTag === 'number'
+          ? meta.destinationTag
+          : null;
+    const memo =
+      typeof meta.memo === 'string'
+        ? meta.memo
+        : typeof meta.payment_memo === 'string'
+          ? meta.payment_memo
+          : null;
+
+    return {
+      orderId: order.id,
+      network: xrpl.network,
+      wsUrl: xrpl.wsUrl,
+      sourceAddress: wallet.address,
+      destination: order.programmeDepositAddress,
+      destinationTag,
+      memo,
+      amount: order.cryptoAmount,
+      currency: xrpl.currency,
+      issuer: xrpl.issuer,
+      asset: session.sourceAsset,
+      faucetEnabled: xrpl.faucetEnabled,
+    };
   }
 
   async initiateBankPayout(

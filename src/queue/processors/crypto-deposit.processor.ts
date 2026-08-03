@@ -1,6 +1,9 @@
 import { getRoutingAdapter } from '../../adapters/index.js';
+import { getXrplMonitorAdapter } from '../../adapters/xrpl-monitor.adapter.js';
 import { ordersRepo } from '../../db/repositories/orders.repo.js';
 import { sessionsRepo } from '../../db/repositories/sessions.repo.js';
+import { walletsRepo } from '../../db/repositories/wallets.repo.js';
+import { tryResolveRlusdNetworkConfig } from '../../lib/xrpl-rlusd.js';
 import { ledgerService } from '../../services/ledger.service.js';
 import {
   ComplianceCheckpointStatus,
@@ -20,6 +23,7 @@ export class CryptoDepositError extends Error {
     public readonly code: string,
     message: string,
     public readonly statusCode: number,
+    public readonly retryable = false,
   ) {
     super(message);
     this.name = 'CryptoDepositError';
@@ -60,23 +64,78 @@ export async function processCryptoDeposit(input: CryptoDepositInput): Promise<v
     );
   }
 
-  if (!order.txHash) {
-    await ordersRepo.updateTxHash(order.id, input.txHash);
-
-    await ledgerService.appendEvent({
-      sessionId: order.sessionId,
-      eventType: LedgerEventType.CryptoDeposit,
-      asset: session.sourceAsset,
-      amount: order.cryptoAmount,
-      counterparty: 'lydiam',
-      referenceId: input.txHash,
-      metadata: {
-        provider_order_id: order.providerOrderId,
-        source: input.source,
-        programme_deposit_address: order.programmeDepositAddress,
-      },
-    });
+  // Idempotent: same hash already recorded — skip verify/ledger/report.
+  if (order.txHash && order.txHash === input.txHash) {
+    return;
   }
+
+  const wallet = order.userWalletId
+    ? await walletsRepo.findById(order.userWalletId)
+    : await walletsRepo.findPrimaryByUserId(session.userId);
+
+  if (!wallet) {
+    throw new CryptoDepositError('wallet_required', 'A registered wallet is required', 422);
+  }
+
+  if (!order.programmeDepositAddress) {
+    throw new CryptoDepositError(
+      'deposit_address_missing',
+      'Order has no programme deposit address',
+      422,
+    );
+  }
+
+  const resolved = tryResolveRlusdNetworkConfig();
+  const currency = resolved.ok ? resolved.config.currency : null;
+  const issuer = resolved.ok ? resolved.config.issuer : null;
+
+  const meta = session.metadata ?? {};
+  const destinationTag =
+    typeof meta.destination_tag === 'number'
+      ? meta.destination_tag
+      : typeof meta.destinationTag === 'number'
+        ? meta.destinationTag
+        : null;
+
+  const monitor = getXrplMonitorAdapter();
+  const verification = await monitor.verifyPayment({
+    txHash: input.txHash,
+    sourceAddress: wallet.address,
+    destinationAddress: order.programmeDepositAddress,
+    amount: order.cryptoAmount,
+    currency,
+    issuer,
+    destinationTag,
+  });
+
+  if (!verification.valid) {
+    throw new CryptoDepositError(
+      verification.reason ?? 'transaction_invalid',
+      verification.retryable
+        ? 'Transaction is not yet validated on XRPL — try again shortly'
+        : `On-chain verification failed: ${verification.reason ?? 'invalid'}`,
+      verification.retryable ? 409 : 422,
+      verification.retryable ?? false,
+    );
+  }
+
+  await ordersRepo.updateTxHash(order.id, input.txHash);
+
+  await ledgerService.appendEvent({
+    sessionId: order.sessionId,
+    eventType: LedgerEventType.CryptoDeposit,
+    asset: session.sourceAsset,
+    amount: order.cryptoAmount,
+    counterparty: 'lydiam',
+    referenceId: input.txHash,
+    metadata: {
+      provider_order_id: order.providerOrderId,
+      source: input.source,
+      programme_deposit_address: order.programmeDepositAddress,
+      currency,
+      issuer,
+    },
+  });
 
   const routing = getRoutingAdapter();
   await routing.reportCryptoDeposit(order.providerOrderId, input.txHash);

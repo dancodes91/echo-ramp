@@ -3,7 +3,11 @@ import { StrictMode, act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { palisadeErrorMessage, usePalisadeWallet } from './usePalisadeWallet.js';
+import {
+  PalisadeWalletProvider,
+  palisadeErrorMessage,
+  usePalisadeWallet,
+} from './usePalisadeWallet.js';
 
 type Handler = (payload?: unknown) => void;
 
@@ -11,6 +15,7 @@ const mocks = vi.hoisted(() => {
   class FakeSdk {
     handlers = new Map<string, Handler>();
     connectCalls = 0;
+    submitCalls: string[] = [];
 
     constructor(public config: { clientId: string }) {
       instances.push(this as FakeSdk);
@@ -27,6 +32,11 @@ const mocks = vi.hoisted(() => {
 
     connect() {
       this.connectCalls += 1;
+    }
+
+    submitTransaction(encoded: string) {
+      this.submitCalls.push(encoded);
+      return Promise.resolve();
     }
 
     emit(event: string, payload?: unknown) {
@@ -52,6 +62,14 @@ const WALLET = {
   Status: 'ACTIVE',
 };
 
+const APPROVED = {
+  canonicalSignature: 'sig',
+  encodedTransaction: 'enc',
+  signature: 'sig',
+  signedTransaction: 'signed',
+  transactionId: 'ABCDEF0123456789TXHASH',
+};
+
 interface Harness {
   readonly current: ReturnType<typeof usePalisadeWallet>;
   unmount: () => void;
@@ -69,7 +87,13 @@ function renderHook(): Harness {
   }
 
   act(() => {
-    root.render(createElement(StrictMode, null, createElement(Probe)));
+    root.render(
+      createElement(
+        StrictMode,
+        null,
+        createElement(PalisadeWalletProvider, null, createElement(Probe)),
+      ),
+    );
   });
 
   return {
@@ -128,14 +152,13 @@ describe('usePalisadeWallet', () => {
 
     expect(harness.current.status).toBe('connected');
     expect(harness.current.wallet?.Address).toBe(WALLET.Address);
+    expect(harness.current.wallet?.PublicKey).toBe(WALLET.PublicKey);
     expect(harness.current.error).toBeNull();
 
     harness.unmount();
   });
 
   it('keeps listening after StrictMode remounts the effect', () => {
-    // The SDK is a singleton and off() removes all listeners for an event, so a
-    // remount must not leave the surviving instance without handlers.
     const harness = renderHook();
     expect(mocks.instances.length).toBeGreaterThan(1);
 
@@ -200,6 +223,61 @@ describe('usePalisadeWallet', () => {
   it('detects that cookies are writable in a first-party context', () => {
     const harness = renderHook();
     expect(harness.current.cookiesBlocked).toBe(false);
+    harness.unmount();
+  });
+
+  it('resolves submitEncodedTransaction on transaction-approved', async () => {
+    const harness = renderHook();
+    act(() => liveSdk().emit('connected', WALLET));
+
+    let result: typeof APPROVED | null = null;
+    let pending!: Promise<typeof APPROVED>;
+    act(() => {
+      pending = harness.current.submitEncodedTransaction('signing-payload-hex');
+    });
+    expect(harness.current.status).toBe('submitting');
+    expect(liveSdk().submitCalls).toEqual(['signing-payload-hex']);
+
+    act(() => liveSdk().emit('transaction-approved', APPROVED));
+    result = await pending;
+
+    expect(result.transactionId).toBe(APPROVED.transactionId);
+    expect(harness.current.status).toBe('connected');
+
+    harness.unmount();
+  });
+
+  it('rejects submitEncodedTransaction on transaction-rejected', async () => {
+    const harness = renderHook();
+    act(() => liveSdk().emit('connected', WALLET));
+
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = harness.current.submitEncodedTransaction('payload');
+    });
+    act(() => liveSdk().emit('transaction-rejected'));
+
+    await expect(pending).rejects.toThrow(/rejected/i);
+    harness.unmount();
+  });
+
+  it('rejects submitEncodedTransaction on transaction-failed', async () => {
+    const harness = renderHook();
+    act(() => liveSdk().emit('connected', WALLET));
+
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = harness.current.submitEncodedTransaction('payload');
+    });
+    act(() =>
+      liveSdk().emit('transaction-failed', {
+        reasons: ['tecUNFUNDED_PAYMENT'],
+        transactionId: 'tx1',
+        transactionStatus: 'tecUNFUNDED_PAYMENT',
+      }),
+    );
+
+    await expect(pending).rejects.toThrow(/tecUNFUNDED_PAYMENT/);
     harness.unmount();
   });
 });

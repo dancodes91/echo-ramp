@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { config } from '../config/index.js';
 import { useLydiamLiveHttp } from '../lib/adapter-mode.js';
+import { DEFAULT_STUB_PROGRAMME_DEPOSIT } from '../lib/xrpl-rlusd.js';
 import {
   AdapterError,
   NOT_IMPLEMENTED,
@@ -52,7 +53,7 @@ class LydiamRoutingStubAdapter implements RoutingAdapter {
     };
   }
 
-  async submitOrder(input: OrderSubmission): Promise<OrderResponse> {
+  async submitOrder(_input: OrderSubmission): Promise<OrderResponse> {
     const providerOrderId = `lydiam-o-${randomUUID().slice(0, 8)}`;
     orderStore.set(providerOrderId, {
       providerOrderId,
@@ -63,7 +64,8 @@ class LydiamRoutingStubAdapter implements RoutingAdapter {
     return {
       providerOrderId,
       status: 'submitted',
-      programmeDepositAddress: `rLydiamProgrammeStub${input.sessionId.slice(0, 8)}`,
+      programmeDepositAddress:
+        config.XRPL_STUB_PROGRAMME_DEPOSIT_ADDRESS?.trim() || DEFAULT_STUB_PROGRAMME_DEPOSIT,
       complianceStatus: 'pending',
     };
   }

@@ -23,6 +23,11 @@ export default defineConfig({
       ROUTING_PROVIDER: 'lydiam',
       FIAT_PROVIDER: 'bcb',
       RELAX_STATE_GUARDS: 'true',
+      XRPL_NETWORK: 'testnet',
+      RLUSD_CURRENCY: '524C555344000000000000000000000000000000',
+      RLUSD_ISSUER: 'rQhWct2fv4Vc4KRjRgMrxa8xPN9Zx9iLKV',
+      XRPL_STUB_PROGRAMME_DEPOSIT_ADDRESS: 'rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe',
+      XRPL_FAUCET_ENABLED: 'false',
     },
   },
 });

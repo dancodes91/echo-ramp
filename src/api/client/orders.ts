@@ -55,6 +55,33 @@ export const clientOrderRoutes: FastifyPluginAsync = async (app: FastifyInstance
     });
   });
 
+  app.get('/:orderId/payment-instructions', async (request, reply) => {
+    if (!request.session) {
+      throw new UnauthorizedError();
+    }
+
+    const { orderId } = parseParams(orderIdParamsSchema, request.params);
+    const instructions = await orderService.getPaymentInstructions(
+      orderId,
+      request.session.userId,
+    );
+
+    return reply.status(200).send({
+      order_id: instructions.orderId,
+      network: instructions.network,
+      ws_url: instructions.wsUrl,
+      source_address: instructions.sourceAddress,
+      destination: instructions.destination,
+      destination_tag: instructions.destinationTag,
+      memo: instructions.memo,
+      amount: instructions.amount,
+      currency: instructions.currency,
+      issuer: instructions.issuer,
+      asset: instructions.asset,
+      faucet_enabled: instructions.faucetEnabled,
+    });
+  });
+
   app.post('/:orderId/confirm-send', async (request, reply) => {
     if (!request.session) {
       throw new UnauthorizedError();

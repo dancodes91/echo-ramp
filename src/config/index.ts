@@ -45,7 +45,24 @@ const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
 
+  /** XRPL network for RLUSD payments + verification. */
+  XRPL_NETWORK: z.enum(['testnet', 'mainnet', 'devnet']).default('testnet'),
+  /** HTTP JSON-RPC endpoint used by the backend monitor (`tx` method). */
   XRPL_RPC_URL: z.string().url().optional(),
+  /** WebSocket endpoint used by the widget for autofill / account queries. */
+  XRPL_WS_URL: z.string().url().optional(),
+  /** RLUSD currency code (hex 160-bit or ASCII). Defaults to official hex. */
+  RLUSD_CURRENCY: z.string().min(3).optional(),
+  /** RLUSD issuer classic address. Required on mainnet; defaults to testnet issuer. */
+  RLUSD_ISSUER: z.string().min(25).optional(),
+  /** Valid classic address used as stub programme deposit in ADAPTER_MODE=stub. */
+  XRPL_STUB_PROGRAMME_DEPOSIT_ADDRESS: z.string().min(25).optional(),
+  /** Allow testnet faucet funding of Palisade addresses (never on mainnet). */
+  XRPL_FAUCET_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  XRPL_FAUCET_URL: z.string().url().optional(),
 
   SUMSUB_APP_TOKEN: z.string().optional(),
   SUMSUB_SECRET_KEY: z.string().optional(),

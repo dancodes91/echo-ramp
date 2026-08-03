@@ -4,6 +4,7 @@ import { ApiClient } from './api/client.js';
 import { applyTheme, emitWidgetEvent, listenForSdkInit } from './bridge/post-message.js';
 import { AutoResize } from './components/AutoResize.js';
 import { StatusBadge, Stepper } from './components/ui.js';
+import { PalisadeWalletProvider } from './hooks/usePalisadeWallet.js';
 import { BankLinkScreen } from './screens/BankLinkScreen.js';
 import { ComplianceWaitScreen } from './screens/ComplianceWaitScreen.js';
 import { CompletedScreen, ErrorScreen, FailedScreen, LoadingScreen } from './screens/TerminalScreens.js';
@@ -21,6 +22,14 @@ import { activeQuoteToResponse } from './lib/mappers.js';
 import { stepperCurrentId, stepperForSession } from './lib/stepper.js';
 
 export function App() {
+  return (
+    <PalisadeWalletProvider>
+      <AppInner />
+    </PalisadeWalletProvider>
+  );
+}
+
+function AppInner() {
   const [init, setInit] = useState<InitMessage | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [kycToken, setKycToken] = useState<string | null>(null);
