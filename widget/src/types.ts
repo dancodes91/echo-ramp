@@ -44,6 +44,8 @@ export interface ClientSession {
   session_id: string;
   client_token: string;
   state: string;
+  status?: string;
+  sub_status?: Record<string, unknown>;
   required_actions: string[];
   direction: 'on_ramp' | 'off_ramp' | 'wallet_to_wallet';
   source_asset: string;

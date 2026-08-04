@@ -143,7 +143,10 @@ export class OrderService {
       status: PaymentAuthorisationStatus.Initiated,
     });
 
-    await sessionStateMachine.transition(input.sessionId, SessionState.OrderPending, 'order_submitted');
+    await sessionStateMachine.transition(input.sessionId, SessionState.FundingPending, 'order_submitted', {
+      subStatus: { funding_leg: 'fiat' },
+      mergeSubStatus: true,
+    });
 
     await webhookDispatcherService.dispatch(input.integratorId, {
       eventType: 'quote_accepted',
@@ -188,9 +191,8 @@ export class OrderService {
     }
 
     if (
-      session.state !== SessionState.QuoteReady &&
-      session.state !== SessionState.CompliancePending &&
-      session.state !== SessionState.OrderPending
+      session.state !== SessionState.QuoteReceived &&
+      session.state !== SessionState.FundingPending
     ) {
       throw new OrderError(
         'invalid_session_state',
@@ -240,7 +242,10 @@ export class OrderService {
       failureReason: null,
     });
 
-    await sessionStateMachine.transition(input.sessionId, SessionState.CompliancePending, 'order_submitted');
+    await sessionStateMachine.transition(input.sessionId, SessionState.FundingPending, 'order_submitted', {
+      subStatus: { funding_leg: 'awaiting_clearance' },
+      mergeSubStatus: true,
+    });
 
     await webhookDispatcherService.dispatch(input.integratorId, {
       eventType: 'compliance_pending',
@@ -416,10 +421,10 @@ export class OrderService {
       throw new OrderError('invalid_direction', 'Bank payout is only available for off-ramp orders', 422);
     }
 
-    if (session.state !== SessionState.OrderFilled && session.state !== SessionState.OrderPending) {
+    if (session.state !== SessionState.Settling && session.state !== SessionState.FundingPending) {
       throw new OrderError(
         'invalid_session_state',
-        `Bank payout requires session in order_filled state, got ${session.state}`,
+        `Bank payout requires session in settling state, got ${session.state}`,
         409,
       );
     }

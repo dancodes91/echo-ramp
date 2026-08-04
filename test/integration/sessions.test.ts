@@ -73,8 +73,10 @@ describe('POST /v1/server/sessions', () => {
     const body = response.json();
     expect(body.session_id).toBeDefined();
     expect(body.client_token).toBeDefined();
-    expect(body.state).toBe('kyc_required');
+    expect(body.state).toBe('kyc_pending');
     expect(body.required_actions).toEqual(['kyc']);
+    expect(body.status).toBe('kyc_pending');
+    expect(body.sub_status).toEqual({});
 
     const getResponse = await app.inject({
       method: 'GET',

@@ -1,7 +1,7 @@
 import { EchoSession, SessionDirection, SessionState } from '../types/index.js';
 import { AppError } from '../errors/app.error.js';
 import { signClientToken } from '../lib/jwt.js';
-import { inferCorridor, initialSessionState, toClientSessionResponse, toCreateSessionResponse } from '../lib/session-response.js';
+import { inferCorridor, initialSessionState, initialSubStatus, toClientSessionResponse, toCreateSessionResponse } from '../lib/session-response.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
@@ -59,6 +59,7 @@ export class SessionService {
     const corridor = inferCorridor(input.amountCurrency ?? 'USD', input.corridor);
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
     const state = initialSessionState(input.direction);
+    const subStatus = initialSubStatus(input.direction);
 
     const session = await sessionsRepo.create({
       integratorId: input.integratorId,
@@ -69,6 +70,7 @@ export class SessionService {
       amountNumeric: input.amountNumeric ?? null,
       amountCurrency: input.amountCurrency ?? null,
       state,
+      subStatus,
       corridor,
       metadata: input.metadata ?? {},
       idempotencyKey: input.idempotencyKey,

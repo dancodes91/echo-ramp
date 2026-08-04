@@ -2,35 +2,25 @@
 
 Non-custodial on/off-ramp orchestration API for the Echo Ramp embeddable widget.
 
-Echo coordinates licensed third-party providers (Lydiam programme, BCB fiat rails, Plaid, Sumsub) but never holds user funds. All outbound bank and crypto movements are user-authenticated. Compliance screening and Travel Rule are handled by Lydiam — Echo submits KYC packs and routes all ramp activity via the programme.
+Echo coordinates licensed third-party providers (Lydiam programme, BCB fiat rails, Plaid, Sumsub) but never holds user funds. All outbound bank and crypto movements are user-authenticated.
 
 ## Stack
 
 - **Runtime:** Node.js 20+, TypeScript
 - **Framework:** Fastify
 - **Database:** PostgreSQL 16
-- **Cache / queue:** Redis (stub)
+- **Cache / queue:** Redis (stub by default)
 
 ## Quick start
 
 ```bash
-# Install dependencies
 npm install
-
-# Start Postgres + Redis
 npm run docker:up -d postgres redis
-
-# Copy environment template
 cp .env.example .env
-
-# Migrate + seed dev integrator
 npm run migrate
 npm run seed
+# Or: npm run setup:dev
 
-# Or all-in-one
-npm run setup:dev
-
-# Start dev server
 npm run dev
 ```
 
@@ -76,8 +66,6 @@ curl -X POST http://localhost:3000/v1/server/sessions \
 
 ### Integrator dashboard (Ramp Console)
 
-Production-shaped Next.js dashboard at `dashboard/` — includes a functional **Ramp Console** (session create, stub webhook simulation, embedded widget) plus UI-only Overview / Sessions / Webhooks / API Keys / Settings. See [docs/DEMO.md](docs/DEMO.md):
-
 ```bash
 npm install --prefix dashboard   # once
 npm run dev                      # API :3000
@@ -91,17 +79,14 @@ npm run dashboard                # Next.js dashboard :3001
 |---------|------|
 | `LydiamComplianceAdapter` | Compliance handoff — KYC/KYB pack to Lydiam programme |
 | `BcbAdapter` | Fiat rails — named virtual accounts, deposit webhooks |
-| `LydiamRoutingAdapter` | Ramp/FX — quotes and orders via Lydiam (no direct OTC bypass) |
-| `PalisadeAdapter` | Legacy custody stub — not used in v1 non-custodial path |
+| `LydiamRoutingAdapter` | Ramp/FX — quotes and orders via Lydiam |
+| `PalisadeAdapter` | Legacy custody stub — superseded by widget Identity SDK |
+
+Palisade Embedded Wallets live in the widget (`@palisadeinc/identity-sdk`). Set `VITE_PALISADE_CLIENT_ID` in `widget/.env` for the **widget** origin (`http://127.0.0.1:5173` in dev). Without a clientId the wallet step falls back to manual XRPL address entry.
 
 Configure via `ROUTING_PROVIDER=lydiam` (default) and `FIAT_PROVIDER=bcb`.
 
-## Design docs
-
-- [System Design](design/System%20Design.md)
-- [API Design](design/API%20Design.md)
-- [Database Design](design/Database%20Design.md)
-- [Architecture (repo root)](../RAMP_ARCHITECTURE_AND_FLOWS.md)
+Design docs live under `docs/`.
 
 ## Scripts
 
@@ -112,29 +97,21 @@ Configure via `ROUTING_PROVIDER=lydiam` (default) and `FIAT_PROVIDER=bcb`.
 | `npm start` | Run compiled output |
 | `npm run migrate` | Apply SQL migrations |
 | `npm run seed` | Seed dev integrator |
-| `npm run docker:up` | Start Postgres + Redis (+ optional API/worker) |
-| `npm run worker` | Start BullMQ worker (requires Redis, `QUEUE_ENABLED=true`) |
+| `npm run docker:up` | Start Postgres + Redis |
+| `npm run worker` | Start BullMQ worker (`QUEUE_ENABLED=true`) |
 | `npm run setup:dev` | Docker + migrate + seed |
 | `npm test` | Run integration tests |
-| `npm run dashboard` | Integrator dashboard (Next.js :3001) |
+| `npm run dashboard` | Integrator dashboard (:3001) |
 | `npm run dashboard:build` | Production build of the dashboard |
+| `npm run dev:widget` | Widget Vite app (:5173) |
 
 ## Tests
-
-Requires Postgres running with `echo_ramp_test` database (created automatically by `docker/init-db.sql`):
 
 ```bash
 npm run docker:up
 DATABASE_URL=postgresql://echo:echo@localhost:5432/echo_ramp_test npm run migrate
 npm test
 ```
-
-## Phase status (core build weeks 1–8)
-
-- **Phase 0–7:** Core orchestration complete (off/on-ramp, W2W, security tests, CI, worker)
-- **Phase 8:** Live adapter swap layer — `ADAPTER_MODE`, Lydiam HTTP client, BCB VA polling, Plaid transfer auth, UAT checklist
-
-See [Adapter Swap Runbook](docs/ADAPTER_SWAP_RUNBOOK.md) and [UAT Checklist](docs/UAT_CHECKLIST.md).
 
 ### Adapter runbook (stub vs live)
 
@@ -143,8 +120,8 @@ See [Adapter Swap Runbook](docs/ADAPTER_SWAP_RUNBOOK.md) and [UAT Checklist](doc
 | `LydiamComplianceAdapter` | `LYDIAM_API_BASE_URL`, `LYDIAM_API_KEY` | In-memory test store |
 | `LydiamRoutingAdapter` | `LYDIAM_API_BASE_URL`, `LYDIAM_API_KEY` | Deterministic in-memory quotes/orders |
 | `BcbAdapter` | `BCB_CLIENT_ID`, `BCB_ACCOUNT_ID` | Auto-provisions test IBANs |
-| `PlaidAdapter` | `PLAID_CLIENT_ID`, `PLAID_SECRET` | Sandbox link tokens |
+| `PlaidAdapter` | `PLAID_CLIENT_ID`, `PLAID_SECRET` | Stub bank / link tokens |
 | `SumsubAdapter` | `SUMSUB_APP_TOKEN`, `SUMSUB_SECRET_KEY` | Mock SDK tokens |
-| `XrplMonitorAdapter` | `XRPL_RPC_URL` | Accepts well-formed tx hashes |
+| `XrplMonitorAdapter` | `XRPL_RPC_URL`, `XRPL_NETWORK`, `RLUSD_*` | Stub or live verify |
 
 Set `ADAPTER_MODE=sandbox` (or `live`) and partner credentials to call real sandbox APIs.

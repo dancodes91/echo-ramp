@@ -1,22 +1,34 @@
 // ─── Enums ───────────────────────────────────────────────────────────────────
 
+/** Canonical session phases — provider steps live in SessionSubStatus. */
 export enum SessionState {
   Created = 'created',
-  KycRequired = 'kyc_required',
-  KycOk = 'kyc_ok',
-  ComplianceHandoffPending = 'compliance_handoff_pending',
-  ComplianceHandoffOk = 'compliance_handoff_ok',
-  NamedAccountPending = 'named_account_pending',
-  BankLinkRequired = 'bank_link_required',
-  WalletRequired = 'wallet_required',
-  QuoteRequested = 'quote_requested',
-  QuoteReady = 'quote_ready',
-  OrderPending = 'order_pending',
-  CompliancePending = 'compliance_pending',
-  OrderFilled = 'order_filled',
+  KycPending = 'kyc_pending',
+  KycApproved = 'kyc_approved',
+  Onboarding = 'onboarding',
+  ReadyForQuote = 'ready_for_quote',
+  QuotePending = 'quote_pending',
+  QuoteReceived = 'quote_received',
+  FundingPending = 'funding_pending',
+  Funded = 'funded',
+  Screening = 'screening',
+  Converting = 'converting',
+  Converted = 'converted',
+  Settling = 'settling',
+  Settled = 'settled',
   Completed = 'completed',
   Failed = 'failed',
   Cancelled = 'cancelled',
+}
+
+/** Programme / instrument detail for the current phase (not top-level state). */
+export interface SessionSubStatus {
+  compliance_handoff?: 'pending' | 'ok';
+  named_account?: 'pending' | 'active' | 'failed';
+  bank_link?: 'required' | 'linked';
+  wallet?: 'required' | 'registered';
+  funding_leg?: 'fiat' | 'crypto' | 'awaiting_clearance';
+  partner?: string;
 }
 
 export enum SessionDirection {
@@ -156,7 +168,10 @@ export interface EchoSession {
   targetAsset: string;
   amountNumeric: string | null;
   amountCurrency: string | null;
+  /** Canonical phase (provider-agnostic). */
   state: SessionState;
+  /** Provider / instrument detail for the current phase. */
+  subStatus: SessionSubStatus;
   corridor: string;
   metadata: Record<string, unknown>;
   idempotencyKey: string;

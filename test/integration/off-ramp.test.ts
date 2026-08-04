@@ -131,7 +131,7 @@ describe('off-ramp corridor E2E (mocked Lydiam/BCB/Plaid)', () => {
     const iban = namedAccountRow.rows[0]?.account_identifier as string;
 
     const sessionAfterKyc = await pool.query('SELECT state FROM sessions WHERE id = $1', [sessionId]);
-    expect(sessionAfterKyc.rows[0]?.state).toBe('wallet_required');
+    expect(sessionAfterKyc.rows[0]?.state).toBe('onboarding');
 
     const walletResponse = await app.inject({
       method: 'POST',
@@ -222,7 +222,7 @@ describe('off-ramp corridor E2E (mocked Lydiam/BCB/Plaid)', () => {
     expect(bcbWebhook.statusCode).toBe(202);
 
     const sessionFilled = await pool.query('SELECT state FROM sessions WHERE id = $1', [sessionId]);
-    expect(sessionFilled.rows[0]?.state).toBe('order_filled');
+    expect(sessionFilled.rows[0]?.state).toBe('settling');
 
     const linkInit = await app.inject({
       method: 'POST',

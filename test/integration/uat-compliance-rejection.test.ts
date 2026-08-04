@@ -86,9 +86,10 @@ describe('UAT: compliance rejection path', () => {
       [userId],
     );
 
-    await pool.query(`UPDATE sessions SET state = 'compliance_handoff_pending' WHERE id = $1`, [
-      sessionId,
-    ]);
+    await pool.query(
+      `UPDATE sessions SET state = 'onboarding', sub_status = '{"compliance_handoff":"pending"}'::jsonb WHERE id = $1`,
+      [sessionId],
+    );
 
     const packResult = await pool.query(
       `INSERT INTO compliance_packs (user_id, pack) VALUES ($1, '{}') RETURNING id`,

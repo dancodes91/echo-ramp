@@ -47,7 +47,7 @@ export function stepperCurrentId(session: ClientSession, step: WidgetStep): stri
 
   if (step === 'order_off_ramp') {
     // After order is filled, highlight payout; otherwise deposit.
-    if (session.state === 'order_filled' || session.active_order?.status === 'filled') {
+    if (session.state === 'settling' || session.state === 'settled' || session.active_order?.status === 'filled') {
       return 'payout';
     }
     return 'order_off_ramp';

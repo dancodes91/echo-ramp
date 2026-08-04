@@ -58,10 +58,10 @@ export function resolveStep(session: ClientSession): WidgetStep {
     return 'order_off_ramp';
   }
 
-  if (session.direction === 'on_ramp' && ['compliance_pending', 'order_filled', 'order_pending'].includes(session.state)) {
+  if (session.direction === 'on_ramp' && ['funding_pending', 'settling', 'funded', 'screening', 'converting', 'converted'].includes(session.state)) {
     return 'order_on_ramp';
   }
-  if (session.direction === 'off_ramp' && ['compliance_pending', 'order_filled', 'order_pending'].includes(session.state)) {
+  if (session.direction === 'off_ramp' && ['funding_pending', 'settling', 'funded', 'screening', 'converting', 'converted'].includes(session.state)) {
     return 'order_off_ramp';
   }
 

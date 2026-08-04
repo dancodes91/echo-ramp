@@ -30,6 +30,7 @@ export class SessionsRepository {
     amountNumeric?: string | null;
     amountCurrency?: string | null;
     state: SessionState;
+    subStatus?: EchoSession['subStatus'];
     corridor: string;
     metadata: Record<string, unknown>;
     idempotencyKey: string;
@@ -38,10 +39,10 @@ export class SessionsRepository {
     const result = await query(
       `INSERT INTO sessions (
          integrator_id, user_id, direction, source_asset, target_asset,
-         amount_numeric, amount_currency, state, corridor, metadata,
+         amount_numeric, amount_currency, state, sub_status, corridor, metadata,
          idempotency_key, expires_at
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13)
        RETURNING *`,
       [
         input.integratorId,
@@ -52,6 +53,7 @@ export class SessionsRepository {
         input.amountNumeric ?? null,
         input.amountCurrency ?? null,
         input.state,
+        JSON.stringify(input.subStatus ?? {}),
         input.corridor,
         JSON.stringify(input.metadata),
         input.idempotencyKey,
@@ -64,10 +66,17 @@ export class SessionsRepository {
   /**
    * @internal Only SessionStateMachineService should call this directly.
    */
-  async updateState(id: string, state: SessionState): Promise<EchoSession> {
+  async updateState(
+    id: string,
+    state: SessionState,
+    subStatus: EchoSession['subStatus'] = {},
+  ): Promise<EchoSession> {
     const result = await query(
-      `UPDATE sessions SET state = $2, updated_at = NOW() WHERE id = $1 RETURNING *`,
-      [id, state],
+      `UPDATE sessions
+       SET state = $2, sub_status = $3::jsonb, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, state, JSON.stringify(subStatus)],
     );
     if (result.rowCount === 0) {
       throw new Error(`Session not found: ${id}`);

@@ -62,7 +62,7 @@ afterAll(async () => {
 });
 
 describe('bank linking and payout', () => {
-  it('completes bank link stub and advances on-ramp session to wallet_required', async () => {
+  it('completes bank link stub and advances on-ramp session to wallet capture', async () => {
     const idempotencyKey = randomUUID();
     const createResponse = await app.inject({
       method: 'POST',
@@ -85,7 +85,11 @@ describe('bank linking and payout', () => {
     expect(createResponse.statusCode).toBe(201);
     const { session_id: sessionId, client_token: clientToken } = createResponse.json();
 
-    await sessionStateMachine.transition(sessionId, SessionState.BankLinkRequired, 'named_account_active');
+    await sessionStateMachine.transition(sessionId, SessionState.Onboarding, 'named_account_active', {
+      subStatus: { named_account: 'active', bank_link: 'required' },
+      mergeSubStatus: true,
+      relaxStateGuards: true,
+    });
 
     const initiateResponse = await app.inject({
       method: 'POST',
@@ -113,8 +117,11 @@ describe('bank linking and payout', () => {
     expect(completeResponse.json().status).toBe('linked');
     expect(completeResponse.json().masked_account_number).toBe('****1234');
 
-    const sessionRow = await getPool().query('SELECT state FROM sessions WHERE id = $1', [sessionId]);
-    expect(sessionRow.rows[0]?.state).toBe('wallet_required');
+    const sessionRow = await getPool().query('SELECT state, sub_status FROM sessions WHERE id = $1', [
+      sessionId,
+    ]);
+    expect(sessionRow.rows[0]?.state).toBe('onboarding');
+    expect(sessionRow.rows[0]?.sub_status?.wallet).toBe('required');
 
     const accountsResponse = await app.inject({
       method: 'GET',
@@ -149,7 +156,11 @@ describe('bank linking and payout', () => {
       await getPool().query('SELECT user_id FROM sessions WHERE id = $1', [sessionId])
     ).rows[0].user_id as string;
 
-    await sessionStateMachine.transition(sessionId, SessionState.BankLinkRequired, 'named_account_active');
+    await sessionStateMachine.transition(sessionId, SessionState.Onboarding, 'named_account_active', {
+      subStatus: { named_account: 'active', bank_link: 'required' },
+      mergeSubStatus: true,
+      relaxStateGuards: true,
+    });
 
     const linkInit = await app.inject({
       method: 'POST',
@@ -197,7 +208,9 @@ describe('bank linking and payout', () => {
       failureReason: null,
     });
 
-    await sessionStateMachine.transition(sessionId, SessionState.OrderFilled, 'fiat_deposit_matched');
+    await sessionStateMachine.transition(sessionId, SessionState.Settling, 'fiat_deposit_matched', {
+      relaxStateGuards: true,
+    });
 
     const payoutResponse = await app.inject({
       method: 'POST',

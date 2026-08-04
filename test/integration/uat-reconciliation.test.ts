@@ -86,7 +86,10 @@ describe('UAT: ledger reconciliation', () => {
        VALUES ($1, 'app-recon', 'basic', 'approved', '{"firstName":"Recon","lastName":"User"}')`,
       [userId],
     );
-    await pool.query(`UPDATE sessions SET state = 'wallet_required' WHERE id = $1`, [sessionId]);
+    await pool.query(
+      `UPDATE sessions SET state = 'onboarding', sub_status = '{"wallet":"required"}'::jsonb WHERE id = $1`,
+      [sessionId],
+    );
     await pool.query(
       `INSERT INTO user_named_fiat_accounts (user_id, account_identifier, currency, bcb_correlation_id, status)
        VALUES ($1, 'GB00RECON123', 'USD', 'echo-recon', 'active')`,
@@ -179,6 +182,6 @@ describe('UAT: ledger reconciliation', () => {
     expect(ledger.rows.some((r) => r.reference_id === TX_HASH)).toBe(true);
 
     const sessionState = await pool.query('SELECT state FROM sessions WHERE id = $1', [sessionId]);
-    expect(['order_filled', 'completed']).toContain(sessionState.rows[0].state);
+    expect(['settling', 'completed']).toContain(sessionState.rows[0].state);
   });
 });

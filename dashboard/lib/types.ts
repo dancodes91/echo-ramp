@@ -23,6 +23,7 @@ export interface DebugSession {
   integrator_id: string;
   direction: SessionDirection;
   state: string;
+  sub_status?: Record<string, unknown>;
   required_actions: string[];
   source_asset: string;
   target_asset: string;

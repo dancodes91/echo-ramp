@@ -1,5 +1,14 @@
+/**
+ * Provider-agnostic session lifecycle.
+ * Programme-specific steps (Lydiam handoff, BCB VA, bank/wallet capture) live in sub_status.
+ */
 import { SessionStateError } from '../errors/session-state.error.js';
-import { EchoSession, SessionDirection, SessionState } from '../types/index.js';
+import {
+  EchoSession,
+  SessionDirection,
+  SessionState,
+  SessionSubStatus,
+} from '../types/index.js';
 
 export interface TransitionContext {
   session: EchoSession;
@@ -32,6 +41,14 @@ export type TransitionReason =
   | 'transfer_completed'
   | 'manual_admin';
 
+export interface TransitionOptions {
+  relaxStateGuards?: boolean;
+  reason?: TransitionReason;
+  /** Replace or merge into session.sub_status when applying the transition. */
+  subStatus?: SessionSubStatus;
+  mergeSubStatus?: boolean;
+}
+
 const TERMINAL_STATES = new Set<SessionState>([
   SessionState.Completed,
   SessionState.Failed,
@@ -39,77 +56,72 @@ const TERMINAL_STATES = new Set<SessionState>([
 ]);
 
 const BASE_TRANSITIONS: Record<SessionState, SessionState[]> = {
-  [SessionState.Created]: [SessionState.KycRequired, SessionState.WalletRequired],
-  [SessionState.KycRequired]: [SessionState.KycOk, SessionState.Failed, SessionState.Cancelled],
-  [SessionState.KycOk]: [
-    SessionState.ComplianceHandoffPending,
+  [SessionState.Created]: [SessionState.KycPending, SessionState.Onboarding],
+  [SessionState.KycPending]: [SessionState.KycApproved, SessionState.Failed, SessionState.Cancelled],
+  [SessionState.KycApproved]: [SessionState.Onboarding, SessionState.Failed, SessionState.Cancelled],
+  [SessionState.Onboarding]: [
+    SessionState.Onboarding,
+    SessionState.ReadyForQuote,
+    SessionState.QuotePending,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
-  [SessionState.ComplianceHandoffPending]: [
-    SessionState.ComplianceHandoffOk,
+  [SessionState.ReadyForQuote]: [
+    SessionState.QuotePending,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
-  [SessionState.ComplianceHandoffOk]: [
-    SessionState.NamedAccountPending,
+  [SessionState.QuotePending]: [
+    SessionState.QuoteReceived,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
-  [SessionState.NamedAccountPending]: [
-    SessionState.BankLinkRequired,
-    SessionState.WalletRequired,
-    SessionState.NamedAccountPending,
+  [SessionState.QuoteReceived]: [
+    SessionState.QuotePending,
+    SessionState.FundingPending,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
-  [SessionState.BankLinkRequired]: [
-    SessionState.WalletRequired,
-    SessionState.QuoteRequested,
+  [SessionState.FundingPending]: [
+    SessionState.Funded,
+    SessionState.Screening,
+    SessionState.Settling,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
-  [SessionState.WalletRequired]: [
-    SessionState.QuoteRequested,
+  [SessionState.Funded]: [
+    SessionState.Screening,
+    SessionState.Converting,
+    SessionState.Settling,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
-  [SessionState.QuoteRequested]: [
-    SessionState.QuoteReady,
+  [SessionState.Screening]: [
+    SessionState.Converting,
+    SessionState.Settling,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
-  [SessionState.QuoteReady]: [
-    SessionState.QuoteRequested,
-    SessionState.CompliancePending,
-    SessionState.OrderPending,
+  [SessionState.Converting]: [
+    SessionState.Converted,
+    SessionState.Settling,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
-  [SessionState.OrderPending]: [
-    SessionState.CompliancePending,
-    SessionState.Failed,
-    SessionState.Cancelled,
-  ],
-  [SessionState.CompliancePending]: [
-    SessionState.OrderFilled,
-    SessionState.Failed,
-    SessionState.Cancelled,
-  ],
-  [SessionState.OrderFilled]: [
+  [SessionState.Converted]: [SessionState.Settling, SessionState.Failed, SessionState.Cancelled],
+  [SessionState.Settling]: [
+    SessionState.Settled,
     SessionState.Completed,
     SessionState.Failed,
     SessionState.Cancelled,
   ],
+  [SessionState.Settled]: [SessionState.Completed, SessionState.Failed, SessionState.Cancelled],
   [SessionState.Completed]: [],
   [SessionState.Failed]: [],
   [SessionState.Cancelled]: [],
 };
 
-const SETTLEMENT_REASONS = new Set<TransitionReason>([
-  'fiat_deposit_matched',
-  'order_filled',
-]);
+const SETTLEMENT_REASONS = new Set<TransitionReason>(['fiat_deposit_matched', 'order_filled']);
 
 export function allowedTargets(from: SessionState, relaxStateGuards = false): SessionState[] {
   const base = BASE_TRANSITIONS[from] ?? [];
@@ -117,8 +129,6 @@ export function allowedTargets(from: SessionState, relaxStateGuards = false): Se
     return [...base];
   }
 
-  // Relaxed mode (dev/test): any non-terminal state may jump to any other state
-  // so flows can be driven directly (e.g. seeding a session into bank_link_required).
   const relaxed = new Set(base);
   for (const target of Object.keys(BASE_TRANSITIONS) as SessionState[]) {
     if (target !== from) {
@@ -138,60 +148,41 @@ function checkPrerequisites(
   ctx: TransitionContext,
   reason: TransitionReason,
   relaxStateGuards: boolean,
+  nextSubStatus: SessionSubStatus,
 ): string[] {
   const missing: string[] = [];
-
-  // Relaxed mode skips prerequisite enforcement entirely; the graph edge
-  // check (terminal states) still applies.
   if (relaxStateGuards) {
     return missing;
   }
 
-  if (to === SessionState.KycOk && !ctx.kycApproved) {
+  if (to === SessionState.KycApproved && !ctx.kycApproved) {
     missing.push('kyc_approved');
   }
 
-  if (to === SessionState.ComplianceHandoffOk && !ctx.complianceSubmissionApproved) {
+  if (
+    to === SessionState.Onboarding &&
+    nextSubStatus.compliance_handoff === 'ok' &&
+    reason === 'compliance_partner_approved' &&
+    !ctx.complianceSubmissionApproved
+  ) {
     missing.push('compliance_submission_approved');
   }
 
-  if (to === SessionState.BankLinkRequired && !ctx.namedAccountActive) {
-    missing.push('named_account_active');
-  }
-
   if (
-    to === SessionState.WalletRequired &&
-    from === SessionState.NamedAccountPending &&
+    to === SessionState.Onboarding &&
+    reason === 'named_account_active' &&
     !ctx.namedAccountActive
   ) {
     missing.push('named_account_active');
   }
 
-  if (to === SessionState.QuoteRequested && !relaxStateGuards && !isWalletToWallet(ctx.session)) {
-    if (!ctx.hasWallet && from === SessionState.WalletRequired) {
-      missing.push('wallet');
-    }
-    if (
-      ctx.session.direction === SessionDirection.OnRamp &&
-      !ctx.hasWallet &&
-      from === SessionState.BankLinkRequired
-    ) {
-      missing.push('wallet');
-    }
-  }
-
-  if (
-    to === SessionState.QuoteRequested &&
-    !relaxStateGuards &&
-    isWalletToWallet(ctx.session) &&
-    !ctx.hasWallet
-  ) {
+  if (to === SessionState.QuotePending && !ctx.hasWallet) {
     missing.push('wallet');
   }
 
   if (
-    to === SessionState.OrderFilled &&
-    from === SessionState.CompliancePending &&
+    to === SessionState.Settling &&
+    from === SessionState.FundingPending &&
     !SETTLEMENT_REASONS.has(reason)
   ) {
     missing.push('settlement_signal');
@@ -206,21 +197,38 @@ function isGraphEdgeAllowed(
   relaxStateGuards: boolean,
 ): boolean {
   if (from === to) {
-    return from === SessionState.NamedAccountPending;
+    return from === SessionState.Onboarding;
   }
+  return allowedTargets(from, relaxStateGuards).includes(to);
+}
 
-  const targets = allowedTargets(from, relaxStateGuards);
-  return targets.includes(to);
+export function mergeSubStatus(
+  current: SessionSubStatus,
+  patch: SessionSubStatus | undefined,
+  merge: boolean,
+): SessionSubStatus {
+  if (!patch) {
+    return current;
+  }
+  if (!merge) {
+    return { ...patch };
+  }
+  return { ...current, ...patch };
 }
 
 export function assertCanTransition(
   from: SessionState,
   to: SessionState,
   ctx: TransitionContext,
-  options: { relaxStateGuards?: boolean; reason?: TransitionReason } = {},
+  options: TransitionOptions = {},
 ): void {
   const relaxStateGuards = options.relaxStateGuards ?? false;
   const reason = options.reason ?? 'manual_admin';
+  const nextSubStatus = mergeSubStatus(
+    ctx.session.subStatus,
+    options.subStatus,
+    options.mergeSubStatus ?? true,
+  );
 
   if (TERMINAL_STATES.has(from)) {
     throw new SessionStateError(
@@ -248,7 +256,7 @@ export function assertCanTransition(
     );
   }
 
-  const missing = checkPrerequisites(from, to, ctx, reason, relaxStateGuards);
+  const missing = checkPrerequisites(from, to, ctx, reason, relaxStateGuards, nextSubStatus);
   if (missing.length > 0) {
     throw new SessionStateError(
       'prerequisite_missing',

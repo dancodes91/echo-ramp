@@ -92,16 +92,16 @@ export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
     },
   });
 
-  if (session.state === SessionState.CompliancePending) {
-    await sessionStateMachine.transition(session.id, SessionState.OrderFilled, 'order_filled', {
-      tx_hash: input.txHash,
+  if (session.state === SessionState.FundingPending) {
+    await sessionStateMachine.transition(session.id, SessionState.Settling, 'order_filled', {
+      metadata: { tx_hash: input.txHash },
     });
   }
 
   const current = await sessionsRepo.findById(session.id);
-  if (current?.state === SessionState.OrderFilled) {
+  if (current?.state === SessionState.Settling) {
     await sessionStateMachine.transition(session.id, SessionState.Completed, 'crypto_sent', {
-      tx_hash: input.txHash,
+      metadata: { tx_hash: input.txHash },
     });
   }
 

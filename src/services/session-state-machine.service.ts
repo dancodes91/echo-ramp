@@ -1,6 +1,8 @@
 import {
   assertCanTransition,
+  mergeSubStatus,
   TransitionContext,
+  TransitionOptions,
   TransitionReason,
 } from '../domain/session-state-machine.js';
 import { sessionContextRepo } from '../db/repositories/session-context.repo.js';
@@ -9,7 +11,7 @@ import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { SessionStateError } from '../errors/session-state.error.js';
 import { config } from '../config/index.js';
 import { ledgerService } from './ledger.service.js';
-import { EchoSession, LedgerEventType, SessionState } from '../types/index.js';
+import { EchoSession, LedgerEventType, SessionState, SessionSubStatus } from '../types/index.js';
 
 export class SessionStateMachineService {
   async loadContext(sessionId: string): Promise<TransitionContext> {
@@ -32,21 +34,41 @@ export class SessionStateMachineService {
     sessionId: string,
     to: SessionState,
     reason: TransitionReason,
-    metadata?: Record<string, unknown>,
+    metadataOrOptions?: Record<string, unknown> | (TransitionOptions & { metadata?: Record<string, unknown> }),
   ): Promise<EchoSession> {
+    const opts: TransitionOptions & { metadata?: Record<string, unknown> } =
+      metadataOrOptions &&
+      ('subStatus' in metadataOrOptions ||
+        'mergeSubStatus' in metadataOrOptions ||
+        'metadata' in metadataOrOptions ||
+        'relaxStateGuards' in metadataOrOptions)
+        ? (metadataOrOptions as TransitionOptions & { metadata?: Record<string, unknown> })
+        : { metadata: metadataOrOptions as Record<string, unknown> | undefined };
+
     const ctx = await this.loadContext(sessionId);
     const from = ctx.session.state;
+    const nextSubStatus = mergeSubStatus(
+      ctx.session.subStatus,
+      opts.subStatus,
+      opts.mergeSubStatus ?? true,
+    );
 
-    if (from === to) {
+    const sameState = from === to;
+    const subStatusChanged =
+      JSON.stringify(ctx.session.subStatus) !== JSON.stringify(nextSubStatus);
+
+    if (sameState && !subStatusChanged) {
       return ctx.session;
     }
 
     assertCanTransition(from, to, ctx, {
-      relaxStateGuards: config.RELAX_STATE_GUARDS,
+      relaxStateGuards: opts.relaxStateGuards ?? config.RELAX_STATE_GUARDS,
       reason,
+      subStatus: opts.subStatus,
+      mergeSubStatus: opts.mergeSubStatus ?? true,
     });
 
-    const updated = await sessionsRepo.updateState(sessionId, to);
+    const updated = await sessionsRepo.updateState(sessionId, to, nextSubStatus);
 
     await ledgerService.appendEvent({
       sessionId,
@@ -55,7 +77,13 @@ export class SessionStateMachineService {
       amount: '0',
       counterparty: 'echo',
       referenceId: undefined,
-      metadata: { from, to, reason, ...metadata },
+      metadata: {
+        from,
+        to,
+        reason,
+        sub_status: nextSubStatus,
+        ...(opts.metadata ?? {}),
+      },
     });
 
     return updated;
@@ -66,13 +94,14 @@ export class SessionStateMachineService {
     to: SessionState,
     reason: TransitionReason,
     filter?: (session: EchoSession) => boolean,
+    subStatus?: SessionSubStatus,
   ): Promise<void> {
     const sessions = await sessionsRepo.findActiveByUserId(userId);
     const eligible = filter ? sessions.filter(filter) : sessions;
 
     for (const session of eligible) {
       try {
-        await this.transition(session.id, to, reason);
+        await this.transition(session.id, to, reason, { subStatus, mergeSubStatus: true });
       } catch (err) {
         if (err instanceof SessionStateError && err.code === 'invalid_transition') {
           continue;

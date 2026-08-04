@@ -29,6 +29,10 @@ export const SIM_ACTION_LABELS: Record<SimAction, string> = {
   'xrpl-broadcast': 'Broadcast XRPL tx (simulated)',
 };
 
+function sub(debug: DebugSnapshot | null): Record<string, unknown> {
+  return (debug?.session?.sub_status ?? {}) as Record<string, unknown>;
+}
+
 export function actionEnabled(action: SimAction, debug: DebugSnapshot | null): boolean {
   if (!debug?.session) return false;
   const {
@@ -41,6 +45,7 @@ export function actionEnabled(action: SimAction, debug: DebugSnapshot | null): b
     transfer,
   } = debug;
   const stateName = session.state;
+  const ss = sub(debug);
 
   if (['completed', 'failed', 'cancelled'].includes(stateName)) {
     return false;
@@ -48,10 +53,11 @@ export function actionEnabled(action: SimAction, debug: DebugSnapshot | null): b
 
   switch (action) {
     case 'kyc-approved':
-      return stateName === 'kyc_required' || (!kyc && session.direction !== 'wallet_to_wallet');
+      return stateName === 'kyc_pending' || (!kyc && session.direction !== 'wallet_to_wallet');
     case 'pack-approved':
       return (
-        stateName === 'compliance_handoff_pending' &&
+        stateName === 'onboarding' &&
+        ss.compliance_handoff === 'pending' &&
         Boolean(submission?.external_ref) &&
         submission?.status !== 'approved'
       );
@@ -62,7 +68,7 @@ export function actionEnabled(action: SimAction, debug: DebugSnapshot | null): b
         Boolean(order?.tx_hash) &&
         order?.compliance_status === 'cleared' &&
         ['submitted', 'compliance_pending'].includes(order?.status ?? '') &&
-        session.state !== 'order_filled'
+        session.state !== 'settling'
       );
     case 'funding-completed':
       return (
@@ -110,6 +116,8 @@ export function nextStepHint(
   if (!debug?.session) return 'Create a session to begin.';
   const { session, order, payment_authorisation: pay, transfer, wallets } = debug;
   const s = session.state;
+  const actions = new Set(session.required_actions ?? []);
+  const ss = sub(debug);
 
   if (s === 'completed') return 'Flow complete.';
   if (s === 'failed' || s === 'cancelled') return `Session ${s}.`;
@@ -133,13 +141,22 @@ export function nextStepHint(
     return 'Transfer confirmed — waiting for the session to settle.';
   }
 
-  if (s === 'kyc_required') return 'Next: click “Approve KYC (Sumsub)”.';
-  if (s === 'compliance_handoff_pending') return 'Next: click “Approve compliance pack (Lydiam)”.';
-  if (s === 'compliance_handoff_ok' || s === 'named_account_pending') {
+  if (s === 'kyc_pending' || actions.has('kyc')) return 'Next: click “Approve KYC (Sumsub)”.';
+  if (s === 'onboarding' && ss.compliance_handoff === 'pending') {
+    return 'Next: click “Approve compliance pack (Lydiam)”.';
+  }
+  if (
+    s === 'onboarding' &&
+    (ss.named_account === 'pending' ||
+      ss.compliance_handoff === 'ok' ||
+      actions.has('provision_named_account'))
+  ) {
     return 'Provisioning named account — this should advance automatically.';
   }
-  if (s === 'bank_link_required') return 'Next: in the widget — click “Connect bank”.';
-  if (s === 'wallet_required') {
+  if (s === 'onboarding' && (ss.bank_link === 'required' || actions.has('bank_link'))) {
+    return 'Next: in the widget — click “Connect bank”.';
+  }
+  if (s === 'onboarding' && (ss.wallet === 'required' || actions.has('wallet'))) {
     return 'Next: in the widget — add your XRPL wallet (address starting with r).';
   }
 
@@ -149,7 +166,7 @@ export function nextStepHint(
       return 'Next: in the widget — paste a dummy tx hash (≥8 chars) and “Confirm send”.';
     }
     if (order.compliance_status !== 'cleared') return 'Next: click “Clear compliance (Lydiam)”.';
-    if (s !== 'order_filled') return 'Next: click “Fiat deposit (BCB)”.';
+    if (s !== 'settling') return 'Next: click “Fiat deposit (BCB)”.';
     if (!pay) {
       return 'Next: in the widget — “Connect bank for payout”, then “Start bank payout”.';
     }

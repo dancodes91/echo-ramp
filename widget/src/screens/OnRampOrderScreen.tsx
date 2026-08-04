@@ -70,9 +70,12 @@ export function OnRampOrderScreen({ api, session, quote, onRefresh }: OnRampOrde
   });
 
   const waiting =
-    session.state === 'compliance_pending' ||
-    session.state === 'order_pending' ||
-    session.state === 'order_filled';
+    session.state === 'funding_pending' ||
+    session.state === 'settling' ||
+    session.state === 'funded' ||
+    session.state === 'screening' ||
+    session.state === 'converting' ||
+    session.state === 'converted';
 
   return (
     <Card title="On-ramp settlement">

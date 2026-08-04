@@ -137,7 +137,7 @@ describe('Sumsub KYC path', () => {
     expect(duplicateWebhook.json().duplicate).toBe(true);
 
     const sessionState = await pool.query('SELECT state FROM sessions WHERE user_id = $1', [userId]);
-    expect(sessionState.rows[0]?.state).toBe('wallet_required');
+    expect(sessionState.rows[0]?.state).toBe('onboarding');
 
     const namedAccount = await pool.query(
       'SELECT status FROM user_named_fiat_accounts WHERE user_id = $1',

@@ -23,7 +23,7 @@ export class QuoteService {
 
     await quotesRepo.expireStaleBySessionId(input.sessionId);
 
-    const quotableStates = [SessionState.QuoteRequested, SessionState.QuoteReady];
+    const quotableStates = [SessionState.QuotePending, SessionState.QuoteReceived];
     if (!quotableStates.includes(session.state)) {
       throw new QuoteError(
         'invalid_session_state',
@@ -33,10 +33,10 @@ export class QuoteService {
       );
     }
 
-    if (session.state === SessionState.QuoteReady) {
+    if (session.state === SessionState.QuoteReceived) {
       await sessionStateMachine.transition(
         input.sessionId,
-        SessionState.QuoteRequested,
+        SessionState.QuotePending,
         'quote_requested',
       );
     }
@@ -65,7 +65,7 @@ export class QuoteService {
       status: QuoteStatus.Ready,
     });
 
-    await sessionStateMachine.transition(input.sessionId, SessionState.QuoteReady, 'quote_created');
+    await sessionStateMachine.transition(input.sessionId, SessionState.QuoteReceived, 'quote_created');
 
     await webhookDispatcherService.dispatch(session.integratorId, {
       eventType: 'quote_ready',

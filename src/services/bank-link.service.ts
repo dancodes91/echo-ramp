@@ -120,17 +120,24 @@ export class BankLinkService {
     const hasWallet = (await walletsRepo.findByUserId(userId)).length > 0;
 
     for (const session of sessions) {
-      if (session.state !== SessionState.BankLinkRequired) {
+      const waitingForBank =
+        session.state === SessionState.Onboarding && session.subStatus.bank_link === 'required';
+      if (!waitingForBank) {
         continue;
       }
 
-      const target =
-        session.direction === SessionDirection.OnRamp && hasWallet
-          ? SessionState.QuoteRequested
-          : SessionState.WalletRequired;
-
       try {
-        await sessionStateMachine.transition(session.id, target, 'bank_link_completed');
+        if (session.direction === SessionDirection.OnRamp && hasWallet) {
+          await sessionStateMachine.transition(session.id, SessionState.QuotePending, 'bank_link_completed', {
+            subStatus: { bank_link: 'linked', wallet: 'registered' },
+            mergeSubStatus: true,
+          });
+        } else {
+          await sessionStateMachine.transition(session.id, SessionState.Onboarding, 'bank_link_completed', {
+            subStatus: { bank_link: 'linked', wallet: 'required' },
+            mergeSubStatus: true,
+          });
+        }
       } catch {
         // Another session may not be eligible; continue
       }

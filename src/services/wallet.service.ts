@@ -39,7 +39,7 @@ export class WalletService {
       chain,
     );
     if (existing) {
-      await this.unlockQuoteIfNeeded(session.id, session.state, session.direction);
+      await this.unlockQuoteIfNeeded(session.id, session.state, session.direction, session.subStatus);
       return existing;
     }
 
@@ -56,7 +56,7 @@ export class WalletService {
       asset,
     });
 
-    await this.unlockQuoteIfNeeded(session.id, session.state, session.direction);
+    await this.unlockQuoteIfNeeded(session.id, session.state, session.direction, session.subStatus);
     return wallet;
   }
 
@@ -68,8 +68,11 @@ export class WalletService {
     sessionId: string,
     state: SessionState,
     direction: SessionDirection,
+    subStatus: { wallet?: string },
   ): Promise<void> {
-    if (state !== SessionState.WalletRequired) {
+    const waitingForWallet =
+      state === SessionState.Onboarding && subStatus.wallet === 'required';
+    if (!waitingForWallet) {
       return;
     }
 
@@ -83,7 +86,10 @@ export class WalletService {
     }
 
     try {
-      await sessionStateMachine.transition(sessionId, SessionState.QuoteRequested, 'wallet_registered');
+      await sessionStateMachine.transition(sessionId, SessionState.QuotePending, 'wallet_registered', {
+        subStatus: { wallet: 'registered' },
+        mergeSubStatus: true,
+      });
     } catch (err) {
       if (err instanceof AppError && err.code === 'invalid_transition') {
         return;

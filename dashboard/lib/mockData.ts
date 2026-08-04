@@ -55,14 +55,14 @@ export const MOCK_SESSIONS = [
     id: 'ses_b01d8822-11ce-4f90-9102',
     direction: 'on_ramp',
     amount: '5,000.00 USD',
-    state: 'compliance_pending',
+    state: 'funding_pending',
     created: '2026-07-15 09:41',
   },
   {
     id: 'ses_c77f1109-22aa-4e10-8801',
     direction: 'off_ramp',
     amount: '750.00 USD',
-    state: 'wallet_required',
+    state: 'onboarding',
     created: '2026-07-15 09:12',
   },
   {

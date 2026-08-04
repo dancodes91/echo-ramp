@@ -124,7 +124,7 @@ describe('client session and wallet prerequisites', () => {
       headers: { authorization: `Bearer ${clientToken}` },
     });
     expect(beforeSession.statusCode).toBe(200);
-    expect(beforeSession.json().state).toBe('kyc_required');
+    expect(beforeSession.json().state).toBe('kyc_pending');
     expect(beforeSession.json().kyc.status).toBeNull();
 
     await simulateKycApproved(userId);
@@ -141,7 +141,8 @@ describe('client session and wallet prerequisites', () => {
     // In stub mode the compliance handoff and named-account provisioning
     // complete synchronously inside the webhook, so the session lands on
     // wallet registration (see kyc-flow.test.ts for the same chain).
-    expect(body.state).toBe('wallet_required');
+    expect(body.state).toBe('onboarding');
+    expect(body.sub_status?.wallet).toBe('required');
     expect(body.required_actions).toContain('register_wallet');
   });
 
@@ -159,7 +160,11 @@ describe('client session and wallet prerequisites', () => {
       status: NamedAccountStatus.Active,
     });
 
-    await sessionStateMachine.transition(sessionId, SessionState.WalletRequired, 'named_account_active');
+    await sessionStateMachine.transition(sessionId, SessionState.Onboarding, 'named_account_active', {
+      subStatus: { named_account: 'active', wallet: 'required' },
+      mergeSubStatus: true,
+      relaxStateGuards: true,
+    });
 
     const blockedQuote = await app.inject({
       method: 'POST',
@@ -193,7 +198,7 @@ describe('client session and wallet prerequisites', () => {
       url: '/v1/client/session',
       headers: { authorization: `Bearer ${clientToken}` },
     });
-    expect(sessionAfterWallet.json().state).toBe('quote_requested');
+    expect(sessionAfterWallet.json().state).toBe('quote_pending');
     expect(sessionAfterWallet.json().wallets).toHaveLength(1);
 
     const quoteResponse = await app.inject({

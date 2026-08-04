@@ -66,7 +66,7 @@ export async function processBcbDeposit(deposit: BcbDepositPayload): Promise<voi
     await ordersRepo.updateStatus(match.order.id, OrderStatus.Filled);
     await sessionStateMachine.transition(
       match.session.id,
-      SessionState.OrderFilled,
+      SessionState.Settling,
       'fiat_deposit_matched',
       { transaction_id: deposit.transactionId },
     );

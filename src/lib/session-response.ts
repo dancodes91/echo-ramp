@@ -1,27 +1,49 @@
-import { EchoSession, SessionDirection, SessionState, UserWallet } from '../types/index.js';
+import {
+  EchoSession,
+  SessionDirection,
+  SessionState,
+  SessionSubStatus,
+  UserWallet,
+} from '../types/index.js';
 
-export function deriveRequiredActions(state: SessionState, direction?: SessionDirection): string[] {
+export function deriveRequiredActions(
+  state: SessionState,
+  direction?: SessionDirection,
+  subStatus: SessionSubStatus = {},
+): string[] {
   switch (state) {
-    case SessionState.KycRequired:
+    case SessionState.KycPending:
       return ['kyc'];
-    case SessionState.ComplianceHandoffPending:
+    case SessionState.Onboarding: {
+      if (subStatus.bank_link === 'required') {
+        return ['bank_link'];
+      }
+      if (subStatus.wallet === 'required') {
+        return ['wallet', 'register_wallet'];
+      }
+      if (subStatus.named_account === 'pending' || subStatus.named_account === 'failed') {
+        return ['provision_named_account'];
+      }
+      if (subStatus.compliance_handoff === 'ok') {
+        return ['provision_named_account'];
+      }
+      if (subStatus.compliance_handoff === 'pending') {
+        return ['submit_compliance_pack'];
+      }
       return ['submit_compliance_pack'];
-    case SessionState.ComplianceHandoffOk:
-    case SessionState.NamedAccountPending:
-      return ['provision_named_account'];
-    case SessionState.CompliancePending:
-      return ['await_compliance_clearance'];
-    case SessionState.BankLinkRequired:
-      return ['bank_link'];
-    case SessionState.WalletRequired:
-      // Both names are emitted: 'wallet' (widget step router) and
-      // 'register_wallet' (public API naming).
-      return ['wallet', 'register_wallet'];
-    case SessionState.QuoteRequested:
-    case SessionState.QuoteReady:
+    }
+    case SessionState.FundingPending:
+      return ['await_compliance_clearance', 'order'];
+    case SessionState.ReadyForQuote:
+    case SessionState.QuotePending:
+    case SessionState.QuoteReceived:
       return ['quote'];
-    case SessionState.OrderPending:
-    case SessionState.OrderFilled:
+    case SessionState.Funded:
+    case SessionState.Screening:
+    case SessionState.Converting:
+    case SessionState.Converted:
+    case SessionState.Settling:
+    case SessionState.Settled:
       return ['order'];
     default:
       if (direction === SessionDirection.WalletToWallet) {
@@ -34,7 +56,12 @@ export function deriveRequiredActions(state: SessionState, direction?: SessionDi
 export interface CreateSessionApiResponse {
   session_id: string;
   client_token: string;
+  /** Canonical phase. */
   state: string;
+  /** Alias of state (canonical phase). */
+  status: string;
+  /** Provider / instrument detail for the current phase. */
+  sub_status: SessionSubStatus;
   required_actions: string[];
   created_at: string;
 }
@@ -106,7 +133,9 @@ export function toCreateSessionResponse(
     session_id: session.id,
     client_token: clientToken,
     state: session.state,
-    required_actions: deriveRequiredActions(session.state, session.direction),
+    status: session.state,
+    sub_status: session.subStatus ?? {},
+    required_actions: deriveRequiredActions(session.state, session.direction, session.subStatus),
     created_at: session.createdAt.toISOString(),
   };
 }
@@ -177,7 +206,14 @@ export function inferCorridor(currency: string, explicitCorridor?: string): stri
 
 export function initialSessionState(direction: string): SessionState {
   if (direction === 'wallet_to_wallet') {
-    return SessionState.WalletRequired;
+    return SessionState.Onboarding;
   }
-  return SessionState.KycRequired;
+  return SessionState.KycPending;
+}
+
+export function initialSubStatus(direction: string): SessionSubStatus {
+  if (direction === 'wallet_to_wallet') {
+    return { wallet: 'required' };
+  }
+  return {};
 }

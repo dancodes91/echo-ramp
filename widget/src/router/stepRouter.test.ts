@@ -7,7 +7,8 @@ function baseSession(overrides: Partial<ClientSession>): ClientSession {
   return {
     session_id: 's1',
     client_token: 't',
-    state: 'wallet_required',
+    state: 'onboarding',
+    sub_status: { wallet: 'required' },
     required_actions: ['wallet'],
     direction: 'off_ramp',
     source_asset: 'RLUSD',
@@ -30,7 +31,7 @@ function baseSession(overrides: Partial<ClientSession>): ClientSession {
 
 describe('resolveStep', () => {
   it('routes kyc when required', () => {
-    expect(resolveStep(baseSession({ required_actions: ['kyc'], state: 'kyc_required' }))).toBe('kyc');
+    expect(resolveStep(baseSession({ required_actions: ['kyc'], state: 'kyc_pending' }))).toBe('kyc');
   });
 
   it('routes wallet-to-wallet transfer', () => {
@@ -39,7 +40,7 @@ describe('resolveStep', () => {
         baseSession({
           direction: 'wallet_to_wallet',
           required_actions: ['transfer'],
-          state: 'quote_requested',
+          state: 'quote_pending',
           wallets: [
             { id: '1', address: 'rA', chain: 'XRPL', asset: 'RLUSD', status: 'approved' },
             { id: '2', address: 'rB', chain: 'XRPL', asset: 'RLUSD', status: 'approved' },

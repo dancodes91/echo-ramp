@@ -51,7 +51,7 @@ afterAll(async () => {
 });
 
 describe('quote guards with strict session state machine', () => {
-  it('rejects quote request from kyc_required with RFC 7807 problem details', async () => {
+  it('rejects quote request from kyc_pending with RFC 7807 problem details', async () => {
     const idempotencyKey = randomUUID();
 
     const createResponse = await app.inject({
@@ -90,6 +90,6 @@ describe('quote guards with strict session state machine', () => {
     const body = quoteResponse.json();
     expect(body.error_code).toBe('invalid_session_state');
     expect(body.type).toContain('invalid_session_state');
-    expect(body.detail).toContain('kyc_required');
+    expect(body.detail).toContain('kyc_pending');
   });
 });

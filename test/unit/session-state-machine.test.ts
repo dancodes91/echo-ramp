@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   allowedTargets,
   assertCanTransition,
+  mergeSubStatus,
   TransitionContext,
 } from '../../src/domain/session-state-machine.js';
 import { SessionStateError } from '../../src/errors/session-state.error.js';
@@ -19,7 +20,8 @@ function makeSession(overrides: Partial<EchoSession> = {}): EchoSession {
     targetAsset: 'USD',
     amountNumeric: '25000.00',
     amountCurrency: 'USD',
-    state: SessionState.KycRequired,
+    state: SessionState.KycPending,
+    subStatus: {},
     corridor: 'US',
     metadata: {},
     idempotencyKey: '00000000-0000-4000-8000-000000000001',
@@ -48,18 +50,18 @@ function makeContext(
 
 describe('session-state-machine', () => {
   describe('allowedTargets', () => {
-    it('returns kyc_ok from kyc_required', () => {
-      const targets = allowedTargets(SessionState.KycRequired);
-      expect(targets).toContain(SessionState.KycOk);
+    it('returns kyc_approved from kyc_pending', () => {
+      const targets = allowedTargets(SessionState.KycPending);
+      expect(targets).toContain(SessionState.KycApproved);
       expect(targets).toContain(SessionState.Failed);
     });
 
     it('adds quote targets when relax guards enabled', () => {
-      const strict = allowedTargets(SessionState.KycRequired, false);
-      const relaxed = allowedTargets(SessionState.KycRequired, true);
-      expect(strict).not.toContain(SessionState.QuoteReady);
-      expect(relaxed).toContain(SessionState.QuoteRequested);
-      expect(relaxed).toContain(SessionState.QuoteReady);
+      const strict = allowedTargets(SessionState.KycPending, false);
+      const relaxed = allowedTargets(SessionState.KycPending, true);
+      expect(strict).not.toContain(SessionState.QuoteReceived);
+      expect(relaxed).toContain(SessionState.QuotePending);
+      expect(relaxed).toContain(SessionState.QuoteReceived);
     });
 
     it('returns empty for terminal states', () => {
@@ -69,100 +71,143 @@ describe('session-state-machine', () => {
     });
   });
 
-  describe('assertCanTransition — happy path off-ramp', () => {
-    it('walks kyc_required through compliance_pending', () => {
-      let session = makeSession({ state: SessionState.KycRequired });
-      let ctx = makeContext(session);
+  describe('mergeSubStatus', () => {
+    it('merges patch into current by default', () => {
+      expect(
+        mergeSubStatus({ compliance_handoff: 'pending' }, { named_account: 'pending' }, true),
+      ).toEqual({ compliance_handoff: 'pending', named_account: 'pending' });
+    });
 
-      assertCanTransition(session.state, SessionState.KycOk, makeContext(session, { kycApproved: true }), {
+    it('replaces when merge is false', () => {
+      expect(
+        mergeSubStatus({ compliance_handoff: 'pending' }, { named_account: 'pending' }, false),
+      ).toEqual({ named_account: 'pending' });
+    });
+  });
+
+  describe('assertCanTransition — happy path off-ramp', () => {
+    it('walks kyc_pending through funding_pending with onboarding sub_status', () => {
+      let session = makeSession({ state: SessionState.KycPending });
+
+      assertCanTransition(session.state, SessionState.KycApproved, makeContext(session, { kycApproved: true }), {
         reason: 'kyc_webhook_approved',
       });
-      session = { ...session, state: SessionState.KycOk };
-      assertCanTransition(session.state, SessionState.ComplianceHandoffPending, makeContext(session), {
+      session = { ...session, state: SessionState.KycApproved };
+
+      assertCanTransition(session.state, SessionState.Onboarding, makeContext(session), {
         reason: 'compliance_pack_submitted',
+        subStatus: { compliance_handoff: 'pending' },
       });
-      session = { ...session, state: SessionState.ComplianceHandoffPending };
+      session = {
+        ...session,
+        state: SessionState.Onboarding,
+        subStatus: { compliance_handoff: 'pending' },
+      };
+
       assertCanTransition(
         session.state,
-        SessionState.ComplianceHandoffOk,
+        SessionState.Onboarding,
         makeContext(session, { complianceSubmissionApproved: true }),
-        { reason: 'compliance_partner_approved' },
+        {
+          reason: 'compliance_partner_approved',
+          subStatus: { compliance_handoff: 'ok' },
+        },
       );
-      session = { ...session, state: SessionState.ComplianceHandoffOk };
-      assertCanTransition(session.state, SessionState.NamedAccountPending, makeContext(session), {
+      session = {
+        ...session,
+        subStatus: { compliance_handoff: 'ok' },
+      };
+
+      assertCanTransition(session.state, SessionState.Onboarding, makeContext(session), {
         reason: 'named_account_provision_started',
+        subStatus: { named_account: 'pending' },
       });
-      session = { ...session, state: SessionState.NamedAccountPending };
+      session = {
+        ...session,
+        subStatus: { compliance_handoff: 'ok', named_account: 'pending' },
+      };
+
       assertCanTransition(
         session.state,
-        SessionState.BankLinkRequired,
+        SessionState.Onboarding,
         makeContext(session, { namedAccountActive: true }),
-        { reason: 'named_account_active' },
+        {
+          reason: 'named_account_active',
+          subStatus: { named_account: 'active', wallet: 'required' },
+        },
       );
-      session = { ...session, state: SessionState.BankLinkRequired };
-      assertCanTransition(session.state, SessionState.WalletRequired, makeContext(session));
-      session = { ...session, state: SessionState.WalletRequired };
+      session = {
+        ...session,
+        subStatus: { named_account: 'active', wallet: 'required' },
+      };
+
       assertCanTransition(
         session.state,
-        SessionState.QuoteRequested,
+        SessionState.QuotePending,
         makeContext(session, { hasWallet: true }),
-        { reason: 'quote_requested' },
+        { reason: 'wallet_registered', subStatus: { wallet: 'registered' } },
       );
-      session = { ...session, state: SessionState.QuoteRequested };
-      assertCanTransition(session.state, SessionState.QuoteReady, makeContext(session), {
+      session = { ...session, state: SessionState.QuotePending };
+
+      assertCanTransition(session.state, SessionState.QuoteReceived, makeContext(session), {
         reason: 'quote_created',
       });
-      session = { ...session, state: SessionState.QuoteReady };
-      assertCanTransition(session.state, SessionState.CompliancePending, makeContext(session), {
+      session = { ...session, state: SessionState.QuoteReceived };
+
+      assertCanTransition(session.state, SessionState.FundingPending, makeContext(session), {
         reason: 'order_submitted',
       });
     });
   });
 
   describe('assertCanTransition — guard rails', () => {
-    it('rejects kyc_required to quote_ready when relax guards off', () => {
-      const session = makeSession({ state: SessionState.KycRequired });
+    it('rejects kyc_pending to quote_received when relax guards off', () => {
+      const session = makeSession({ state: SessionState.KycPending });
       expect(() =>
-        assertCanTransition(session.state, SessionState.QuoteReady, makeContext(session), {
+        assertCanTransition(session.state, SessionState.QuoteReceived, makeContext(session), {
           relaxStateGuards: false,
           reason: 'quote_created',
         }),
       ).toThrow(SessionStateError);
     });
 
-    it('allows kyc_required to quote_ready when relax guards on', () => {
-      const session = makeSession({ state: SessionState.KycRequired });
+    it('allows kyc_pending to quote_received when relax guards on', () => {
+      const session = makeSession({ state: SessionState.KycPending });
       expect(() =>
-        assertCanTransition(session.state, SessionState.QuoteReady, makeContext(session), {
+        assertCanTransition(session.state, SessionState.QuoteReceived, makeContext(session), {
           relaxStateGuards: true,
           reason: 'quote_created',
         }),
       ).not.toThrow();
     });
 
-    it('rejects compliance_pending to order_filled without settlement reason', () => {
-      const session = makeSession({ state: SessionState.CompliancePending });
+    it('rejects funding_pending to settling without settlement reason', () => {
+      const session = makeSession({ state: SessionState.FundingPending });
       expect(() =>
-        assertCanTransition(session.state, SessionState.OrderFilled, makeContext(session), {
+        assertCanTransition(session.state, SessionState.Settling, makeContext(session), {
           reason: 'compliance_cleared',
         }),
       ).toThrow(SessionStateError);
     });
 
-    it('allows compliance_pending to order_filled with fiat_deposit_matched', () => {
-      const session = makeSession({ state: SessionState.CompliancePending });
+    it('allows funding_pending to settling with fiat_deposit_matched', () => {
+      const session = makeSession({ state: SessionState.FundingPending });
       expect(() =>
-        assertCanTransition(session.state, SessionState.OrderFilled, makeContext(session), {
+        assertCanTransition(session.state, SessionState.Settling, makeContext(session), {
           reason: 'fiat_deposit_matched',
         }),
       ).not.toThrow();
     });
 
-    it('allows named_account_pending self-loop on provision retry', () => {
-      const session = makeSession({ state: SessionState.NamedAccountPending });
+    it('allows onboarding self-loop on provision retry', () => {
+      const session = makeSession({
+        state: SessionState.Onboarding,
+        subStatus: { named_account: 'pending' },
+      });
       expect(() =>
-        assertCanTransition(session.state, SessionState.NamedAccountPending, makeContext(session), {
+        assertCanTransition(session.state, SessionState.Onboarding, makeContext(session), {
           reason: 'named_account_provision_failed',
+          subStatus: { named_account: 'failed' },
         }),
       ).not.toThrow();
     });
@@ -175,18 +220,19 @@ describe('session-state-machine', () => {
       ]) {
         const session = makeSession({ state: terminal });
         expect(() =>
-          assertCanTransition(session.state, SessionState.KycRequired, makeContext(session)),
+          assertCanTransition(session.state, SessionState.KycPending, makeContext(session)),
         ).toThrow(SessionStateError);
       }
     });
 
-    it('wallet_to_wallet requires wallet for quote_requested', () => {
+    it('requires wallet for quote_pending', () => {
       const session = makeSession({
-        state: SessionState.WalletRequired,
+        state: SessionState.Onboarding,
         direction: SessionDirection.WalletToWallet,
+        subStatus: { wallet: 'required' },
       });
       expect(() =>
-        assertCanTransition(session.state, SessionState.QuoteRequested, makeContext(session), {
+        assertCanTransition(session.state, SessionState.QuotePending, makeContext(session), {
           relaxStateGuards: false,
           reason: 'quote_requested',
         }),
@@ -195,7 +241,7 @@ describe('session-state-machine', () => {
       expect(() =>
         assertCanTransition(
           session.state,
-          SessionState.QuoteRequested,
+          SessionState.QuotePending,
           makeContext(session, { hasWallet: true }),
           { relaxStateGuards: false, reason: 'quote_requested' },
         ),
@@ -204,7 +250,7 @@ describe('session-state-machine', () => {
 
     it('wallet_to_wallet completes from any active state via transfer_completed', () => {
       const session = makeSession({
-        state: SessionState.QuoteRequested,
+        state: SessionState.QuotePending,
         direction: SessionDirection.WalletToWallet,
       });
       expect(() =>

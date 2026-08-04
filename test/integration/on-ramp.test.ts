@@ -128,7 +128,7 @@ describe('on-ramp corridor E2E (mocked Lydiam/BCB/Plaid)', () => {
     const iban = namedAccountRow.rows[0]?.account_identifier as string;
 
     const sessionAfterKyc = await pool.query('SELECT state FROM sessions WHERE id = $1', [sessionId]);
-    expect(sessionAfterKyc.rows[0]?.state).toBe('bank_link_required');
+    expect(sessionAfterKyc.rows[0]?.state).toBe('onboarding');
 
     const linkInit = await app.inject({
       method: 'POST',

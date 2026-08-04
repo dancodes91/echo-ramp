@@ -60,7 +60,7 @@ export function OffRampOrderScreen({ api, session, quote, onRefresh }: OffRampOr
 
   const walletId = session.wallets[0]?.id;
   const registeredAddress = session.wallets[0]?.address ?? null;
-  const orderFilled = session.state === 'order_filled' || order?.status === 'filled';
+  const orderFilled = session.state === 'settling' || session.state === 'settled' || order?.status === 'filled';
   const connectedMatches =
     Boolean(palisade.wallet?.Address) &&
     Boolean(registeredAddress) &&

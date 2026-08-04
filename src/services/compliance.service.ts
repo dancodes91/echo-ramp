@@ -114,18 +114,21 @@ export class ComplianceService {
 
     await sessionStateMachine.transitionEligibleSessionsForUser(
       userId,
-      SessionState.ComplianceHandoffPending,
+      SessionState.Onboarding,
       'compliance_pack_submitted',
-      (s) => s.state === SessionState.KycOk,
+      (s) => s.state === SessionState.KycApproved,
+      { compliance_handoff: 'pending' },
     );
 
     if (result.status === 'approved') {
       await complianceRepo.updateSubmissionStatus(submission.id, ComplianceSubmissionStatus.Approved);
       await sessionStateMachine.transitionEligibleSessionsForUser(
         userId,
-        SessionState.ComplianceHandoffOk,
+        SessionState.Onboarding,
         'compliance_partner_approved',
-        (s) => s.state === SessionState.ComplianceHandoffPending,
+        (s) =>
+          s.state === SessionState.Onboarding && s.subStatus.compliance_handoff === 'pending',
+        { compliance_handoff: 'ok' },
       );
       await this.provisionNamedAccountIfNeeded(userId, pack);
     }
@@ -146,9 +149,11 @@ export class ComplianceService {
 
     await sessionStateMachine.transitionEligibleSessionsForUser(
       userId,
-      SessionState.NamedAccountPending,
+      SessionState.Onboarding,
       'named_account_provision_started',
-      (s) => s.state === SessionState.ComplianceHandoffOk,
+      (s) =>
+        s.state === SessionState.Onboarding && s.subStatus.compliance_handoff === 'ok',
+      { named_account: 'pending' },
     );
 
     const correlationId = `echo-${userId.slice(0, 8)}`;
@@ -191,11 +196,12 @@ export class ComplianceService {
       log.warn({ err, userId }, 'BCB named account provision failed');
       await sessionStateMachine.transitionEligibleSessionsForUser(
         userId,
-        SessionState.NamedAccountPending,
+        SessionState.Onboarding,
         'named_account_provision_failed',
         (s) =>
-          s.state === SessionState.NamedAccountPending ||
-          s.state === SessionState.ComplianceHandoffOk,
+          s.state === SessionState.Onboarding &&
+          (s.subStatus.named_account === 'pending' || s.subStatus.compliance_handoff === 'ok'),
+        { named_account: 'failed' },
       );
       await sessionsRepo.mergeMetadataForUser(userId, {
         named_account_error: {
@@ -210,20 +216,24 @@ export class ComplianceService {
   private async transitionAfterNamedAccountActive(userId: string): Promise<void> {
     await sessionStateMachine.transitionEligibleSessionsForUser(
       userId,
-      SessionState.WalletRequired,
+      SessionState.Onboarding,
       'named_account_active',
       (s) =>
-        s.state === SessionState.NamedAccountPending &&
+        s.state === SessionState.Onboarding &&
+        s.subStatus.named_account === 'pending' &&
         s.direction === SessionDirection.OffRamp,
+      { named_account: 'active', wallet: 'required' },
     );
 
     await sessionStateMachine.transitionEligibleSessionsForUser(
       userId,
-      SessionState.BankLinkRequired,
+      SessionState.Onboarding,
       'named_account_active',
       (s) =>
-        s.state === SessionState.NamedAccountPending &&
+        s.state === SessionState.Onboarding &&
+        s.subStatus.named_account === 'pending' &&
         s.direction !== SessionDirection.OffRamp,
+      { named_account: 'active', bank_link: 'required' },
     );
   }
 
@@ -269,9 +279,9 @@ export class ComplianceService {
 
     await sessionStateMachine.transitionEligibleSessionsForUser(
       userId,
-      SessionState.KycOk,
+      SessionState.KycApproved,
       'kyc_webhook_approved',
-      (s) => s.state === SessionState.KycRequired,
+      (s) => s.state === SessionState.KycPending,
     );
     await this.submitToPartner(userId);
     return { processed: true, skipped: false };
@@ -319,9 +329,11 @@ export class ComplianceService {
 
     await sessionStateMachine.transitionEligibleSessionsForUser(
       submission.userId,
-      SessionState.ComplianceHandoffOk,
+      SessionState.Onboarding,
       'compliance_partner_approved',
-      (s) => s.state === SessionState.ComplianceHandoffPending,
+      (s) =>
+        s.state === SessionState.Onboarding && s.subStatus.compliance_handoff === 'pending',
+      { compliance_handoff: 'ok' },
     );
 
     const pack = await this.buildCompliancePack(submission.userId);

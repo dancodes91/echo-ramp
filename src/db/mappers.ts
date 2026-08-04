@@ -69,6 +69,7 @@ export function mapSession(row: QueryResultRow): EchoSession {
     amountNumeric: row.amount_numeric,
     amountCurrency: row.amount_currency,
     state: row.state,
+    subStatus: (row.sub_status ?? {}) as EchoSession['subStatus'],
     corridor: row.corridor,
     metadata: row.metadata ?? {},
     idempotencyKey: row.idempotency_key,

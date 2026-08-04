@@ -56,9 +56,13 @@ export async function processOnRampFiatDeposit(
 
   await sessionStateMachine.transition(
     match.session.id,
-    SessionState.CompliancePending,
+    SessionState.FundingPending,
     'order_submitted',
-    { transaction_id: deposit.transactionId },
+    {
+      subStatus: { funding_leg: 'awaiting_clearance' },
+      mergeSubStatus: true,
+      metadata: { transaction_id: deposit.transactionId },
+    },
   );
 
   const session = await sessionsRepo.findById(match.session.id);

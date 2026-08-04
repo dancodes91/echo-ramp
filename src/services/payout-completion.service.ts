@@ -78,7 +78,7 @@ export async function completeBankPayout(paymentIntentId: string): Promise<void>
     },
   });
 
-  if (session.state === SessionState.OrderFilled) {
+  if (session.state === SessionState.Settling) {
     await sessionStateMachine.transition(session.id, SessionState.Completed, 'payout_completed', {
       payment_authorisation_id: authorisation.id,
     });
