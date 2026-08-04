@@ -190,6 +190,63 @@ describe('on-ramp corridor E2E (mocked Lydiam/BCB/Plaid)', () => {
 
     const orderId = acceptBody.order_id as string;
 
+    const authRow = await pool.query(
+      'SELECT payment_intent_id, status FROM user_payment_authorisations WHERE order_id = $1',
+      [orderId],
+    );
+    expect(authRow.rows[0]?.status).toBe('initiated');
+    const paymentIntentId = authRow.rows[0]?.payment_intent_id as string;
+
+    // BCB credit before payment-auth must not submit the programme order.
+    const earlyBcb = await app.inject({
+      method: 'POST',
+      url: '/v1/webhooks/bcb',
+      headers: {
+        'content-type': 'application/json',
+        'x-bcb-signature': 'test',
+      },
+      payload: {
+        transactions: [
+          {
+            id: 'bcb-onramp-tx-early',
+            amount_actual: 25000,
+            currency: 'USD',
+            credit: true,
+            iban,
+            reference: `echo-${userId.slice(0, 8)}`,
+          },
+        ],
+      },
+    });
+    expect(earlyBcb.statusCode).toBe(202);
+
+    const orderBlocked = await pool.query('SELECT status, provider_order_id FROM orders WHERE id = $1', [
+      orderId,
+    ]);
+    expect(orderBlocked.rows[0]?.status).toBe('pending_submission');
+    expect(orderBlocked.rows[0]?.provider_order_id).toBeNull();
+
+    const fundingAuth = await app.inject({
+      method: 'POST',
+      url: '/v1/webhooks/bank-aggregator',
+      headers: { 'content-type': 'application/json' },
+      payload: {
+        webhook_type: 'TRANSFER',
+        webhook_code: 'TRANSFER_COMPLETED',
+        transfer_id: paymentIntentId,
+      },
+    });
+    expect(fundingAuth.statusCode).toBe(200);
+
+    const authCompleted = await pool.query(
+      'SELECT status FROM user_payment_authorisations WHERE order_id = $1',
+      [orderId],
+    );
+    expect(authCompleted.rows[0]?.status).toBe('completed');
+
+    const sessionFunded = await pool.query('SELECT state FROM sessions WHERE id = $1', [sessionId]);
+    expect(sessionFunded.rows[0]?.state).toBe('funded');
+
     const bcbWebhook = await app.inject({
       method: 'POST',
       url: '/v1/webhooks/bcb',

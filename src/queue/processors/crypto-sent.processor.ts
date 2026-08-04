@@ -1,6 +1,11 @@
 import { ordersRepo } from '../../db/repositories/orders.repo.js';
+import { paymentAuthorisationsRepo } from '../../db/repositories/payment-authorisations.repo.js';
 import { sessionsRepo } from '../../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../../db/repositories/wallets.repo.js';
+import {
+  assertPaymentAuthCompleted,
+  PaymentAuthGateError,
+} from '../../domain/payment-auth-gate.js';
 import { ledgerService } from '../../services/ledger.service.js';
 import { sessionStateMachine } from '../../services/session-state-machine.service.js';
 import { webhookDispatcherService } from '../../services/webhook-dispatcher.service.js';
@@ -27,6 +32,14 @@ export interface CryptoSentInput {
   providerOrderId: string;
   txHash: string;
 }
+
+const PRE_SETTLE_STATES = new Set<SessionState>([
+  SessionState.FundingPending,
+  SessionState.Funded,
+  SessionState.Screening,
+  SessionState.Converting,
+  SessionState.Converted,
+]);
 
 export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
   const order = await ordersRepo.findByProviderOrderId(input.providerOrderId);
@@ -55,6 +68,16 @@ export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
     );
   }
 
+  const paymentAuth = await paymentAuthorisationsRepo.findByOrderId(order.id);
+  try {
+    assertPaymentAuthCompleted(paymentAuth, 'on-ramp completion');
+  } catch (err) {
+    if (err instanceof PaymentAuthGateError) {
+      throw new CryptoSentError(err.code, err.message, err.statusCode);
+    }
+    throw err;
+  }
+
   await ordersRepo.updateTxHash(order.id, input.txHash);
   await ordersRepo.updateComplianceStatus(
     order.id,
@@ -75,6 +98,7 @@ export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
       provider_order_id: order.providerOrderId,
       destination_wallet: wallet?.address ?? null,
       direction: 'outbound',
+      payment_authorisation_id: paymentAuth.id,
     },
   });
 
@@ -89,10 +113,11 @@ export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
       tx_hash: input.txHash,
       fiat_amount: order.fiatAmount,
       provider_order_id: order.providerOrderId,
+      payment_authorisation_id: paymentAuth.id,
     },
   });
 
-  if (session.state === SessionState.FundingPending) {
+  if (PRE_SETTLE_STATES.has(session.state)) {
     await sessionStateMachine.transition(session.id, SessionState.Settling, 'order_filled', {
       metadata: { tx_hash: input.txHash },
     });
@@ -101,7 +126,10 @@ export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
   const current = await sessionsRepo.findById(session.id);
   if (current?.state === SessionState.Settling) {
     await sessionStateMachine.transition(session.id, SessionState.Completed, 'crypto_sent', {
-      metadata: { tx_hash: input.txHash },
+      metadata: {
+        tx_hash: input.txHash,
+        payment_authorisation_id: paymentAuth.id,
+      },
     });
   }
 
@@ -115,6 +143,7 @@ export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
       tx_hash: input.txHash,
       crypto_amount: order.cryptoAmount,
       fiat_amount: order.fiatAmount,
+      payment_authorisation_id: paymentAuth.id,
     },
     timestamp: new Date(),
   });

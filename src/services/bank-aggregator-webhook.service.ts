@@ -40,8 +40,10 @@ export async function processBankAggregatorInbox(inboxId: string): Promise<void>
     ) {
       const paymentIntentId = body.transfer_id ?? body.payment_id;
       if (paymentIntentId) {
-        const { completeBankPayout } = await import('../services/payout-completion.service.js');
-        await completeBankPayout(paymentIntentId);
+        const { completePaymentAuthorisation } = await import(
+          '../services/payout-completion.service.js'
+        );
+        await completePaymentAuthorisation(paymentIntentId);
       }
     }
   });

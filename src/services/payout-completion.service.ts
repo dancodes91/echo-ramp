@@ -12,21 +12,26 @@ import {
   SessionState,
 } from '../types/index.js';
 
-export class PayoutCompletionError extends Error {
+export class PaymentAuthorisationCompletionError extends Error {
   constructor(
     public readonly code: string,
     message: string,
     public readonly statusCode: number,
   ) {
     super(message);
-    this.name = 'PayoutCompletionError';
+    this.name = 'PaymentAuthorisationCompletionError';
   }
 }
 
-export async function completeBankPayout(paymentIntentId: string): Promise<void> {
+/**
+ * Marks a user payment authorisation complete (Plaid TRANSFER_COMPLETED / POSTED).
+ * On-ramp: gates Funded (user-authenticated funding).
+ * Off-ramp: gates Settled/Completed (user-authenticated bank payout).
+ */
+export async function completePaymentAuthorisation(paymentIntentId: string): Promise<void> {
   const authorisation = await paymentAuthorisationsRepo.findByPaymentIntentId(paymentIntentId);
   if (!authorisation) {
-    throw new PayoutCompletionError(
+    throw new PaymentAuthorisationCompletionError(
       'payment_authorisation_not_found',
       'Payment authorisation not found',
       404,
@@ -39,20 +44,37 @@ export async function completeBankPayout(paymentIntentId: string): Promise<void>
 
   const order = await ordersRepo.findById(authorisation.orderId);
   if (!order) {
-    throw new PayoutCompletionError('order_not_found', 'Order not found for payout', 404);
+    throw new PaymentAuthorisationCompletionError(
+      'order_not_found',
+      'Order not found for payment authorisation',
+      404,
+    );
   }
 
   const session = await sessionsRepo.findById(order.sessionId);
-  if (!session || session.direction !== SessionDirection.OffRamp) {
-    throw new PayoutCompletionError('invalid_direction', 'Payout completion is off-ramp only', 422);
+  if (!session) {
+    throw new PaymentAuthorisationCompletionError('session_not_found', 'Session not found', 404);
   }
 
-  if (order.status !== OrderStatus.Filled && order.status !== OrderStatus.Settled) {
-    throw new PayoutCompletionError(
-      'order_not_filled',
-      'Payout can only complete after the order is filled',
-      409,
+  if (
+    session.direction !== SessionDirection.OnRamp &&
+    session.direction !== SessionDirection.OffRamp
+  ) {
+    throw new PaymentAuthorisationCompletionError(
+      'invalid_direction',
+      'Payment authorisation completion applies to on-ramp and off-ramp only',
+      422,
     );
+  }
+
+  if (session.direction === SessionDirection.OffRamp) {
+    if (order.status !== OrderStatus.Filled && order.status !== OrderStatus.Settled) {
+      throw new PaymentAuthorisationCompletionError(
+        'order_not_filled',
+        'Payout can only complete after the order is filled',
+        409,
+      );
+    }
   }
 
   await paymentAuthorisationsRepo.updateStatus(
@@ -60,6 +82,27 @@ export async function completeBankPayout(paymentIntentId: string): Promise<void>
     PaymentAuthorisationStatus.Completed,
   );
 
+  if (session.direction === SessionDirection.OnRamp) {
+    if (session.state === SessionState.FundingPending) {
+      await sessionStateMachine.transition(
+        session.id,
+        SessionState.Funded,
+        'payment_authorisation_completed',
+        {
+          subStatus: { funding_leg: 'fiat' },
+          mergeSubStatus: true,
+          metadata: {
+            executed_by: 'user',
+            payment_authorisation_id: authorisation.id,
+          },
+        },
+      );
+    }
+
+    return;
+  }
+
+  // Off-ramp payout completion
   if (order.status !== OrderStatus.Settled) {
     await ordersRepo.markSettled(order.id);
   }
@@ -72,6 +115,7 @@ export async function completeBankPayout(paymentIntentId: string): Promise<void>
     counterparty: authorisation.provider,
     referenceId: authorisation.paymentIntentId,
     metadata: {
+      executed_by: 'user',
       payment_authorisation_id: authorisation.id,
       order_id: order.id,
       tx_hash: order.txHash,
@@ -80,7 +124,7 @@ export async function completeBankPayout(paymentIntentId: string): Promise<void>
 
   if (session.state === SessionState.Settling) {
     await sessionStateMachine.transition(session.id, SessionState.Completed, 'payout_completed', {
-      payment_authorisation_id: authorisation.id,
+      metadata: { payment_authorisation_id: authorisation.id },
     });
   }
 
@@ -97,3 +141,10 @@ export async function completeBankPayout(paymentIntentId: string): Promise<void>
     timestamp: new Date(),
   });
 }
+
+/** @deprecated Prefer completePaymentAuthorisation — kept for call-site clarity on off-ramp. */
+export async function completeBankPayout(paymentIntentId: string): Promise<void> {
+  return completePaymentAuthorisation(paymentIntentId);
+}
+
+export { PaymentAuthorisationCompletionError as PayoutCompletionError };

@@ -386,8 +386,29 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
 
       case 'payout-completed':
       case 'funding-completed': {
-        // Off-ramp payout uses Plaid TRANSFER_COMPLETED.
-        // On-ramp funding in stub mode advances via BCB fiat deposit (see on-ramp tests).
+        // Both directions require a user payment authorisation (Plaid Transfer).
+        // On-ramp: TRANSFER_COMPLETED → Funded, then BCB VA credit → programme submit.
+        // Off-ramp: TRANSFER_COMPLETED → Settled/Completed after fill.
+        if (!paymentAuth?.paymentIntentId) {
+          throw new AppError(
+            'prerequisite_missing',
+            'Payment authorisation is required — start bank payout / payment auth in the widget first',
+            422,
+          );
+        }
+
+        const transferPayload = {
+          webhook_type: 'TRANSFER',
+          webhook_code: 'TRANSFER_COMPLETED',
+          transfer_id: paymentAuth.paymentIntentId,
+        };
+        payload = transferPayload;
+        result = await handleBankAggregatorWebhook(
+          JSON.stringify(transferPayload),
+          transferPayload,
+          undefined,
+        );
+
         if (action === 'funding-completed' && session.direction === SessionDirection.OnRamp) {
           if (!namedAccount?.accountIdentifier) {
             throw new AppError(
@@ -400,7 +421,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
           const currency = namedAccount.currency || session.amountCurrency || 'USD';
           const correlation =
             namedAccount.bcbCorrelationId ?? `echo-${session.userId.slice(0, 8)}`;
-          payload = {
+          const bcbPayload = {
             transactions: [
               {
                 id: `bcb-funding-${randomUUID().slice(0, 8)}`,
@@ -412,25 +433,9 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
               },
             ],
           };
-          const rawBody = JSON.stringify(payload);
-          result = await handleBcbWebhook(rawBody, payload, 'test');
-          break;
+          payload = { payment_auth: transferPayload, bcb_deposit: bcbPayload };
+          result = await handleBcbWebhook(JSON.stringify(bcbPayload), bcbPayload, 'test');
         }
-
-        if (!paymentAuth?.paymentIntentId) {
-          throw new AppError(
-            'prerequisite_missing',
-            'Payment authorisation is required — start bank payout / payment auth in the widget first',
-            422,
-          );
-        }
-        payload = {
-          webhook_type: 'TRANSFER',
-          webhook_code: 'TRANSFER_COMPLETED',
-          transfer_id: paymentAuth.paymentIntentId,
-        };
-        const rawBody = JSON.stringify(payload);
-        result = await handleBankAggregatorWebhook(rawBody, payload, undefined);
         break;
       }
 

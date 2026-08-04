@@ -7,10 +7,12 @@ import {
 } from '../domain/session-state-machine.js';
 import { sessionContextRepo } from '../db/repositories/session-context.repo.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
+import { paymentAuthorisationsRepo } from '../db/repositories/payment-authorisations.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { SessionStateError } from '../errors/session-state.error.js';
 import { config } from '../config/index.js';
 import { ledgerService } from './ledger.service.js';
+import { isPaymentAuthCompleted } from '../domain/payment-auth-gate.js';
 import { EchoSession, LedgerEventType, SessionState, SessionSubStatus } from '../types/index.js';
 
 export class SessionStateMachineService {
@@ -22,10 +24,12 @@ export class SessionStateMachineService {
 
     const flags = await sessionContextRepo.loadUserFlags(session.userId);
     const order = await ordersRepo.findBySessionId(sessionId);
+    const paymentAuth = order ? await paymentAuthorisationsRepo.findByOrderId(order.id) : null;
 
     return {
       session,
       ...flags,
+      paymentAuthCompleted: isPaymentAuthCompleted(paymentAuth),
       activeOrderId: order?.id,
     };
   }

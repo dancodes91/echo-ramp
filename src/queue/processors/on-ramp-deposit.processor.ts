@@ -1,7 +1,9 @@
 import { getRoutingAdapter } from '../../adapters/index.js';
 import { quotesRepo } from '../../db/repositories/quotes.repo.js';
 import { ordersRepo } from '../../db/repositories/orders.repo.js';
+import { paymentAuthorisationsRepo } from '../../db/repositories/payment-authorisations.repo.js';
 import { sessionsRepo } from '../../db/repositories/sessions.repo.js';
+import { isPaymentAuthCompleted } from '../../domain/payment-auth-gate.js';
 import { sessionStateMachine } from '../../services/session-state-machine.service.js';
 import { webhookDispatcherService } from '../../services/webhook-dispatcher.service.js';
 import type { DepositCandidate } from '../../domain/deposit-matcher.js';
@@ -22,6 +24,12 @@ export async function processOnRampFiatDeposit(
   }
 
   if (!match.order.quoteId) {
+    return;
+  }
+
+  const paymentAuth = await paymentAuthorisationsRepo.findByOrderId(match.order.id);
+  // Fail-closed: do not submit conversion until the user has authorised funding.
+  if (!isPaymentAuthCompleted(paymentAuth) || !paymentAuth) {
     return;
   }
 
@@ -54,16 +62,36 @@ export async function processOnRampFiatDeposit(
     routingProvider: RoutingProvider.Lydiam,
   });
 
-  await sessionStateMachine.transition(
-    match.session.id,
-    SessionState.FundingPending,
-    'order_submitted',
-    {
-      subStatus: { funding_leg: 'awaiting_clearance' },
-      mergeSubStatus: true,
-      metadata: { transaction_id: deposit.transactionId },
-    },
-  );
+  // Canonical path: payment-auth → Funded, then rail deposit → Screening.
+  if (match.session.state === SessionState.FundingPending) {
+    await sessionStateMachine.transition(
+      match.session.id,
+      SessionState.Funded,
+      'payment_authorisation_completed',
+      {
+        subStatus: { funding_leg: 'fiat' },
+        mergeSubStatus: true,
+        metadata: { payment_authorisation_id: paymentAuth.id },
+      },
+    );
+  }
+
+  const funded = await sessionsRepo.findById(match.session.id);
+  if (funded?.state === SessionState.Funded) {
+    await sessionStateMachine.transition(
+      match.session.id,
+      SessionState.Screening,
+      'order_submitted',
+      {
+        subStatus: { funding_leg: 'awaiting_clearance' },
+        mergeSubStatus: true,
+        metadata: {
+          transaction_id: deposit.transactionId,
+          payment_authorisation_id: paymentAuth.id,
+        },
+      },
+    );
+  }
 
   const session = await sessionsRepo.findById(match.session.id);
   if (session) {

@@ -17,6 +17,8 @@ export interface TransitionContext {
   namedAccountActive: boolean;
   hasWallet: boolean;
   hasBankLink: boolean;
+  /** Completed user_payment_authorisations for the session's active order. */
+  paymentAuthCompleted: boolean;
   activeOrderId?: string;
 }
 
@@ -32,6 +34,7 @@ export type TransitionReason =
   | 'quote_requested'
   | 'quote_created'
   | 'order_submitted'
+  | 'payment_authorisation_completed'
   | 'compliance_cleared'
   | 'compliance_rejected'
   | 'fiat_deposit_matched'
@@ -178,6 +181,23 @@ function checkPrerequisites(
 
   if (to === SessionState.QuotePending && !ctx.hasWallet) {
     missing.push('wallet');
+  }
+
+  if (
+    to === SessionState.Funded &&
+    ctx.session.direction === SessionDirection.OnRamp &&
+    !ctx.paymentAuthCompleted
+  ) {
+    missing.push('payment_authorisation_completed');
+  }
+
+  if (
+    to === SessionState.Completed &&
+    (ctx.session.direction === SessionDirection.OnRamp ||
+      ctx.session.direction === SessionDirection.OffRamp) &&
+    !ctx.paymentAuthCompleted
+  ) {
+    missing.push('payment_authorisation_completed');
   }
 
   if (

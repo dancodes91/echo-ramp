@@ -44,6 +44,7 @@ function makeContext(
     namedAccountActive: false,
     hasWallet: false,
     hasBankLink: false,
+    paymentAuthCompleted: false,
     ...flags,
   };
 }
@@ -244,6 +245,50 @@ describe('session-state-machine', () => {
           SessionState.QuotePending,
           makeContext(session, { hasWallet: true }),
           { relaxStateGuards: false, reason: 'quote_requested' },
+        ),
+      ).not.toThrow();
+    });
+
+    it('rejects on-ramp Funded without payment authorisation', () => {
+      const session = makeSession({
+        state: SessionState.FundingPending,
+        direction: SessionDirection.OnRamp,
+      });
+      expect(() =>
+        assertCanTransition(session.state, SessionState.Funded, makeContext(session), {
+          relaxStateGuards: false,
+          reason: 'payment_authorisation_completed',
+        }),
+      ).toThrow(SessionStateError);
+
+      expect(() =>
+        assertCanTransition(
+          session.state,
+          SessionState.Funded,
+          makeContext(session, { paymentAuthCompleted: true }),
+          { relaxStateGuards: false, reason: 'payment_authorisation_completed' },
+        ),
+      ).not.toThrow();
+    });
+
+    it('rejects ramp Completed without payment authorisation', () => {
+      const session = makeSession({
+        state: SessionState.Settling,
+        direction: SessionDirection.OffRamp,
+      });
+      expect(() =>
+        assertCanTransition(session.state, SessionState.Completed, makeContext(session), {
+          relaxStateGuards: false,
+          reason: 'payout_completed',
+        }),
+      ).toThrow(SessionStateError);
+
+      expect(() =>
+        assertCanTransition(
+          session.state,
+          SessionState.Completed,
+          makeContext(session, { paymentAuthCompleted: true }),
+          { relaxStateGuards: false, reason: 'payout_completed' },
         ),
       ).not.toThrow();
     });

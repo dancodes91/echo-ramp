@@ -74,6 +74,7 @@ export function actionEnabled(action: SimAction, debug: DebugSnapshot | null): b
       return (
         session.direction === 'on_ramp' &&
         Boolean(named?.account_identifier) &&
+        Boolean(pay?.payment_intent_id) &&
         order?.status === 'pending_submission'
       );
     case 'compliance-cleared':
@@ -175,7 +176,12 @@ export function nextStepHint(
   }
 
   if (!order) return 'Next: in the widget — get a quote, then “Accept quote & authorise payment”.';
-  if (order.status === 'pending_submission') return 'Next: click “Funding completed”.';
+  if (order.status === 'pending_submission') {
+    if (!pay || pay.status !== 'completed') {
+      return 'Next: in the widget — open Plaid payment auth, then click “Funding completed”.';
+    }
+    return 'Next: click “Funding completed” (completes auth + BCB deposit).';
+  }
   if (order.compliance_status !== 'cleared') return 'Next: click “Clear compliance (Lydiam)”.';
   return 'Next: click “Crypto sent (Lydiam)”.';
 }
