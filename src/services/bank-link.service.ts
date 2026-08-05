@@ -6,6 +6,7 @@ import { bankLinksRepo } from '../db/repositories/bank-links.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { AppError } from '../errors/app.error.js';
+import { auditService } from './audit.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import {
   BankLinkProvider,
@@ -94,6 +95,19 @@ export class BankLinkService {
       providerAccountId: account.id,
       maskedAccountNumber: `****${account.mask}`,
       institutionName: account.institutionName ?? account.name,
+    });
+
+    await auditService.record({
+      actorType: 'user',
+      actorId: input.userId,
+      action: 'bank_link.completed',
+      resourceType: 'bank_link',
+      resourceId: updated.id,
+      changes: {
+        provider: updated.provider,
+        institution_name: updated.institutionName,
+        masked_account_number: updated.maskedAccountNumber,
+      },
     });
 
     await this.advanceSessionsAfterBankLink(input.userId);

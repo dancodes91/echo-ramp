@@ -11,6 +11,7 @@ import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { tryResolveRlusdNetworkConfig } from '../lib/xrpl-rlusd.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
+import { auditService } from './audit.service.js';
 import { bankLinkService } from './bank-link.service.js';
 import { ledgerService } from './ledger.service.js';
 import {
@@ -148,6 +149,21 @@ export class OrderService {
       mergeSubStatus: true,
     });
 
+    await auditService.record({
+      actorType: 'user',
+      actorId: session.userId,
+      action: 'order.created_on_ramp',
+      resourceType: 'order',
+      resourceId: order.id,
+      changes: {
+        session_id: input.sessionId,
+        quote_id: quote.id,
+        payment_authorisation_id: authorisation.id,
+        fiat_amount: order.fiatAmount,
+        crypto_amount: order.cryptoAmount,
+      },
+    });
+
     await webhookDispatcherService.dispatch(input.integratorId, {
       eventType: 'quote_accepted',
       sessionId: input.sessionId,
@@ -245,6 +261,22 @@ export class OrderService {
     await sessionStateMachine.transition(input.sessionId, SessionState.FundingPending, 'order_submitted', {
       subStatus: { funding_leg: 'awaiting_clearance' },
       mergeSubStatus: true,
+    });
+
+    await auditService.record({
+      actorType: 'user',
+      actorId: session.userId,
+      action: 'order.submitted',
+      resourceType: 'order',
+      resourceId: order.id,
+      changes: {
+        session_id: input.sessionId,
+        quote_id: quote.id,
+        direction: order.direction,
+        fiat_amount: order.fiatAmount,
+        crypto_amount: order.cryptoAmount,
+        compliance_status: order.complianceStatus,
+      },
     });
 
     await webhookDispatcherService.dispatch(input.integratorId, {

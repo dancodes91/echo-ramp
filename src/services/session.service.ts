@@ -10,6 +10,7 @@ import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { usersRepo } from '../db/repositories/users.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { TransitionReason } from '../domain/session-state-machine.js';
+import { auditService } from './audit.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 
@@ -85,6 +86,19 @@ export class SessionService {
     });
 
     const responseBody = toCreateSessionResponse(session, clientToken);
+    await auditService.record({
+      actorType: 'integrator',
+      actorId: input.integratorId,
+      action: 'session.created',
+      resourceType: 'session',
+      resourceId: session.id,
+      changes: {
+        direction: session.direction,
+        state: session.state,
+        user_id: session.userId,
+        corridor: session.corridor,
+      },
+    });
     await webhookDispatcherService.dispatch(input.integratorId, {
       eventType: 'created',
       sessionId: session.id,

@@ -363,6 +363,20 @@ export interface IdempotencyRecord {
   expiresAt: Date;
 }
 
+export type AuditActorType = 'system' | 'admin' | 'integrator' | 'user' | 'webhook';
+
+export interface AuditLog {
+  id: string;
+  actorType: AuditActorType;
+  actorId: string | null;
+  action: string;
+  resourceType: string;
+  resourceId: string | null;
+  changes: Record<string, unknown>;
+  ipAddress: string | null;
+  createdAt: Date;
+}
+
 // ─── API request/response helpers ────────────────────────────────────────────
 
 export interface ApiError {

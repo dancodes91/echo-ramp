@@ -7,6 +7,7 @@ import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { AppError } from '../errors/app.error.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
+import { auditService } from './audit.service.js';
 import pino from 'pino';
 import {
   ComplianceSubmissionStatus,
@@ -45,6 +46,18 @@ export class ComplianceService {
       level,
       status: KycStatus.Pending,
       rawSnapshot: { initiatedAt: new Date().toISOString() },
+    });
+
+    await auditService.record({
+      actorType: 'user',
+      actorId: userId,
+      action: 'kyc.initiated',
+      resourceType: 'user',
+      resourceId: userId,
+      changes: {
+        level,
+        applicant_id: result.applicantId,
+      },
     });
 
     return {
@@ -132,6 +145,21 @@ export class ComplianceService {
       );
       await this.provisionNamedAccountIfNeeded(userId, pack);
     }
+
+    await auditService.record({
+      actorType: 'system',
+      actorId: userId,
+      action: 'compliance.pack_submitted',
+      resourceType: 'compliance_submission',
+      resourceId: submission.id,
+      changes: {
+        user_id: userId,
+        pack_id: packRecord.id,
+        partner: result.partner,
+        status: result.status,
+        external_ref: result.externalRef,
+      },
+    });
 
     return {
       packId: packRecord.id,
@@ -277,6 +305,17 @@ export class ComplianceService {
       rawSnapshot: body as Record<string, unknown>,
     });
 
+    await auditService.record({
+      actorType: 'webhook',
+      action: 'kyc.approved',
+      resourceType: 'user',
+      resourceId: userId,
+      changes: {
+        applicant_id: applicantId,
+        event_type: body.type,
+      },
+    });
+
     await sessionStateMachine.transitionEligibleSessionsForUser(
       userId,
       SessionState.KycApproved,
@@ -317,6 +356,23 @@ export class ComplianceService {
     }
 
     await complianceRepo.updateSubmissionStatus(submission.id, payload.status, externalRef);
+
+    await auditService.record({
+      actorType: 'webhook',
+      action:
+        payload.status === ComplianceSubmissionStatus.Approved
+          ? 'compliance.partner_approved'
+          : payload.status === ComplianceSubmissionStatus.Rejected
+            ? 'compliance.partner_rejected'
+            : 'compliance.partner_updated',
+      resourceType: 'compliance_submission',
+      resourceId: submission.id,
+      changes: {
+        user_id: submission.userId,
+        status: payload.status,
+        external_ref: externalRef,
+      },
+    });
 
     if (payload.status === ComplianceSubmissionStatus.Rejected) {
       await this.handleComplianceRejection(submission.userId, submission.id, externalRef);

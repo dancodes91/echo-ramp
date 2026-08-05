@@ -2,6 +2,7 @@ import { AppError } from '../errors/app.error.js';
 import { isValidXrplClassicAddress } from '../lib/xrpl-address.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { auditService } from './audit.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { SessionDirection, SessionState, UserWallet } from '../types/index.js';
 
@@ -54,6 +55,20 @@ export class WalletService {
       address: input.address,
       chain,
       asset,
+    });
+
+    await auditService.record({
+      actorType: 'user',
+      actorId: input.userId,
+      action: 'wallet.registered',
+      resourceType: 'wallet',
+      resourceId: wallet.id,
+      changes: {
+        session_id: session.id,
+        chain: wallet.chain,
+        asset: wallet.asset,
+        address: wallet.address,
+      },
     });
 
     await this.unlockQuoteIfNeeded(session.id, session.state, session.direction, session.subStatus);

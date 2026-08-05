@@ -2,6 +2,7 @@ import { AppError } from '../errors/app.error.js';
 import { getRoutingAdapter } from '../adapters/index.js';
 import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
+import { auditService } from './audit.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { EchoQuote, QuoteStatus, RoutingProvider, SessionDirection, SessionState } from '../types/index.js';
@@ -67,6 +68,21 @@ export class QuoteService {
 
     await sessionStateMachine.transition(input.sessionId, SessionState.QuoteReceived, 'quote_created');
 
+    await auditService.record({
+      actorType: 'user',
+      actorId: session.userId,
+      action: 'quote.requested',
+      resourceType: 'quote',
+      resourceId: quote.id,
+      changes: {
+        session_id: input.sessionId,
+        pair: quote.pair,
+        direction: quote.direction,
+        fiat_amount: quote.fiatAmount,
+        crypto_amount: quote.cryptoAmount,
+      },
+    });
+
     await webhookDispatcherService.dispatch(session.integratorId, {
       eventType: 'quote_ready',
       sessionId: input.sessionId,
@@ -108,6 +124,20 @@ export class QuoteService {
     }
 
     const accepted = await quotesRepo.updateStatus(quoteId, QuoteStatus.Accepted);
+
+    await auditService.record({
+      actorType: 'user',
+      actorId: session.userId,
+      action: 'quote.accepted',
+      resourceType: 'quote',
+      resourceId: accepted.id,
+      changes: {
+        session_id: sessionId,
+        direction: accepted.direction,
+        fiat_amount: accepted.fiatAmount,
+        crypto_amount: accepted.cryptoAmount,
+      },
+    });
 
     if (session.direction === SessionDirection.OnRamp) {
       if (!options?.integratorId) {

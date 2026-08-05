@@ -11,6 +11,7 @@ import { paymentAuthorisationsRepo } from '../db/repositories/payment-authorisat
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { SessionStateError } from '../errors/session-state.error.js';
 import { config } from '../config/index.js';
+import { auditService } from './audit.service.js';
 import { ledgerService } from './ledger.service.js';
 import { isPaymentAuthCompleted } from '../domain/payment-auth-gate.js';
 import { EchoSession, LedgerEventType, SessionState, SessionSubStatus } from '../types/index.js';
@@ -89,6 +90,21 @@ export class SessionStateMachineService {
         ...(opts.metadata ?? {}),
       },
     });
+
+    if (!sameState) {
+      await auditService.record({
+        actorType: 'system',
+        action: 'session.state_changed',
+        resourceType: 'session',
+        resourceId: sessionId,
+        changes: {
+          from,
+          to,
+          reason,
+          sub_status: nextSubStatus,
+        },
+      });
+    }
 
     return updated;
   }

@@ -1,6 +1,7 @@
 import { ordersRepo } from '../db/repositories/orders.repo.js';
 import { paymentAuthorisationsRepo } from '../db/repositories/payment-authorisations.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
+import { auditService } from './audit.service.js';
 import { ledgerService } from './ledger.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
@@ -81,6 +82,22 @@ export async function completePaymentAuthorisation(paymentIntentId: string): Pro
     authorisation.id,
     PaymentAuthorisationStatus.Completed,
   );
+
+  await auditService.record({
+    actorType: 'webhook',
+    actorId: session.userId,
+    action: 'payment_authorisation.completed',
+    resourceType: 'payment_authorisation',
+    resourceId: authorisation.id,
+    changes: {
+      session_id: session.id,
+      order_id: order.id,
+      direction: session.direction,
+      amount: authorisation.amount,
+      currency: authorisation.currency,
+      provider: authorisation.provider,
+    },
+  });
 
   if (session.direction === SessionDirection.OnRamp) {
     if (session.state === SessionState.FundingPending) {

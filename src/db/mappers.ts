@@ -1,4 +1,5 @@
 ﻿import {
+  AuditLog,
   CompliancePackRecord,
   ComplianceSubmission,
   EchoOrder,
@@ -219,6 +220,20 @@ export function mapLedgerEvent(row: QueryResultRow): LedgerEvent {
     txHash: row.tx_hash ?? null,
     status: row.status ?? 'completed',
     metadata: row.metadata ?? {},
+    createdAt: row.created_at,
+  };
+}
+
+export function mapAuditLog(row: QueryResultRow): AuditLog {
+  return {
+    id: row.id,
+    actorType: row.actor_type,
+    actorId: row.actor_id ?? null,
+    action: row.action,
+    resourceType: row.resource_type,
+    resourceId: row.resource_id ?? null,
+    changes: row.changes ?? {},
+    ipAddress: row.ip_address != null ? String(row.ip_address) : null,
     createdAt: row.created_at,
   };
 }

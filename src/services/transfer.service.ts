@@ -2,6 +2,7 @@ import { getXrplMonitorAdapter } from '../adapters/xrpl-monitor.adapter.js';
 import { transfersRepo } from '../db/repositories/transfers.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { auditService } from './audit.service.js';
 import { ledgerService } from './ledger.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
@@ -187,6 +188,20 @@ export async function processTransferConfirmation(input: {
   }
 
   await transfersRepo.updateStatus(transfer.id, TransferStatus.Confirmed, input.txHash);
+
+  await auditService.record({
+    actorType: 'system',
+    actorId: session.userId,
+    action: 'transfer.confirmed',
+    resourceType: 'transfer',
+    resourceId: transfer.id,
+    changes: {
+      session_id: session.id,
+      tx_hash: input.txHash,
+      amount: transfer.amount,
+      asset: transfer.asset,
+    },
+  });
 
   await ledgerService.appendEvent({
     sessionId: session.id,
