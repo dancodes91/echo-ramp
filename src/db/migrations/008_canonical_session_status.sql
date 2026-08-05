@@ -5,6 +5,11 @@
 ALTER TABLE sessions
   ADD COLUMN IF NOT EXISTS sub_status JSONB NOT NULL DEFAULT '{}'::jsonb;
 
+-- Drop enum-typed default before converting the column; otherwise DROP TYPE fails
+-- ("default value for column state … depends on type session_state").
+ALTER TABLE sessions
+  ALTER COLUMN state DROP DEFAULT;
+
 -- Remap while state is still the old enum: cast to text, rewrite, recreate enum.
 ALTER TABLE sessions
   ALTER COLUMN state TYPE TEXT USING state::text;
@@ -60,5 +65,8 @@ CREATE TYPE session_state AS ENUM (
 
 ALTER TABLE sessions
   ALTER COLUMN state TYPE session_state USING state::session_state;
+
+ALTER TABLE sessions
+  ALTER COLUMN state SET DEFAULT 'created'::session_state;
 
 CREATE INDEX IF NOT EXISTS idx_sessions_sub_status ON sessions USING GIN (sub_status);
