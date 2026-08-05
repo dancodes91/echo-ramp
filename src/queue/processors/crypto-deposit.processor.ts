@@ -128,6 +128,8 @@ export async function processCryptoDeposit(input: CryptoDepositInput): Promise<v
     amount: order.cryptoAmount,
     counterparty: 'lydiam',
     referenceId: input.txHash,
+    orderId: order.id,
+    txHash: input.txHash,
     metadata: {
       provider_order_id: order.providerOrderId,
       source: input.source,

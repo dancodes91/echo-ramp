@@ -195,6 +195,8 @@ export async function processTransferConfirmation(input: {
     amount: transfer.amount,
     counterparty: 'xrpl',
     referenceId: input.txHash,
+    transferId: transfer.id,
+    txHash: input.txHash,
     metadata: {
       source_wallet_id: transfer.sourceWalletId,
       destination_wallet_id: transfer.destinationWalletId,

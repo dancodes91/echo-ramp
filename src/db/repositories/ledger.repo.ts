@@ -2,21 +2,32 @@
 import { query } from '../client.js';
 import { mapLedgerEvent } from '../mappers.js';
 
+export type AppendLedgerRow = Omit<LedgerEvent, 'id' | 'createdAt'>;
+
 export class LedgerRepository {
-  async append(input: Omit<LedgerEvent, 'id' | 'createdAt'>): Promise<LedgerEvent> {
+  async append(input: AppendLedgerRow): Promise<LedgerEvent> {
     const result = await query(
       `INSERT INTO ledger_events (
-         session_id, event_type, asset, amount, counterparty, reference_id, metadata
+         session_id, user_id, integrator_id, order_id, transfer_id,
+         event_type, asset, amount, direction, counterparty,
+         reference_id, tx_hash, status, metadata
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
       [
         input.sessionId,
+        input.userId,
+        input.integratorId,
+        input.orderId,
+        input.transferId,
         input.eventType,
         input.asset,
         input.amount,
+        input.direction,
         input.counterparty,
         input.referenceId,
+        input.txHash,
+        input.status,
         JSON.stringify(input.metadata),
       ],
     );
@@ -33,4 +44,3 @@ export class LedgerRepository {
 }
 
 export const ledgerRepo = new LedgerRepository();
-

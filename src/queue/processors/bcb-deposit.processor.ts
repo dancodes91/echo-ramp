@@ -55,6 +55,7 @@ export async function processBcbDeposit(deposit: BcbDepositPayload): Promise<voi
     amount: deposit.amount,
     counterparty: 'bcb',
     referenceId: deposit.transactionId,
+    orderId: match.order.id,
     metadata: { iban: deposit.iban, correlationId: deposit.correlationId },
   });
 
@@ -80,6 +81,8 @@ export async function processBcbDeposit(deposit: BcbDepositPayload): Promise<voi
       amount: deposit.amount,
       counterparty: 'lydiam',
       referenceId: match.order.txHash ?? deposit.transactionId,
+      orderId: match.order.id,
+      txHash: match.order.txHash,
       metadata: {
         order_id: match.order.id,
         transaction_id: deposit.transactionId,

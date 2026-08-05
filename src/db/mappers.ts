@@ -206,11 +206,18 @@ export function mapLedgerEvent(row: QueryResultRow): LedgerEvent {
   return {
     id: row.id,
     sessionId: row.session_id,
+    userId: row.user_id ?? null,
+    integratorId: row.integrator_id ?? null,
+    orderId: row.order_id ?? null,
+    transferId: row.transfer_id ?? null,
     eventType: row.event_type,
     asset: row.asset,
     amount: row.amount,
+    direction: row.direction ?? null,
     counterparty: row.counterparty,
     referenceId: row.reference_id,
+    txHash: row.tx_hash ?? null,
+    status: row.status ?? 'completed',
     metadata: row.metadata ?? {},
     createdAt: row.created_at,
   };

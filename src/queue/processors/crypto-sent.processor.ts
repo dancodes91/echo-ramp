@@ -94,6 +94,8 @@ export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
     amount: order.cryptoAmount,
     counterparty: 'lydiam',
     referenceId: input.txHash,
+    orderId: order.id,
+    txHash: input.txHash,
     metadata: {
       provider_order_id: order.providerOrderId,
       destination_wallet: wallet?.address ?? null,
@@ -109,6 +111,8 @@ export async function processCryptoSent(input: CryptoSentInput): Promise<void> {
     amount: order.cryptoAmount,
     counterparty: 'lydiam',
     referenceId: order.id,
+    orderId: order.id,
+    txHash: input.txHash,
     metadata: {
       tx_hash: input.txHash,
       fiat_amount: order.fiatAmount,

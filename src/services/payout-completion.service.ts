@@ -114,6 +114,8 @@ export async function completePaymentAuthorisation(paymentIntentId: string): Pro
     amount: authorisation.amount,
     counterparty: authorisation.provider,
     referenceId: authorisation.paymentIntentId,
+    orderId: order.id,
+    txHash: order.txHash,
     metadata: {
       executed_by: 'user',
       payment_authorisation_id: authorisation.id,

@@ -474,6 +474,7 @@ export class OrderService {
       amount: order.fiatAmount,
       counterparty: bankLink.provider,
       referenceId: authorisation.id,
+      orderId: order.id,
       metadata: {
         executed_by: 'user',
         provider: bankLink.provider,

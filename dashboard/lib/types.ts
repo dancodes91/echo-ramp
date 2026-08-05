@@ -68,8 +68,13 @@ export interface DebugLedgerEvent {
   event_type: string;
   asset: string;
   amount: string;
+  direction?: string | null;
   counterparty: string | null;
   reference_id: string | null;
+  order_id?: string | null;
+  transfer_id?: string | null;
+  tx_hash?: string | null;
+  status?: string;
   metadata: Record<string, unknown> | null;
   created_at: string;
 }

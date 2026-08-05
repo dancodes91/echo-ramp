@@ -237,11 +237,18 @@ export interface EchoTransfer {
 export interface LedgerEvent {
   id: string;
   sessionId: string;
+  userId: string | null;
+  integratorId: string | null;
+  orderId: string | null;
+  transferId: string | null;
   eventType: LedgerEventType;
   asset: string;
   amount: string;
+  direction: 'in' | 'out' | 'neutral' | null;
   counterparty: string;
   referenceId: string | null;
+  txHash: string | null;
+  status: 'completed' | 'failed' | 'pending';
   metadata: Record<string, unknown>;
   createdAt: Date;
 }
