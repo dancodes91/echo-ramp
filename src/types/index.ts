@@ -357,6 +357,7 @@ export interface IdempotencyRecord {
   key: string;
   method: string;
   path: string;
+  requestHash: string | null;
   responseStatus: number;
   responseBody: unknown;
   createdAt: Date;

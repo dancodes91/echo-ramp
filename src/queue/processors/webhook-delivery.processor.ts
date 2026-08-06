@@ -19,11 +19,16 @@ async function postWebhook(
   url: string,
   body: string,
   secret: string | null,
+  idempotencyKey: string | null,
 ): Promise<{ status: number; body: string }> {
   const headers: Record<string, string> = {
     'content-type': 'application/json',
     'user-agent': 'Echo-Ramp-Webhook/1.0',
   };
+
+  if (idempotencyKey) {
+    headers['idempotency-key'] = idempotencyKey;
+  }
 
   if (secret) {
     headers['x-echo-signature'] = signWebhookPayload(secret, body);
@@ -57,7 +62,12 @@ export async function attemptWebhookDelivery(deliveryId: string): Promise<void> 
   const attemptNumber = delivery.attempts + 1;
 
   try {
-    const result = await postWebhook(subscription.url, body, secret);
+    const result = await postWebhook(
+      subscription.url,
+      body,
+      secret,
+      delivery.idempotencyKey,
+    );
 
     await integratorWebhooksRepo.recordDeliveryAttempt(deliveryId, {
       attempts: attemptNumber,

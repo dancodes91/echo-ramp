@@ -94,4 +94,54 @@ describe('UAT: idempotency replay', () => {
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe('missing_idempotency_key');
   });
+
+  it('returns 409 when the same Idempotency-Key is reused with a different body', async () => {
+    const idempotencyKey = randomUUID();
+
+    const first = await app.inject({
+      method: 'POST',
+      url: '/v1/server/sessions',
+      headers: {
+        'x-api-key': DEV_INTEGRATOR.apiKey,
+        'idempotency-key': idempotencyKey,
+        'content-type': 'application/json',
+      },
+      payload: SESSION_PAYLOAD,
+    });
+    expect(first.statusCode).toBe(201);
+
+    const conflict = await app.inject({
+      method: 'POST',
+      url: '/v1/server/sessions',
+      headers: {
+        'x-api-key': DEV_INTEGRATOR.apiKey,
+        'idempotency-key': idempotencyKey,
+        'content-type': 'application/json',
+      },
+      payload: { ...SESSION_PAYLOAD, amount: '9999.00' },
+    });
+
+    expect(conflict.statusCode).toBe(409);
+    expect(conflict.json().error.code).toBe('idempotency_key_reuse');
+
+    const pool = getPool();
+    const sessionCount = await pool.query('SELECT COUNT(*)::int AS count FROM sessions');
+    expect(sessionCount.rows[0].count).toBe(1);
+  });
+
+  it('rejects non-UUID Idempotency-Key values', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/server/sessions',
+      headers: {
+        'x-api-key': DEV_INTEGRATOR.apiKey,
+        'idempotency-key': 'not-a-uuid',
+        'content-type': 'application/json',
+      },
+      payload: SESSION_PAYLOAD,
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.code).toBe('invalid_idempotency_key');
+  });
 });

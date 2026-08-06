@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
 import { idempotencyRepo } from '../db/repositories/idempotency.repo.js';
+import { computeRequestHash, isUuid } from '../lib/idempotency.js';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
@@ -25,6 +26,15 @@ function requiresIdempotencyKey(url: string): boolean {
   return IDEMPOTENCY_REQUIRED_PREFIXES.some((prefix) => url.startsWith(prefix));
 }
 
+function conflictPayload(message: string) {
+  return {
+    error: {
+      code: 'idempotency_key_reuse',
+      message,
+    },
+  };
+}
+
 export function registerIdempotencyMiddleware(app: FastifyInstance): void {
   app.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
     const url = normalizePath(request.url);
@@ -44,24 +54,69 @@ export function registerIdempotencyMiddleware(app: FastifyInstance): void {
           },
         });
       }
-      // Optional elsewhere: replay protection applies only when a key is sent.
       return;
     }
 
-    request.idempotencyKey = idempotencyKey;
-
-    const cached = await idempotencyRepo.findByKey(idempotencyKey);
-    if (cached) {
-      return reply.status(cached.responseStatus).send(cached.responseBody);
+    if (!isUuid(idempotencyKey)) {
+      return reply.status(400).send({
+        error: {
+          code: 'invalid_idempotency_key',
+          message: 'Idempotency-Key must be a UUID',
+        },
+      });
     }
+
+    const requestHash = computeRequestHash(request.method, url, request.body);
+    const began = await idempotencyRepo.begin({
+      key: idempotencyKey,
+      method: request.method,
+      path: url,
+      requestHash,
+      expiresAt: new Date(Date.now() + IDEMPOTENCY_TTL_MS),
+    });
+
+    if (began.outcome === 'replay') {
+      return reply.status(began.record.responseStatus).send(began.record.responseBody);
+    }
+
+    if (began.outcome === 'conflict') {
+      return reply
+        .status(409)
+        .send(
+          conflictPayload(
+            'Idempotency-Key was already used with a different request (method, path, or body)',
+          ),
+        );
+    }
+
+    if (began.outcome === 'in_progress') {
+      return reply.status(409).send({
+        error: {
+          code: 'idempotency_in_progress',
+          message:
+            'Idempotency-Key is already being processed; retry with the same key after the first request completes',
+        },
+      });
+    }
+
+    request.idempotencyKey = idempotencyKey;
+    request.idempotencyAcquired = true;
   });
 
   app.addHook('onSend', async (request, reply, payload) => {
-    if (!request.idempotencyKey) {
+    if (!request.idempotencyKey || !request.idempotencyAcquired) {
       return payload;
     }
 
-    if (reply.statusCode < 200 || reply.statusCode >= 500) {
+    const status = reply.statusCode;
+
+    // Do not cache server errors — release the claim so a retry can proceed.
+    if (status < 200 || status >= 500) {
+      try {
+        await idempotencyRepo.release(request.idempotencyKey);
+      } catch (error) {
+        request.log.warn({ err: error }, 'Failed to release idempotency claim');
+      }
       return payload;
     }
 
@@ -69,20 +124,23 @@ export function registerIdempotencyMiddleware(app: FastifyInstance): void {
     try {
       responseBody = typeof payload === 'string' ? JSON.parse(payload) : payload;
     } catch {
+      try {
+        await idempotencyRepo.release(request.idempotencyKey);
+      } catch (error) {
+        request.log.warn({ err: error }, 'Failed to release idempotency claim');
+      }
       return payload;
     }
 
     try {
-      await idempotencyRepo.store({
+      await idempotencyRepo.complete({
         key: request.idempotencyKey,
-        method: request.method,
-        path: normalizePath(request.url),
-        responseStatus: reply.statusCode,
+        responseStatus: status,
         responseBody,
         expiresAt: new Date(Date.now() + IDEMPOTENCY_TTL_MS),
       });
     } catch (error) {
-      request.log.warn({ err: error }, 'Failed to store idempotency record');
+      request.log.warn({ err: error }, 'Failed to complete idempotency record');
     }
 
     return payload;
@@ -92,5 +150,7 @@ export function registerIdempotencyMiddleware(app: FastifyInstance): void {
 declare module 'fastify' {
   interface FastifyRequest {
     idempotencyKey?: string;
+    /** True when this request claimed a new idempotency row (must complete or release). */
+    idempotencyAcquired?: boolean;
   }
 }

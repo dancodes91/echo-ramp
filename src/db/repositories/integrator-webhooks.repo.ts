@@ -19,6 +19,7 @@ export interface WebhookDelivery {
   id: string;
   subscriptionId: string;
   eventType: string;
+  idempotencyKey: string;
   payload: unknown;
   status: WebhookDeliveryStatus;
   attempts: number;
@@ -48,6 +49,7 @@ function mapDelivery(row: QueryResultRow): WebhookDelivery {
     id: row.id,
     subscriptionId: row.subscription_id,
     eventType: row.event_type,
+    idempotencyKey: row.idempotency_key,
     payload: row.payload,
     status: row.status,
     attempts: row.attempts,
@@ -155,18 +157,39 @@ export class IntegratorWebhooksRepository {
     return (result.rowCount ?? 0) > 0;
   }
 
+  /**
+   * Create a delivery, or return the existing row for the same
+   * (subscription_id, idempotency_key). `created` is false on dedupe.
+   */
   async createDelivery(input: {
     subscriptionId: string;
     eventType: string;
+    idempotencyKey: string;
     payload: unknown;
-  }): Promise<WebhookDelivery> {
-    const result = await query(
-      `INSERT INTO webhook_deliveries (subscription_id, event_type, payload, status)
-       VALUES ($1, $2, $3, 'pending')
+  }): Promise<{ delivery: WebhookDelivery; created: boolean }> {
+    const inserted = await query(
+      `INSERT INTO webhook_deliveries (subscription_id, event_type, idempotency_key, payload, status)
+       VALUES ($1, $2, $3, $4, 'pending')
+       ON CONFLICT (subscription_id, idempotency_key) DO NOTHING
        RETURNING *`,
-      [input.subscriptionId, input.eventType, JSON.stringify(input.payload)],
+      [
+        input.subscriptionId,
+        input.eventType,
+        input.idempotencyKey,
+        JSON.stringify(input.payload),
+      ],
     );
-    return mapDelivery(result.rows[0]);
+
+    if ((inserted.rowCount ?? 0) > 0) {
+      return { delivery: mapDelivery(inserted.rows[0]), created: true };
+    }
+
+    const existing = await query(
+      `SELECT * FROM webhook_deliveries
+       WHERE subscription_id = $1 AND idempotency_key = $2`,
+      [input.subscriptionId, input.idempotencyKey],
+    );
+    return { delivery: mapDelivery(existing.rows[0]), created: false };
   }
 
   async findDeliveryById(id: string): Promise<WebhookDelivery | null> {

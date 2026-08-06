@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { encryptField } from '../lib/field-encryption.js';
+import { computeOutboundWebhookIdempotencyKey } from '../lib/idempotency.js';
 import { toCanonicalEventType, subscriptionMatchesEvent } from '../lib/webhook-events.js';
 import { integratorWebhooksRepo } from '../db/repositories/integrator-webhooks.repo.js';
 import { publishEvent } from '../queue/client.js';
@@ -18,10 +19,12 @@ const deliveryLog: OutboundWebhookPayload[] = [];
 function buildDeliveryBody(
   canonicalEvent: string,
   payload: OutboundWebhookPayload,
+  idempotencyKey: string,
 ): Record<string, unknown> {
   return {
     event: canonicalEvent,
     session_id: payload.sessionId,
+    idempotency_key: idempotencyKey,
     timestamp: payload.timestamp.toISOString(),
     data: payload.data,
   };
@@ -48,16 +51,26 @@ export class WebhookDispatcherService {
       return;
     }
 
-    const body = buildDeliveryBody(canonicalEvent, payload);
-
     for (const subscription of matching) {
-      const delivery = await integratorWebhooksRepo.createDelivery({
+      const idempotencyKey = computeOutboundWebhookIdempotencyKey({
         subscriptionId: subscription.id,
         eventType: canonicalEvent,
+        sessionId: payload.sessionId,
+        data: payload.data,
+      });
+      const body = buildDeliveryBody(canonicalEvent, payload, idempotencyKey);
+
+      const { delivery, created } = await integratorWebhooksRepo.createDelivery({
+        subscriptionId: subscription.id,
+        eventType: canonicalEvent,
+        idempotencyKey,
         payload: body,
       });
 
-      await publishEvent(QUEUE_NAMES.WEBHOOK_DELIVERY, { deliveryId: delivery.id });
+      // Only enqueue when we created a new pending delivery (dedupe skips re-queue).
+      if (created && delivery.status === 'pending') {
+        await publishEvent(QUEUE_NAMES.WEBHOOK_DELIVERY, { deliveryId: delivery.id });
+      }
     }
   }
 

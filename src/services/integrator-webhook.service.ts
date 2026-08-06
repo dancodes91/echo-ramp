@@ -72,19 +72,26 @@ export class IntegratorWebhookService {
       throw new NotFoundError('Webhook endpoint not found');
     }
 
-    const delivery = await integratorWebhooksRepo.createDelivery({
+    const idempotencyKey = `echo_wh_test_${randomBytes(16).toString('hex')}`;
+    const body = {
+      event: 'test',
+      idempotency_key: idempotencyKey,
+      timestamp: new Date().toISOString(),
+      data: { ping: true, nonce: randomBytes(8).toString('hex') },
+    };
+
+    const { delivery, created } = await integratorWebhooksRepo.createDelivery({
       subscriptionId: subscription.id,
       eventType: 'test',
-      payload: {
-        event: 'test',
-        timestamp: new Date().toISOString(),
-        data: { ping: true, nonce: randomBytes(8).toString('hex') },
-      },
+      idempotencyKey,
+      payload: body,
     });
 
-    const { publishEvent } = await import('../queue/client.js');
-    const { QUEUE_NAMES } = await import('../queue/types.js');
-    await publishEvent(QUEUE_NAMES.WEBHOOK_DELIVERY, { deliveryId: delivery.id });
+    if (created) {
+      const { publishEvent } = await import('../queue/client.js');
+      const { QUEUE_NAMES } = await import('../queue/types.js');
+      await publishEvent(QUEUE_NAMES.WEBHOOK_DELIVERY, { deliveryId: delivery.id });
+    }
 
     return { delivery_id: delivery.id };
   }
@@ -108,6 +115,7 @@ export class IntegratorWebhookService {
     return deliveries.map((delivery) => ({
       id: delivery.id,
       event_type: delivery.eventType,
+      idempotency_key: delivery.idempotencyKey,
       status: delivery.status,
       attempts: delivery.attempts,
       response_code: delivery.responseCode,

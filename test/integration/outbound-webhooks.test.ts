@@ -20,7 +20,11 @@ let integratorId: string;
 let mockServer: Server | undefined;
 let mockPort = 0;
 let requestCount = 0;
-const receivedRequests: Array<{ body: string; signature: string | undefined }> = [];
+const receivedRequests: Array<{
+  body: string;
+  signature: string | undefined;
+  idempotencyKey: string | undefined;
+}> = [];
 
 async function resetDatabase(): Promise<void> {
   const pool = getPool();
@@ -59,6 +63,7 @@ beforeAll(async () => {
       receivedRequests.push({
         body,
         signature: req.headers['x-echo-signature'] as string | undefined,
+        idempotencyKey: req.headers['idempotency-key'] as string | undefined,
       });
 
       if (requestCount === 1) {
@@ -135,10 +140,13 @@ describe('outbound integrator webhooks', () => {
     const payload = JSON.parse(lastRequest.body) as {
       event: string;
       session_id: string;
+      idempotency_key: string;
       data: Record<string, unknown>;
     };
     expect(payload.event).toBe('order.submitted');
     expect(payload.session_id).toBe(sessionId);
+    expect(payload.idempotency_key).toMatch(/^echo_wh_/);
+    expect(lastRequest.idempotencyKey).toBe(payload.idempotency_key);
 
     const deliveries = await integratorWebhooksRepo.listDeliveries(subscriptionId, integratorId, {
       limit: 10,
@@ -146,6 +154,40 @@ describe('outbound integrator webhooks', () => {
     expect(deliveries[0]?.status).toBe('delivered');
     expect(deliveries[0]?.attempts).toBe(2);
     expect(deliveries[0]?.responseCode).toBe(200);
+    expect(deliveries[0]?.idempotencyKey).toBe(payload.idempotency_key);
+  });
+
+  it('dedupes duplicate dispatch with the same outbound idempotency key', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/v1/server/webhooks/endpoints',
+      headers: {
+        'x-api-key': DEV_INTEGRATOR.apiKey,
+        'content-type': 'application/json',
+      },
+      payload: {
+        url: `http://127.0.0.1:${mockPort}/echo-webhook`,
+        events: ['order.submitted'],
+        secret: WEBHOOK_SECRET,
+      },
+    });
+
+    const sessionId = randomUUID();
+    const data = { order_id: randomUUID(), compliance_status: 'pending' };
+
+    await integratorWebhookService.dispatchTestEvent(integratorId, sessionId, 'compliance_pending', data);
+    const afterFirst = requestCount;
+
+    await integratorWebhookService.dispatchTestEvent(integratorId, sessionId, 'compliance_pending', data);
+
+    // Second dispatch must not create another HTTP delivery (same idempotency key).
+    expect(requestCount).toBe(afterFirst);
+
+    const pool = getPool();
+    const count = await pool.query(
+      `SELECT COUNT(*)::int AS count FROM webhook_deliveries WHERE event_type = 'order.submitted'`,
+    );
+    expect(count.rows[0].count).toBe(1);
   });
 
   it('lists webhook endpoints for the integrator', async () => {
