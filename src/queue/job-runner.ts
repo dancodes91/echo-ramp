@@ -33,7 +33,7 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
     }
     case 'order-status': {
       const { processOrderStatusUpdate } = await import('./processors/order-status.processor.js');
-      await processOrderStatusUpdate(payload as { providerOrderId: string });
+      await processOrderStatusUpdate(payload as { providerOrderId: string; attempt?: number });
       break;
     }
     case 'transfer-confirm': {

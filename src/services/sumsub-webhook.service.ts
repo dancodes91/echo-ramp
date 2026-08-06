@@ -66,7 +66,9 @@ export async function handleSumsubWebhook(
   }
 
   if (isQueueProcessingEnabled()) {
-    await publishEvent(QUEUE_NAMES.INBOUND_SUMSUB, { inboxId: record.id });
+    await publishEvent(QUEUE_NAMES.INBOUND_SUMSUB, { inboxId: record.id }, {
+      jobId: `inbound-sumsub:${record.id}`,
+    });
     return { inboxId: record.id, duplicate, processed: false, queued: true };
   }
 

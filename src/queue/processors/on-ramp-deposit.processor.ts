@@ -107,4 +107,9 @@ export async function processOnRampFiatDeposit(
       timestamp: new Date(),
     });
   }
+
+  if (orderResponse.providerOrderId) {
+    const { enqueueOrderStatusCheck } = await import('../order-status.js');
+    await enqueueOrderStatusCheck(orderResponse.providerOrderId);
+  }
 }

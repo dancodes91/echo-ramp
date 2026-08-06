@@ -130,7 +130,9 @@ export class TransferService {
 
     await transfersRepo.updateStatus(transferId, TransferStatus.Submitted, txHash);
 
-    await publishEvent(QUEUE_NAMES.TRANSFER_CONFIRM, { transferId, txHash });
+    await publishEvent(QUEUE_NAMES.TRANSFER_CONFIRM, { transferId, txHash }, {
+      jobId: `transfer-confirm:${transferId}:${txHash}`,
+    });
 
     const updated = await transfersRepo.findById(transferId);
     if (!updated) {

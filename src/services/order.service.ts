@@ -290,6 +290,11 @@ export class OrderService {
       timestamp: new Date(),
     });
 
+    if (order.providerOrderId && order.complianceStatus === ComplianceCheckpointStatus.Pending) {
+      const { enqueueOrderStatusCheck } = await import('../queue/order-status.js');
+      await enqueueOrderStatusCheck(order.providerOrderId);
+    }
+
     return order;
   }
 

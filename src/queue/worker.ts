@@ -8,6 +8,11 @@ import { QUEUE_NAMES } from './types.js';
 const workers: Worker[] = [];
 
 export function startWorkers(): void {
+  // Ensure Redis is reachable before workers accept jobs
+  void getBullConnection().connect().catch((err) => {
+    console.error('[worker] Redis connect failed:', err instanceof Error ? err.message : err);
+  });
+
   for (const queueName of Object.values(QUEUE_NAMES)) {
     const worker = new Worker(
       queueName,

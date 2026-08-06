@@ -1,4 +1,4 @@
-﻿import { Queue } from 'bullmq';
+﻿import { Queue, type JobsOptions } from 'bullmq';
 import { Redis } from 'ioredis';
 
 import { config } from '../config/index.js';
@@ -41,7 +41,59 @@ function getQueue(name: QueueName): Queue {
   return queue;
 }
 
-export async function publishEvent(queueName: QueueName, payload: QueueJobPayload): Promise<void> {
+export interface PublishEventOptions {
+  delay?: number;
+  jobId?: string;
+}
+
+function defaultJobOptions(queueName: QueueName): JobsOptions {
+  if (queueName === 'webhook-delivery') {
+    return {
+      attempts: config.WEBHOOK_MAX_ATTEMPTS,
+      backoff: { type: 'exponential', delay: config.WEBHOOK_BACKOFF_BASE_MS },
+      removeOnComplete: 1000,
+      removeOnFail: 5000,
+    };
+  }
+
+  if (queueName === 'order-status') {
+    return {
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5_000 },
+      removeOnComplete: 1000,
+      removeOnFail: 5000,
+    };
+  }
+
+  // Deposit + inbound webhook processors — retry on transient failures
+  if (
+    queueName === 'bcb-deposit' ||
+    queueName === 'inbound-sumsub' ||
+    queueName === 'inbound-bank-aggregator' ||
+    queueName === 'inbound-lydiam' ||
+    queueName === 'transfer-confirm'
+  ) {
+    return {
+      attempts: 8,
+      backoff: { type: 'exponential', delay: 3_000 },
+      removeOnComplete: 1000,
+      removeOnFail: 5000,
+    };
+  }
+
+  return {
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 5_000 },
+    removeOnComplete: 1000,
+    removeOnFail: 5000,
+  };
+}
+
+export async function publishEvent(
+  queueName: QueueName,
+  payload: QueueJobPayload,
+  options?: PublishEventOptions,
+): Promise<void> {
   if (!isQueueProcessingEnabled()) {
     const { runJobInline } = await import('./job-runner.js');
     await runJobInline(queueName, payload);
@@ -49,22 +101,22 @@ export async function publishEvent(queueName: QueueName, payload: QueueJobPayloa
   }
 
   const queue = getQueue(queueName);
-  const jobOptions =
-    queueName === 'webhook-delivery'
-      ? {
-          attempts: config.WEBHOOK_MAX_ATTEMPTS,
-          backoff: { type: 'exponential' as const, delay: config.WEBHOOK_BACKOFF_BASE_MS },
-          removeOnComplete: 1000,
-          removeOnFail: 5000,
-        }
-      : {
-          attempts: 5,
-          backoff: { type: 'exponential' as const, delay: 5_000 },
-          removeOnComplete: 1000,
-          removeOnFail: 5000,
-        };
+  const jobOptions: JobsOptions = {
+    ...defaultJobOptions(queueName),
+    ...(options?.delay != null ? { delay: options.delay } : {}),
+    ...(options?.jobId ? { jobId: options.jobId } : {}),
+  };
 
-  await queue.add(queueName, payload, jobOptions);
+  try {
+    await queue.add(queueName, payload, jobOptions);
+  } catch (err) {
+    // Duplicate jobId while a prior job is still active/completed — safe to ignore.
+    const message = err instanceof Error ? err.message : String(err);
+    if (options?.jobId && /job.*exist|duplicate/i.test(message)) {
+      return;
+    }
+    throw err;
+  }
 }
 
 export async function closeRedis(): Promise<void> {

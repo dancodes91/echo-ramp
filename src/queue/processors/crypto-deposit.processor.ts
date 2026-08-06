@@ -149,4 +149,7 @@ export async function processCryptoDeposit(input: CryptoDepositInput): Promise<v
       OrderStatus.Submitted,
     );
   }
+
+  const { enqueueOrderStatusCheck } = await import('../order-status.js');
+  await enqueueOrderStatusCheck(order.providerOrderId);
 }

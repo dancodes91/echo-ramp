@@ -98,7 +98,9 @@ export async function handleLydiamWebhook(payload: {
   }
 
   if (isQueueProcessingEnabled()) {
-    await publishEvent(QUEUE_NAMES.INBOUND_LYDIAM, { inboxId: record.id });
+    await publishEvent(QUEUE_NAMES.INBOUND_LYDIAM, { inboxId: record.id }, {
+      jobId: `inbound-lydiam:${record.id}`,
+    });
     return { inboxId: record.id, duplicate, queued: true };
   }
 

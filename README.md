@@ -98,8 +98,10 @@ Design docs live under `docs/`.
 | `npm run migrate` | Apply SQL migrations |
 | `npm run seed` | Seed dev integrator |
 | `npm run docker:up` | Start Postgres + Redis |
-| `npm run worker` | Start BullMQ worker (`QUEUE_ENABLED=true`) |
+| `npm run worker` | Start BullMQ worker (required when `QUEUE_ENABLED=true`, the default) |
 | `npm run setup:dev` | Docker + migrate + seed |
+
+With the default `QUEUE_ENABLED=true`, run **two processes** locally: `npm run dev` (API) and `npm run worker` (queues). Set `QUEUE_ENABLED=false` only for single-process inline jobs (tests do this automatically).
 | `npm test` | Run integration tests |
 | `npm run dashboard` | Integrator dashboard (:3001) |
 | `npm run dashboard:build` | Production build of the dashboard |

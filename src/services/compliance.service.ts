@@ -334,10 +334,10 @@ export class ComplianceService {
     status?: ComplianceSubmissionStatus;
   }): Promise<void> {
     if (payload.event_type === 'order_compliance_cleared' && payload.provider_order_id) {
-      const { processOrderStatusUpdate } = await import('../queue/processors/order-status.processor.js');
       const { LydiamRoutingAdapter } = await import('../adapters/routing.adapter.js');
+      const { enqueueOrderStatusCheck } = await import('../queue/order-status.js');
       LydiamRoutingAdapter.setOrderCleared(payload.provider_order_id);
-      await processOrderStatusUpdate({ providerOrderId: payload.provider_order_id });
+      await enqueueOrderStatusCheck(payload.provider_order_id);
       return;
     }
 

@@ -39,7 +39,9 @@ export async function handleBcbWebhook(
   }
 
   if (isQueueProcessingEnabled()) {
-    await publishEvent(QUEUE_NAMES.BCB_DEPOSIT, { inboxId: inbox.id });
+    await publishEvent(QUEUE_NAMES.BCB_DEPOSIT, { inboxId: inbox.id }, {
+      jobId: `bcb-deposit:${inbox.id}`,
+    });
     return { inboxId: inbox.id, queued: true };
   }
 

@@ -24,6 +24,8 @@ export interface BcbDepositJob {
 
 export interface OrderStatusJob {
   providerOrderId: string;
+  /** 1-based poll attempt; used for delayed re-queue while compliance is pending. */
+  attempt?: number;
 }
 
 export interface TransferConfirmJob {

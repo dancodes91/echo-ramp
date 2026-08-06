@@ -88,7 +88,9 @@ export async function handleBankAggregatorWebhook(
   }
 
   if (isQueueProcessingEnabled()) {
-    await publishEvent(QUEUE_NAMES.INBOUND_BANK, { inboxId: record.id });
+    await publishEvent(QUEUE_NAMES.INBOUND_BANK, { inboxId: record.id }, {
+      jobId: `inbound-bank:${record.id}`,
+    });
     return { inboxId: record.id, duplicate, queued: true };
   }
 

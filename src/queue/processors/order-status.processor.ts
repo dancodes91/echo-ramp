@@ -1,7 +1,10 @@
 import { getRoutingAdapter } from '../../adapters/index.js';
 import { LydiamRoutingAdapter } from '../../adapters/routing.adapter.js';
+import { config } from '../../config/index.js';
 import { ordersRepo } from '../../db/repositories/orders.repo.js';
 import { sessionsRepo } from '../../db/repositories/sessions.repo.js';
+import { isQueueProcessingEnabled } from '../client.js';
+import { enqueueOrderStatusCheck } from '../order-status.js';
 import { sessionStateMachine } from '../../services/session-state-machine.service.js';
 import { webhookDispatcherService } from '../../services/webhook-dispatcher.service.js';
 import {
@@ -12,11 +15,30 @@ import {
 
 export interface OrderStatusPayload {
   providerOrderId: string;
+  attempt?: number;
+}
+
+function isTerminalCompliance(
+  complianceStatus: ComplianceCheckpointStatus | string | undefined,
+): boolean {
+  return complianceStatus === 'cleared' || complianceStatus === 'rejected';
 }
 
 export async function processOrderStatusUpdate(payload: OrderStatusPayload): Promise<void> {
+  const attempt = payload.attempt ?? 1;
   const order = await ordersRepo.findByProviderOrderId(payload.providerOrderId);
   if (!order || !order.providerOrderId) {
+    return;
+  }
+
+  // Already past compliance gate — nothing to poll.
+  if (
+    order.complianceStatus === ComplianceCheckpointStatus.Cleared ||
+    order.complianceStatus === ComplianceCheckpointStatus.Rejected ||
+    order.status === OrderStatus.Failed ||
+    order.status === OrderStatus.Filled ||
+    order.status === OrderStatus.Settled
+  ) {
     return;
   }
 
@@ -43,13 +65,26 @@ export async function processOrderStatusUpdate(payload: OrderStatusPayload): Pro
         timestamp: new Date(),
       });
     }
-  } else if (status.complianceStatus === 'rejected') {
+    return;
+  }
+
+  if (status.complianceStatus === 'rejected') {
     await ordersRepo.updateComplianceStatus(
       order.id,
       ComplianceCheckpointStatus.Rejected,
       OrderStatus.Failed,
     );
     await sessionStateMachine.transition(order.sessionId, SessionState.Failed, 'compliance_rejected');
+    return;
+  }
+
+  // Still pending — schedule another poll when running on BullMQ.
+  if (
+    isQueueProcessingEnabled() &&
+    !isTerminalCompliance(status.complianceStatus) &&
+    attempt < config.ORDER_STATUS_MAX_ATTEMPTS
+  ) {
+    await enqueueOrderStatusCheck(payload.providerOrderId, attempt + 1);
   }
 }
 

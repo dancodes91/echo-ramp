@@ -92,8 +92,13 @@ const envSchema = z.object({
 
   QUEUE_ENABLED: z
     .enum(['true', 'false'])
-    .default('false')
+    .default('true')
     .transform((v) => v === 'true'),
+
+  /** Max poll attempts for provider order-status reconciliation when QUEUE_ENABLED. */
+  ORDER_STATUS_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(30),
+  /** Delay between order-status poll jobs (ms). */
+  ORDER_STATUS_POLL_DELAY_MS: z.coerce.number().int().positive().default(10_000),
 
   WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(6),
   WEBHOOK_BACKOFF_BASE_MS: z.coerce.number().int().positive().default(60_000),
