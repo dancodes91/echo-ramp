@@ -21,11 +21,11 @@ import { walletsRepo } from '../../db/repositories/wallets.repo.js';
 import { webhooksRepo } from '../../db/repositories/webhooks.repo.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../db/seed.js';
 import { AppError } from '../../errors/app.error.js';
-import { handleBankAggregatorWebhook } from '../../services/bank-aggregator-webhook.service.js';
-import { handleBcbWebhook } from '../../services/bcb-webhook.service.js';
-import { handleLydiamWebhook } from '../../services/lydiam-webhook.service.js';
+import { handleBankAggregatorWebhook, processBankAggregatorInbox } from '../../services/bank-aggregator-webhook.service.js';
+import { handleBcbWebhook, processBcbInbox } from '../../services/bcb-webhook.service.js';
+import { handleLydiamWebhook, processLydiamInbox } from '../../services/lydiam-webhook.service.js';
 import { sessionService } from '../../services/session.service.js';
-import { handleSumsubWebhook } from '../../services/sumsub-webhook.service.js';
+import { handleSumsubWebhook, processSumsubInbox } from '../../services/sumsub-webhook.service.js';
 import { ComplianceSubmissionStatus, SessionDirection } from '../../types/index.js';
 
 const createSessionSchema = z.object({
@@ -37,6 +37,30 @@ const createSessionSchema = z.object({
   corridor: z.string().optional(),
   integrator_user_id: z.string().optional(),
 });
+
+/** Demo console must advance even when QUEUE_ENABLED and no worker is running. */
+async function flushDemoInbox(
+  provider: 'sumsub' | 'lydiam' | 'bcb' | 'bank',
+  result: { inboxId: string; queued?: boolean },
+): Promise<void> {
+  if (!result.queued) {
+    return;
+  }
+  switch (provider) {
+    case 'sumsub':
+      await processSumsubInbox(result.inboxId);
+      break;
+    case 'lydiam':
+      await processLydiamInbox(result.inboxId);
+      break;
+    case 'bcb':
+      await processBcbInbox(result.inboxId);
+      break;
+    case 'bank':
+      await processBankAggregatorInbox(result.inboxId);
+      break;
+  }
+}
 
 const sessionIdParams = z.object({
   id: z.string().uuid(),
@@ -321,6 +345,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
         };
         const rawBody = JSON.stringify(payload);
         result = await handleSumsubWebhook(rawBody, payload, undefined);
+        await flushDemoInbox('sumsub', result);
         break;
       }
 
@@ -340,6 +365,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
         };
         payload = lydiamPayload;
         result = await handleLydiamWebhook(lydiamPayload);
+        await flushDemoInbox('lydiam', result);
         break;
       }
 
@@ -357,6 +383,13 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
         };
         payload = lydiamPayload;
         result = await handleLydiamWebhook(lydiamPayload);
+        await flushDemoInbox('lydiam', result);
+        // Always apply locally too: idempotent, and heals sessions stuck after an
+        // earlier click that only enqueued a BullMQ job with no worker running.
+        const { simulateComplianceCleared } = await import(
+          '../../queue/processors/order-status.processor.js'
+        );
+        await simulateComplianceCleared(order.providerOrderId);
         break;
       }
 
@@ -386,6 +419,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
         };
         const rawBody = JSON.stringify(payload);
         result = await handleBcbWebhook(rawBody, payload, 'test');
+        await flushDemoInbox('bcb', result);
         break;
       }
 
@@ -413,6 +447,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
           transferPayload,
           undefined,
         );
+        await flushDemoInbox('bank', result);
 
         if (action === 'funding-completed' && session.direction === SessionDirection.OnRamp) {
           if (!namedAccount?.accountIdentifier) {
@@ -440,6 +475,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
           };
           payload = { payment_auth: transferPayload, bcb_deposit: bcbPayload };
           result = await handleBcbWebhook(JSON.stringify(bcbPayload), bcbPayload, 'test');
+          await flushDemoInbox('bcb', result);
         }
         break;
       }
@@ -499,6 +535,15 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
         };
         payload = cryptoPayload;
         result = await handleLydiamWebhook(cryptoPayload);
+        await flushDemoInbox('lydiam', result);
+        // Heal: prior clicks may have enqueued only (no worker) or been deduped.
+        const { processCryptoSent } = await import(
+          '../../queue/processors/crypto-sent.processor.js'
+        );
+        await processCryptoSent({
+          providerOrderId: order.providerOrderId,
+          txHash: cryptoPayload.tx_hash,
+        });
         break;
       }
 

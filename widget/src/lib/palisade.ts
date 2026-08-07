@@ -11,10 +11,16 @@ import {
   type Config,
   type Environment,
   type ErrorInfo,
+  type Locale,
   type TransactionApprovedData,
   type TransactionFailedData,
   type Wallet,
 } from '@palisadeinc/identity-sdk';
+
+import {
+  resolvePalisadeBranding,
+  type PalisadeBranding,
+} from './palisade-branding.js';
 
 export type {
   ErrorInfo,
@@ -23,6 +29,13 @@ export type {
   TransactionFailedData,
   Wallet,
 };
+
+export {
+  DEFAULT_LOCALE,
+  DEFAULT_PASSKEY_NAME,
+  resolvePalisadeBranding,
+  type PalisadeBranding,
+} from './palisade-branding.js';
 
 const PALISADE_ENVIRONMENTS = ['SANDBOX', 'PRODUCTION', 'DEVELOPMENT'] as const;
 
@@ -35,6 +48,7 @@ export interface CreatePalisadeOptions {
   logoUrl?: string;
   logoAlt?: string;
   passkeyName?: string;
+  locale?: Locale;
   autoconnect?: boolean;
   isConnectEnabled?: boolean;
   isCreateEnabled?: boolean;
@@ -68,19 +82,37 @@ export function isPalisadeConfigured(): boolean {
 
 /** Create a configured Palisade Identity SDK instance (singleton-friendly). */
 export function createPalisadeSdk(options: CreatePalisadeOptions = {}): PalisadeIdentitySDK {
-  const config: Config = {
-    clientId: resolveClientId(options.clientId),
-    environment: resolveEnvironment(options.environment),
+  const branding = resolvePalisadeBranding({
     iconUrl: options.iconUrl,
     logoUrl: options.logoUrl,
     logoAlt: options.logoAlt,
-    passkeyName: options.passkeyName ?? 'Echo Ramp',
+    passkeyName: options.passkeyName,
+    locale: options.locale,
+    autoconnect: options.autoconnect,
+    isConnectEnabled: options.isConnectEnabled,
+    isCreateEnabled: options.isCreateEnabled,
+  });
+
+  const config: Config = {
+    clientId: resolveClientId(options.clientId),
+    environment: resolveEnvironment(options.environment),
+    iconUrl: branding.iconUrl,
+    logoUrl: branding.logoUrl,
+    logoAlt: branding.logoAlt,
+    passkeyName: branding.passkeyName,
+    locale: branding.locale,
     options: {
-      autoconnect: options.autoconnect ?? false,
-      isConnectEnabled: options.isConnectEnabled ?? true,
-      isCreateEnabled: options.isCreateEnabled ?? true,
+      autoconnect: branding.autoconnect,
+      isConnectEnabled: branding.isConnectEnabled,
+      isCreateEnabled: branding.isCreateEnabled,
     },
   };
+
+  // PalisadeIdentitySDK is a process-wide singleton: a second `new` returns the
+  // first instance and ignores later configs. Do NOT null `instance` to force a
+  // rebuild — each construct registers a permanent window "message" listener, and
+  // orphaned listeners race on CONNECTED (cookie delete / getWallet → PAL.ERROR.103).
+  // Branding/config changes need a full page reload.
   return new PalisadeIdentitySDK(config);
 }
 

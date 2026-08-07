@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="50" viewBox="0 0 400 50" role="img" aria-label="Echo Ramp">
+  <defs>
+    <linearGradient id="echoMark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2dd4bf"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+  <circle cx="25" cy="25" r="10" fill="url(#echoMark)"/>
+  <text x="48" y="32" fill="#0a0f16" font-family="Inter, system-ui, sans-serif" font-size="22" font-weight="700" letter-spacing="0.04em">echo ramp</text>
+</svg>

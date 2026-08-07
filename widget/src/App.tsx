@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiClient } from './api/client.js';
 import { applyTheme, emitWidgetEvent, listenForSdkInit } from './bridge/post-message.js';
 import { AutoResize } from './components/AutoResize.js';
-import { StatusBadge, Stepper } from './components/ui.js';
+import { PoweredByRipple, StatusBadge, Stepper } from './components/ui.js';
 import { PalisadeWalletProvider } from './hooks/usePalisadeWallet.js';
 import { BankLinkScreen } from './screens/BankLinkScreen.js';
 import { ComplianceWaitScreen } from './screens/ComplianceWaitScreen.js';
@@ -177,9 +177,12 @@ function AppInner() {
     <AutoResize>
       <div className="echo-shell">
         <header className="echo-header">
-          <div className="echo-brand">
-            <span className="echo-brand__dot" aria-hidden />
-            echo ramp
+          <div className="echo-brand-row">
+            <div className="echo-brand">
+              <span className="echo-brand__dot" aria-hidden />
+              echo ramp
+            </div>
+            <PoweredByRipple compact />
           </div>
           <p className="echo-step">{stepLabel(step)}</p>
           <h1>
@@ -195,7 +198,7 @@ function AppInner() {
         <Stepper steps={steps} currentId={currentStepId} />
 
         {step === 'kyc' && kycToken && (
-          <KycScreen accessToken={kycToken} onComplete={() => void onRefresh()} />
+          <KycScreen api={api} accessToken={kycToken} onComplete={() => void onRefresh()} />
         )}
         {step === 'compliance_wait' && <ComplianceWaitScreen session={session} />}
         {step === 'bank_link' && <BankLinkScreen api={api} onDone={() => void onRefresh()} />}

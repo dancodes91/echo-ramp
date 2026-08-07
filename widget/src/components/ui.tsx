@@ -140,3 +140,12 @@ export function ProgressBar({ value }: { value: number }) {
     </div>
   );
 }
+
+/** Echo-owned attribution — not a Palisade SDK flag (hosted popup still open with Ripple). */
+export function PoweredByRipple({ compact = false }: { compact?: boolean }) {
+  return (
+    <p className={compact ? 'echo-powered echo-powered--compact' : 'echo-powered'}>
+      Powered by Ripple
+    </p>
+  );
+}

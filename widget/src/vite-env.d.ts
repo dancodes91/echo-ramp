@@ -5,6 +5,20 @@ interface ImportMetaEnv {
   readonly VITE_PALISADE_CLIENT_ID?: string;
   /** SANDBOX (default) | PRODUCTION | DEVELOPMENT */
   readonly VITE_PALISADE_ENVIRONMENT?: 'SANDBOX' | 'PRODUCTION' | 'DEVELOPMENT';
+  /** Absolute or widget-relative logo URL for the Identity SDK popup (400×50). */
+  readonly VITE_PALISADE_LOGO_URL?: string;
+  /** Absolute or widget-relative icon URL for the Identity SDK popup (40×40). */
+  readonly VITE_PALISADE_ICON_URL?: string;
+  /** Alt text when logoUrl is set. */
+  readonly VITE_PALISADE_LOGO_ALT?: string;
+  /** Passkey display name at create time (default: Echo Ramp). */
+  readonly VITE_PALISADE_PASSKEY_NAME?: string;
+  /** Enable create-wallet flow in the hosted popup (default true). */
+  readonly VITE_PALISADE_CREATE_ENABLED?: string;
+  /** Enable returning-user sign-in flow (default true). */
+  readonly VITE_PALISADE_CONNECT_ENABLED?: string;
+  /** Skip connection step inside create flow (default false). */
+  readonly VITE_PALISADE_AUTOCONNECT?: string;
   /** XRPL WebSocket for autofill / account_info / account_lines. */
   readonly VITE_XRPL_WS_URL?: string;
   /** testnet (default) | mainnet | devnet */

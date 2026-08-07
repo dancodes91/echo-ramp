@@ -134,6 +134,13 @@ export class TransferService {
       jobId: `transfer-confirm:${transferId}:${txHash}`,
     });
 
+    // When QUEUE_ENABLED, publishEvent only enqueues — run verification now so the
+    // client gets a completed/failed result without requiring a worker process.
+    const { isQueueProcessingEnabled } = await import('../queue/client.js');
+    if (isQueueProcessingEnabled()) {
+      await processTransferConfirmation({ transferId, txHash });
+    }
+
     const updated = await transfersRepo.findById(transferId);
     if (!updated) {
       throw new TransferError('transfer_not_found', 'Transfer not found', 404);

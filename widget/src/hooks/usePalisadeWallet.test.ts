@@ -32,6 +32,8 @@ const mocks = vi.hoisted(() => {
 
     connect() {
       this.connectCalls += 1;
+      // Real SDK opens a hosted window synchronously under the user gesture.
+      window.open('about:blank', 'palisade-connect', 'width=480,height=720');
     }
 
     submitTransaction(encoded: string) {
@@ -226,6 +228,47 @@ describe('usePalisadeWallet', () => {
     harness.unmount();
   });
 
+  it('stays quiet while connecting, then errors only after a long timeout', () => {
+    vi.useFakeTimers();
+    const harness = renderHook();
+
+    act(() => harness.current.connect());
+    expect(harness.current.status).toBe('connecting');
+
+    act(() => {
+      vi.advanceTimersByTime(30_000);
+    });
+    expect(harness.current.status).toBe('connecting');
+    expect(harness.current.error).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(90_000);
+    });
+    expect(harness.current.status).toBe('error');
+    expect(harness.current.error).toMatch(/No response from the wallet window/i);
+
+    harness.unmount();
+    vi.useRealTimers();
+  });
+
+  it('reports when window.open is blocked during connect', () => {
+    const harness = renderHook();
+    const originalOpen = window.open;
+    window.open = (() => null) as typeof window.open;
+
+    try {
+      act(() => harness.current.connect());
+
+      expect(harness.current.status).toBe('error');
+      expect(harness.current.error).toMatch(/blocked/i);
+      expect(liveSdk().connectCalls).toBe(1);
+    } finally {
+      window.open = originalOpen;
+    }
+
+    harness.unmount();
+  });
+
   it('resolves submitEncodedTransaction on transaction-approved', async () => {
     const harness = renderHook();
     act(() => liveSdk().emit('connected', WALLET));
@@ -283,6 +326,12 @@ describe('usePalisadeWallet', () => {
 });
 
 describe('palisadeErrorMessage', () => {
+  it('explains wallet-info failures after connect', () => {
+    expect(palisadeErrorMessage({ code: 'PAL.ERROR.103', description: 'Unable to get wallet information' })).toMatch(
+      /Retrying|XRPL address/i,
+    );
+  });
+
   it('explains an unsupported browser', () => {
     expect(palisadeErrorMessage({ code: 'PAL.ERROR.003', description: 'nope' })).toContain(
       'cannot create a passkey wallet',

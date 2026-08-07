@@ -334,10 +334,12 @@ export class ComplianceService {
     status?: ComplianceSubmissionStatus;
   }): Promise<void> {
     if (payload.event_type === 'order_compliance_cleared' && payload.provider_order_id) {
-      const { LydiamRoutingAdapter } = await import('../adapters/routing.adapter.js');
-      const { enqueueOrderStatusCheck } = await import('../queue/order-status.js');
-      LydiamRoutingAdapter.setOrderCleared(payload.provider_order_id);
-      await enqueueOrderStatusCheck(payload.provider_order_id);
+      // Apply immediately — do not wait for a BullMQ worker. Demo consoles and
+      // live Lydiam webhooks both need the order's compliance_status updated now.
+      const { simulateComplianceCleared } = await import(
+        '../queue/processors/order-status.processor.js'
+      );
+      await simulateComplianceCleared(payload.provider_order_id);
       return;
     }
 

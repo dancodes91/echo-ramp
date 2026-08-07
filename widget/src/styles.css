@@ -55,12 +55,19 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 12px;
   color: var(--echo-primary);
   font-weight: 700;
   font-size: 0.95rem;
   letter-spacing: 0.04em;
   text-transform: lowercase;
+}
+
+.echo-brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
 }
 
 .echo-brand__dot {
@@ -69,6 +76,18 @@ body {
   border-radius: 999px;
   background: linear-gradient(135deg, var(--echo-primary), var(--echo-primary-end));
   box-shadow: 0 0 12px rgba(45, 212, 191, 0.8);
+}
+
+.echo-powered {
+  margin: 0;
+  color: var(--echo-muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+.echo-powered--compact {
+  margin: 0;
+  white-space: nowrap;
 }
 
 .echo-step {
@@ -133,6 +152,83 @@ body {
   color: var(--echo-text);
   border: 1px solid var(--echo-border);
   width: 100%;
+}
+
+.echo-btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.echo-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.echo-lede {
+  margin: 0;
+  color: var(--echo-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.echo-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.echo-section--secondary {
+  gap: 14px;
+}
+
+.echo-section__label {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--echo-muted);
+}
+
+.echo-hint {
+  margin: 0;
+  color: var(--echo-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.echo-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--echo-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.echo-divider::before,
+.echo-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--echo-border);
+}
+
+.echo-list--compact {
+  margin: 0;
+}
+
+.echo-list--compact li + li {
+  margin-top: 8px;
+}
+
+.echo-section .echo-field,
+.echo-section .echo-alert {
+  margin-bottom: 0;
 }
 
 .echo-btn--icon {

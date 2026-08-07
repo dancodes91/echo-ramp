@@ -402,7 +402,7 @@ export function OffRampOrderScreen({ api, session, quote, onRefresh }: OffRampOr
 
               {!palisade.wallet && (
                 <Button onClick={palisade.connect} disabled={busy}>
-                  Reconnect wallet
+                  Sign in again
                 </Button>
               )}
 
@@ -416,13 +416,13 @@ export function OffRampOrderScreen({ api, session, quote, onRefresh }: OffRampOr
             <>
               {!canUsePalisade && palisade.configured && !connectedMatches && (
                 <Alert variant="info">
-                  Connect the same Palisade wallet you registered, or paste the XRPL transaction hash
+                  Sign in with the same Echo wallet you registered, or paste the XRPL transaction hash
                   after sending from an external wallet.
                 </Alert>
               )}
               {palisade.configured && !connectedMatches && !manualFallback && (
                 <Button onClick={palisade.connect} disabled={busy}>
-                  {palisade.status === 'connecting' ? 'Waiting for wallet…' : 'Connect passkey wallet'}
+                  {palisade.status === 'connecting' ? 'Setting up your wallet…' : 'Sign in to wallet'}
                 </Button>
               )}
               <Field label="Transaction hash (after you send)">

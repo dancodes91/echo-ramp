@@ -47,10 +47,15 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
     if (!transfer) {
       return;
     }
+    const hash = txHash.trim();
+    if (hash.length < 8) {
+      setError('Paste the XRPL transaction hash from the broadcast step (at least 8 characters).');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const updated = await api.confirmTransfer(transfer.transfer_id, txHash.trim());
+      const updated = await api.confirmTransfer(transfer.transfer_id, hash);
       setTransfer(updated);
       if (updated.status === 'failed') {
         setError(
@@ -96,8 +101,8 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
           <Field label="Amount">
             <TextInput value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
-          <Button onClick={initiate} disabled={busy}>
-            Start transfer
+          <Button onClick={() => void initiate()} disabled={busy}>
+            {busy ? 'Starting…' : 'Start transfer'}
           </Button>
         </>
       )}
@@ -107,8 +112,8 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
           <Field label="Transaction hash">
             <TextInput value={txHash} onChange={(e) => setTxHash(e.target.value)} placeholder="After you send on XRPL" />
           </Field>
-          <Button onClick={confirm} disabled={busy || txHash.length < 8}>
-            Confirm on-chain send
+          <Button onClick={() => void confirm()} disabled={busy || txHash.trim().length < 8}>
+            {busy ? 'Verifying…' : 'Confirm on-chain send'}
           </Button>
         </>
       )}

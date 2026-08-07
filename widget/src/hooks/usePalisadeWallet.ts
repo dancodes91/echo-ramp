@@ -20,6 +20,10 @@ import {
   type TransactionFailedData,
   type Wallet,
 } from '../lib/palisade.js';
+import {
+  installPalisadeTokenCapture,
+  recoverPalisadeWallet,
+} from '../lib/palisade-session.js';
 
 export type PalisadeStatus =
   | 'unconfigured'
@@ -29,8 +33,14 @@ export type PalisadeStatus =
   | 'submitting'
   | 'error';
 
-/** Shown if the popup never responds — window.open returning null is silent. */
-const POPUP_HINT_MS = 4000;
+/** Only surface an error if the popup never completes — not while the user is in it. */
+const POPUP_TIMEOUT_MS = 120_000;
+
+const POPUP_BLOCKED_MESSAGE =
+  'The wallet window was blocked. Allow pop-ups for this page (and for the embedded widget), then try again.';
+
+const POPUP_TIMEOUT_MESSAGE =
+  'No response from the wallet window. Allow pop-ups for this page, complete the passkey step if a window opened, or use your own XRPL address instead.';
 
 /**
  * User-facing copy for the SDK error codes we can act on. Anything else falls
@@ -43,9 +53,14 @@ export function palisadeErrorMessage(error: { code: string; description?: string
     case 'PAL.ERROR.006':
     case 'PAL.ERROR.007':
       return 'The wallet provider did not authorise this site. Please contact support.';
+    case 'PAL.ERROR.008':
+    case 'PAL.ERROR.012':
+    case 'PAL.ERROR.103':
+      return 'Wallet connected, but details could not be loaded. Retrying… If this persists, hard-refresh or use your own XRPL address.';
     case 'PAL.ERROR.010':
       return 'The passkey could not be created. Try again, or use a different device.';
     case 'PAL.ERROR.101':
+    case 'PAL.ERROR.102':
     case 'PAL.ERROR.106':
       return 'Your wallet session expired. Connect again to continue.';
     case 'PAL.ERROR.104':
@@ -99,16 +114,16 @@ export function PalisadeWalletProvider({ children }: { children: ReactNode }) {
 
   const sdkRef = useRef<PalisadeIdentitySDK | null>(null);
   const pendingRef = useRef(false);
-  const hintTimerRef = useRef<number | null>(null);
+  const timeoutTimerRef = useRef<number | null>(null);
   const submitResolversRef = useRef<{
     resolve: (data: TransactionApprovedData) => void;
     reject: (err: Error) => void;
   } | null>(null);
 
-  const clearHintTimer = useCallback(() => {
-    if (hintTimerRef.current !== null) {
-      window.clearTimeout(hintTimerRef.current);
-      hintTimerRef.current = null;
+  const clearTimeoutTimer = useCallback(() => {
+    if (timeoutTimerRef.current !== null) {
+      window.clearTimeout(timeoutTimerRef.current);
+      timeoutTimerRef.current = null;
     }
   }, []);
 
@@ -130,24 +145,73 @@ export function PalisadeWalletProvider({ children }: { children: ReactNode }) {
       return;
     }
     sdkRef.current = sdk;
+    const clientId = import.meta.env.VITE_PALISADE_CLIENT_ID ?? '';
 
     const settleConnect = () => {
       pendingRef.current = false;
-      clearHintTimer();
+      clearTimeoutTimer();
     };
 
     const settleSubmit = () => {
       submitResolversRef.current = null;
     };
 
-    sdk.on('connected', (wallet) => {
+    const applyWallet = (wallet: Wallet) => {
       settleConnect();
       if (active) {
         setState({ status: 'connected', wallet, error: null });
       }
+    };
+
+    // Capture the popup token, rewrite PAL.auth safely, and load the wallet
+    // ourselves — the SDK often fails this step (PAL.ERROR.103) when JWT "=" 
+    // truncates an unencoded cookie.
+    const stopTokenCapture = installPalisadeTokenCapture({
+      clientId,
+      onWallet: (wallet) => {
+        if (active) {
+          applyWallet(wallet);
+        }
+      },
+    });
+
+    sdk.on('connected', (wallet) => {
+      applyWallet(wallet);
     });
 
     sdk.on('error', (error: ErrorInfo) => {
+      const tryRecover =
+        error.code === 'PAL.ERROR.103' ||
+        error.code === 'PAL.ERROR.012' ||
+        error.code === 'PAL.ERROR.008' ||
+        error.code === 'PAL.ERROR.102';
+
+      // Our capture path may already have applied the wallet; ignore the SDK's
+      // follow-up failure in that case.
+      if (tryRecover) {
+        void recoverPalisadeWallet(clientId).then((wallet) => {
+          if (!active) {
+            return;
+          }
+          if (wallet) {
+            applyWallet(wallet);
+            return;
+          }
+          setState((current) => {
+            if (current.wallet) {
+              return current;
+            }
+            settleConnect();
+            return {
+              status: 'error',
+              wallet: null,
+              error: palisadeErrorMessage(error),
+            };
+          });
+        });
+        return;
+      }
+
       settleConnect();
       const message = palisadeErrorMessage(error);
       if (submitResolversRef.current) {
@@ -225,7 +289,8 @@ export function PalisadeWalletProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
-      clearHintTimer();
+      stopTokenCapture();
+      clearTimeoutTimer();
       if (submitResolversRef.current) {
         submitResolversRef.current.reject(new Error('Wallet provider unmounted'));
         settleSubmit();
@@ -238,44 +303,90 @@ export function PalisadeWalletProvider({ children }: { children: ReactNode }) {
       sdk.off('transaction-failed');
       sdkRef.current = null;
     };
-  }, [configured, clearHintTimer]);
+  }, [configured, clearTimeoutTimer]);
 
   const connect = useCallback(() => {
     const sdk = sdkRef.current;
     if (!sdk) {
+      setState((current) => ({
+        status: 'error',
+        wallet: current.wallet,
+        error: 'Wallet provider is still loading. Wait a moment and try again.',
+      }));
       return;
     }
+
     pendingRef.current = true;
     setState((current) => ({ status: 'connecting', wallet: current.wallet, error: null }));
-    sdk.connect();
 
-    clearHintTimer();
-    hintTimerRef.current = window.setTimeout(() => {
+    // Palisade opens its hosted UI via window.open. Blocked popups return null and
+    // often emit no error — detect that under the same user gesture as connect().
+    const open = window.open.bind(window);
+    let openedPopup: Window | null | undefined;
+    let openCalls = 0;
+    window.open = ((...args: Parameters<typeof window.open>) => {
+      openCalls += 1;
+      const popup = open(...args);
+      openedPopup = popup;
+      return popup;
+    }) as typeof window.open;
+
+    try {
+      sdk.connect();
+    } catch (err) {
+      pendingRef.current = false;
+      window.open = open;
+      const raw = err instanceof Error ? err.message : String(err);
+      const message = /btoa|Latin1/i.test(raw)
+        ? 'Wallet setup failed due to invalid branding text. Reload the page and try again.'
+        : raw || 'Could not open the wallet window.';
+      setState((current) => ({
+        status: 'error',
+        wallet: current.wallet,
+        error: message,
+      }));
+      return;
+    } finally {
+      window.open = open;
+    }
+
+    if (openCalls > 0 && openedPopup == null) {
+      pendingRef.current = false;
+      setState((current) => ({
+        status: 'error',
+        wallet: current.wallet,
+        error: POPUP_BLOCKED_MESSAGE,
+      }));
+      return;
+    }
+
+    clearTimeoutTimer();
+    timeoutTimerRef.current = window.setTimeout(() => {
       if (!pendingRef.current) {
         return;
       }
+      pendingRef.current = false;
       setState((current) =>
         current.status === 'connecting'
           ? {
-              status: 'connecting',
+              status: 'error',
               wallet: current.wallet,
-              error:
-                'Waiting for the wallet window. If nothing opened, allow pop-ups for this page and try again.',
+              error: POPUP_TIMEOUT_MESSAGE,
             }
           : current,
       );
-    }, POPUP_HINT_MS);
-  }, [clearHintTimer]);
+    }, POPUP_TIMEOUT_MS);
+  }, [clearTimeoutTimer]);
 
   const reset = useCallback(() => {
     pendingRef.current = false;
-    clearHintTimer();
+    clearTimeoutTimer();
     if (submitResolversRef.current) {
       submitResolversRef.current.reject(new Error('Wallet session reset'));
       submitResolversRef.current = null;
     }
     setState({ status: configured ? 'idle' : 'unconfigured', wallet: null, error: null });
-  }, [configured, clearHintTimer]);
+  }, [configured, clearTimeoutTimer]);
 
   const submitEncodedTransaction = useCallback((encodedTransaction: string) => {
     const sdk = sdkRef.current;
