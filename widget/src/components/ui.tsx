@@ -52,8 +52,11 @@ export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
 
 export function StatusBadge({
   status,
+  label,
 }: {
   status: 'success' | 'pending' | 'error' | 'neutral' | string;
+  /** Optional display text when `status` is only used for colour. */
+  label?: string;
 }) {
   const normalised = status.toLowerCase();
   const variant =
@@ -63,6 +66,7 @@ export function StatusBadge({
     normalised.includes('cleared') ||
     normalised.includes('filled') ||
     normalised.includes('settled') ||
+    normalised.includes('connected') ||
     normalised === 'success'
       ? 'success'
       : normalised.includes('fail') ||
@@ -73,11 +77,18 @@ export function StatusBadge({
         : normalised.includes('pending') ||
             normalised.includes('required') ||
             normalised.includes('review') ||
+            normalised.includes('creating') ||
+            normalised.includes('connecting') ||
+            normalised.includes('signing') ||
             normalised === 'pending'
           ? 'pending'
           : 'neutral';
 
-  return <span className={`echo-badge echo-badge--${variant}`}>{status.replace(/_/g, ' ')}</span>;
+  return (
+    <span className={`echo-badge echo-badge--${variant}`}>
+      {(label ?? status).replace(/_/g, ' ')}
+    </span>
+  );
 }
 
 export function KeyValueList({

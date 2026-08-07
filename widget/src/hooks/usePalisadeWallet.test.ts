@@ -8,6 +8,7 @@ import {
   palisadeErrorMessage,
   usePalisadeWallet,
 } from './usePalisadeWallet.js';
+import { PAL_AUTH_STORAGE_KEY } from '../lib/palisade-session.js';
 
 type Handler = (payload?: unknown) => void;
 
@@ -34,6 +35,10 @@ const mocks = vi.hoisted(() => {
       this.connectCalls += 1;
       // Real SDK opens a hosted window synchronously under the user gesture.
       window.open('about:blank', 'palisade-connect', 'width=480,height=720');
+    }
+
+    disconnect() {
+      this.emit('disconnected');
     }
 
     submitTransaction(encoded: string) {
@@ -125,10 +130,20 @@ describe('usePalisadeWallet', () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     mocks.instances.length = 0;
     vi.stubEnv('VITE_PALISADE_CLIENT_ID', 'client_test');
+    try {
+      sessionStorage.setItem(PAL_AUTH_STORAGE_KEY, 'eyJhbGciOiJIUzI1NiJ9.test.sig==');
+    } catch {
+      // ignore
+    }
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    try {
+      sessionStorage.clear();
+    } catch {
+      // ignore
+    }
   });
 
   it('reports unconfigured without a clientId and never builds an SDK', () => {
@@ -209,13 +224,42 @@ describe('usePalisadeWallet', () => {
     harness.unmount();
   });
 
-  it('returns to idle on a clean disconnect', () => {
+  it('tracks create intent while the popup is open', () => {
+    const harness = renderHook();
+
+    act(() => harness.current.connect('create'));
+    expect(harness.current.status).toBe('connecting');
+    expect(harness.current.intent).toBe('create');
+
+    act(() => liveSdk().emit('connected', WALLET));
+    expect(harness.current.status).toBe('connected');
+    expect(harness.current.intent).toBe('create');
+
+    harness.unmount();
+  });
+
+  it('disconnects to the disconnected status and clears the wallet', () => {
+    const harness = renderHook();
+
+    act(() => harness.current.connect('connect'));
+    act(() => liveSdk().emit('connected', WALLET));
+    expect(harness.current.status).toBe('connected');
+
+    act(() => harness.current.disconnect());
+    expect(harness.current.status).toBe('disconnected');
+    expect(harness.current.wallet).toBeNull();
+    expect(harness.current.intent).toBeNull();
+
+    harness.unmount();
+  });
+
+  it('returns to disconnected on a clean SDK disconnect', () => {
     const harness = renderHook();
 
     act(() => liveSdk().emit('connected', WALLET));
     act(() => liveSdk().emit('disconnected'));
 
-    expect(harness.current.status).toBe('idle');
+    expect(harness.current.status).toBe('disconnected');
     expect(harness.current.wallet).toBeNull();
     expect(harness.current.error).toBeNull();
 
@@ -273,6 +317,9 @@ describe('usePalisadeWallet', () => {
     const harness = renderHook();
     act(() => liveSdk().emit('connected', WALLET));
 
+    // Simulate SDK leaving isConnected=false after a failed getWallet (103 path).
+    (liveSdk() as { isConnected?: boolean }).isConnected = false;
+
     let result: typeof APPROVED | null = null;
     let pending!: Promise<typeof APPROVED>;
     act(() => {
@@ -280,12 +327,39 @@ describe('usePalisadeWallet', () => {
     });
     expect(harness.current.status).toBe('submitting');
     expect(liveSdk().submitCalls).toEqual(['signing-payload-hex']);
+    expect((liveSdk() as { isConnected?: boolean }).isConnected).toBe(true);
 
     act(() => liveSdk().emit('transaction-approved', APPROVED));
     result = await pending;
 
     expect(result.transactionId).toBe(APPROVED.transactionId);
     expect(harness.current.status).toBe('connected');
+
+    harness.unmount();
+  });
+
+  it('rejects submitEncodedTransaction when the SDK errors during approval', async () => {
+    const harness = renderHook();
+    act(() => liveSdk().emit('connected', WALLET));
+
+    let pending!: Promise<unknown>;
+    act(() => {
+      pending = harness.current.submitEncodedTransaction('payload');
+    });
+    expect(harness.current.status).toBe('submitting');
+
+    act(() =>
+      liveSdk().emit('error', {
+        code: 'PAL.ERROR.102',
+        description: 'No auth token set',
+        level: 'SDK',
+        title: 'No Auth Token',
+      }),
+    );
+
+    await expect(pending).rejects.toThrow(/PAL\.ERROR\.102/);
+    expect(harness.current.status).toBe('error');
+    expect(harness.current.error).toMatch(/session expired|Sign in again|auth/i);
 
     harness.unmount();
   });
@@ -328,8 +402,17 @@ describe('usePalisadeWallet', () => {
 describe('palisadeErrorMessage', () => {
   it('explains wallet-info failures after connect', () => {
     expect(palisadeErrorMessage({ code: 'PAL.ERROR.103', description: 'Unable to get wallet information' })).toMatch(
-      /Retrying|XRPL address/i,
+      /Sign in again|XRPL address/i,
     );
+  });
+
+  it('explains ledger payment failures with testnet RLUSD guidance', () => {
+    expect(
+      palisadeErrorMessage({
+        code: 'PAL.ERROR.022',
+        description: 'The transaction has failed. Please try again or contact Palisade support.',
+      }),
+    ).toMatch(/tryrlusd\.com/i);
   });
 
   it('explains an unsupported browser', () => {

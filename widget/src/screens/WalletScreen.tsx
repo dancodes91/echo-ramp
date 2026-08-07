@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ApiClient } from '../api/client.js';
-import { Alert, Button, Card, Field, PoweredByRipple, TextInput } from '../components/ui.js';
+import { Alert, Button, Card, Field, PoweredByRipple, StatusBadge, TextInput } from '../components/ui.js';
 import { usePalisadeWallet } from '../hooks/usePalisadeWallet.js';
 import { isDemoSession, randomXrplAddress } from '../lib/demo-defaults.js';
 import { isPalisadeConfigured } from '../lib/palisade.js';
+import { resolvePalisadeBranding } from '../lib/palisade-branding.js';
+import {
+  deriveWalletStepPhase,
+  walletStepHint,
+  walletStepLabel,
+} from '../lib/wallet-step-ui.js';
 import { isValidXrplAddress } from '../lib/xrpl.js';
 import type { ClientSession } from '../types.js';
 
@@ -17,6 +23,7 @@ interface WalletScreenProps {
 export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
   const demo = isDemoSession(session);
   const palisade = usePalisadeWallet();
+  const branding = useMemo(() => resolvePalisadeBranding(), []);
   // Prefer Palisade when configured — do not prefill a random classic address that cannot sign.
   // Stub-only demos (no Palisade clientId) still get a random address for paste-hash flows.
   const [address, setAddress] = useState(
@@ -29,6 +36,36 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
   const minWallets = isW2w ? 2 : 1;
   const needsWallet = session.wallets.length < minWallets;
 
+  const phase = deriveWalletStepPhase({
+    configured: palisade.configured,
+    status: palisade.status,
+    intent: palisade.intent,
+  });
+  const phaseBusy = phase === 'creating' || phase === 'connecting';
+  const connectedAddress = palisade.wallet?.Address ?? null;
+  const connectedAlreadyRegistered = connectedAddress
+    ? session.wallets.some((w) => w.address === connectedAddress)
+    : false;
+  const fromPalisade =
+    connectedAddress != null &&
+    address.trim() === connectedAddress.trim() &&
+    !connectedAlreadyRegistered;
+  // Keep passkey UI visible whenever another wallet is still needed — including
+  // when the user reconnected the source passkey by mistake.
+  const showPalisade = palisade.configured && needsWallet;
+  const showManual =
+    !palisade.configured ||
+    manualRequested ||
+    (Boolean(connectedAddress) && !connectedAlreadyRegistered) ||
+    phase === 'error';
+  const showManualToggle = showPalisade && !showManual && !phaseBusy && !connectedAlreadyRegistered;
+  const nextWalletLabel =
+    isW2w && session.wallets.length === 0
+      ? 'source'
+      : isW2w && session.wallets.length === 1
+        ? 'destination'
+        : null;
+
   const registerAddress = useCallback(
     async (value: string) => {
       setError(null);
@@ -37,15 +74,22 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
         setError('Enter a valid XRPL address (starts with r).');
         return;
       }
+      if (session.wallets.some((w) => w.address === trimmed)) {
+        setError(
+          isW2w
+            ? 'That address is already registered. Destination must be a different wallet (use a second passkey).'
+            : 'That wallet is already registered for this session.',
+        );
+        return;
+      }
       setBusy(true);
       try {
         const registeringSource = isW2w && session.wallets.length === 0;
         await api.registerWallet({ address: trimmed, asset: session.source_asset });
         // W2W needs a second Palisade wallet — clear the source session so destination can connect.
         if (registeringSource && palisade.configured) {
-          palisade.reset();
+          palisade.disconnect();
         }
-        // W2W needs a second wallet — offer a fresh demo address only when Palisade is off.
         setAddress(demo && !palisade.configured ? randomXrplAddress() : '');
         setManualRequested(false);
         await onDone();
@@ -55,16 +99,10 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
         setBusy(false);
       }
     },
-    [api, demo, isW2w, onDone, palisade, session.source_asset, session.wallets.length],
+    [api, demo, isW2w, onDone, palisade, session.source_asset, session.wallets],
   );
 
-  const connectedAddress = palisade.wallet?.Address ?? null;
-  const palisadeRegistered = connectedAddress
-    ? session.wallets.some((w) => w.address === connectedAddress)
-    : false;
-
-  // Populate the confirm field when Palisade connects — do not auto-register.
-  // The user must explicitly confirm the address before the session advances.
+  // Populate the confirm field when Palisade connects to a *new* address.
   useEffect(() => {
     if (!connectedAddress) {
       return;
@@ -73,25 +111,27 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
       setError('Your wallet returned an address Echo cannot use yet — v1 supports XRPL only.');
       return;
     }
+    if (session.wallets.some((w) => w.address === connectedAddress)) {
+      // Same passkey as an already-registered wallet — do not pretfill/confirm it.
+      setAddress('');
+      setError(
+        isW2w && session.wallets.length === 1
+          ? 'This passkey is your source wallet. Disconnect, then create or sign in with a different passkey for the destination.'
+          : 'This wallet is already registered for this session. Disconnect and use a different wallet.',
+      );
+      return;
+    }
     setAddress(connectedAddress);
     setError(null);
-  }, [connectedAddress]);
+    setManualRequested(false);
+  }, [connectedAddress, isW2w, session.wallets]);
 
-  // Manual entry is always available as a secondary path. Do not force it open
-  // just because the cookie probe failed — passkey connect often still works
-  // (we recover the session token from the popup message).
-  const showManual =
-    !palisade.configured || manualRequested || Boolean(connectedAddress);
-  const showPalisade = palisade.configured && !palisadeRegistered;
-  const connecting = palisade.status === 'connecting';
-  const fromPalisade = connectedAddress != null && address.trim() === connectedAddress.trim();
-  const showManualToggle = showPalisade && !showManual;
-  const nextWalletLabel =
-    isW2w && session.wallets.length === 0
-      ? 'source'
-      : isW2w && session.wallets.length === 1
-        ? 'destination'
-        : null;
+  // Clear the confirm field after an intentional disconnect so the next wallet is not prefilled.
+  useEffect(() => {
+    if (phase === 'disconnected') {
+      setAddress('');
+    }
+  }, [phase]);
 
   const intro = isW2w
     ? session.wallets.length === 0
@@ -100,8 +140,21 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
         ? 'Now add the destination wallet (a second passkey). Echo never holds your keys or funds.'
         : 'Both wallets are registered. Echo never holds your keys or funds.'
     : palisade.configured
-      ? 'Create a passkey-secured wallet, then confirm the address. Echo never holds your keys or funds.'
+      ? 'Create a passkey-secured wallet or sign in, then confirm the address. Echo never holds your keys or funds.'
       : 'Provide the XRPL wallet you control. You will send or receive RLUSD from this address.';
+
+  const createLabel =
+    nextWalletLabel === 'source'
+      ? 'Create source wallet'
+      : nextWalletLabel === 'destination'
+        ? 'Create destination wallet'
+        : 'Create wallet';
+  const connectLabel =
+    nextWalletLabel === 'source'
+      ? 'Sign in to source'
+      : nextWalletLabel === 'destination'
+        ? 'Sign in to destination'
+        : 'Sign in';
 
   return (
     <Card title={isW2w ? 'Register wallets' : 'Your Echo wallet'}>
@@ -132,19 +185,55 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
           <div className="echo-stack">
             {showPalisade && (
               <div className="echo-section">
-                <div className="echo-btn-stack">
-                  <Button onClick={palisade.connect} disabled={busy || connecting}>
-                    {connecting
-                      ? 'Setting up your wallet…'
-                      : connectedAddress
-                        ? 'Sign in again'
-                        : nextWalletLabel === 'source'
-                          ? 'Set up source wallet'
-                          : nextWalletLabel === 'destination'
-                            ? 'Set up destination wallet'
-                            : 'Set up your wallet'}
-                  </Button>
-                  {connecting && (
+                <div className="echo-wallet-status">
+                  <span className="echo-section__label">Wallet status</span>
+                  <StatusBadge status={phase} label={walletStepLabel(phase)} />
+                </div>
+
+                {(phase === 'idle' || phase === 'disconnected') && (
+                  <div className="echo-btn-stack">
+                    {branding.isCreateEnabled && (
+                      <Button
+                        onClick={() => {
+                          setError(null);
+                          palisade.connect('create');
+                        }}
+                        disabled={busy || phaseBusy}
+                      >
+                        {createLabel}
+                      </Button>
+                    )}
+                    {branding.isConnectEnabled && (
+                      <Button
+                        variant={branding.isCreateEnabled ? 'secondary' : 'primary'}
+                        onClick={() => {
+                          setError(null);
+                          palisade.connect('connect');
+                        }}
+                        disabled={busy || phaseBusy}
+                      >
+                        {connectLabel}
+                      </Button>
+                    )}
+                    {!branding.isCreateEnabled && !branding.isConnectEnabled && (
+                      <Button
+                        onClick={() => {
+                          setError(null);
+                          palisade.connect('connect');
+                        }}
+                        disabled={busy}
+                      >
+                        Set up your wallet
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {phaseBusy && (
+                  <div className="echo-btn-stack">
+                    <Button disabled>
+                      {phase === 'creating' ? 'Creating wallet…' : 'Signing in…'}
+                    </Button>
                     <Button
                       variant="secondary"
                       onClick={() => {
@@ -154,12 +243,94 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
                     >
                       Cancel
                     </Button>
-                  )}
-                </div>
+                  </div>
+                )}
+
+                {phase === 'connected' && connectedAddress && connectedAlreadyRegistered && (
+                  <div className="echo-stack">
+                    <Alert variant="error">
+                      Connected passkey matches{' '}
+                      <span className="echo-code">{connectedAddress}</span>
+                      {nextWalletLabel === 'destination'
+                        ? ' (already registered as source). Use a different passkey for destination.'
+                        : ' (already registered). Use a different wallet.'}
+                    </Alert>
+                    <div className="echo-btn-stack">
+                      <Button
+                        onClick={() => {
+                          setError(null);
+                          palisade.disconnect();
+                          setAddress('');
+                          palisade.connect('create');
+                        }}
+                        disabled={busy}
+                      >
+                        {nextWalletLabel === 'destination'
+                          ? 'Create destination wallet'
+                          : 'Create a different wallet'}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          setError(null);
+                          palisade.disconnect();
+                          setAddress('');
+                        }}
+                        disabled={busy}
+                      >
+                        Disconnect
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {phase === 'connected' && connectedAddress && !connectedAlreadyRegistered && (
+                  <div className="echo-stack">
+                    <Alert variant="success">
+                      Connected · <span className="echo-code">{connectedAddress}</span>
+                    </Alert>
+                    <div className="echo-btn-stack">
+                      <Button
+                        variant="secondary"
+                        onClick={() => {
+                          palisade.disconnect();
+                          setAddress('');
+                        }}
+                        disabled={busy}
+                      >
+                        Disconnect
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {phase === 'error' && (
+                  <div className="echo-btn-stack">
+                    <Button
+                      onClick={() => palisade.connect(palisade.intent ?? 'create')}
+                      disabled={busy}
+                    >
+                      Try again
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        palisade.reset();
+                        setManualRequested(true);
+                      }}
+                      disabled={busy}
+                    >
+                      Use my own XRPL address
+                    </Button>
+                  </div>
+                )}
+
                 <p className="echo-hint">
-                  {connecting
-                    ? 'Complete the passkey step in the wallet window, then return here.'
-                    : 'Opens a secure window. Approve with your passkey — keys stay on your device.'}
+                  {connectedAlreadyRegistered && phase === 'connected'
+                    ? nextWalletLabel === 'destination'
+                      ? 'Source and destination must be different wallets. Create a new passkey, or sign in with another one.'
+                      : 'Pick a wallet that is not already registered for this session.'
+                    : walletStepHint(phase)}
                 </p>
                 <PoweredByRipple />
                 {palisade.error && <Alert variant="error">{palisade.error}</Alert>}
@@ -174,7 +345,7 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
                 <Button
                   variant="secondary"
                   onClick={() => {
-                    if (connecting) {
+                    if (phaseBusy) {
                       palisade.reset();
                     }
                     setManualRequested(true);
@@ -228,11 +399,16 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
                           ? 'Add destination'
                           : 'Add wallet'}
                   </Button>
-                  {showPalisade && manualRequested && !fromPalisade && (
+                  {showPalisade && (manualRequested || phase === 'error') && !fromPalisade && (
                     <Button
                       variant="secondary"
-                      onClick={() => setManualRequested(false)}
-                      disabled={busy || connecting}
+                      onClick={() => {
+                        setManualRequested(false);
+                        if (phase === 'error') {
+                          palisade.reset();
+                        }
+                      }}
+                      disabled={busy || phaseBusy}
                     >
                       Back to passkey setup
                     </Button>

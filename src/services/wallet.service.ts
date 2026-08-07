@@ -40,6 +40,18 @@ export class WalletService {
       chain,
     );
     if (existing) {
+      // W2W needs two distinct wallets. Re-posting the source address looks like
+      // success to the client but does not add a destination — reject instead.
+      if (session.direction === SessionDirection.WalletToWallet) {
+        const wallets = await walletsRepo.findByUserId(input.userId);
+        if (wallets.length < 2) {
+          throw new WalletError(
+            'wallet_already_registered',
+            'This wallet is already registered. Destination must be a different XRPL address.',
+            422,
+          );
+        }
+      }
       await this.unlockQuoteIfNeeded(session.id, session.state, session.direction, session.subStatus);
       return existing;
     }

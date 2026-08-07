@@ -93,14 +93,42 @@ export function resolveWidgetXrplConfig(
 }
 
 export type AccountReadiness =
-  | { status: 'ready'; balanceXrp: string; trustLimit: string }
+  | { status: 'ready'; balanceXrp: string; trustLimit: string; iouBalance: string }
   | { status: 'needs_activation' }
   | { status: 'needs_funding'; balanceXrp: string; minReserveXrp: number }
   | { status: 'needs_trustline'; balanceXrp: string }
   | { status: 'error'; message: string };
 
+/** Official testnet RLUSD faucet (XRP faucet does not mint RLUSD). */
+export const RLUSD_TESTNET_FAUCET_URL = 'https://tryrlusd.com/';
+
 const DEFAULT_RESERVE_XRP = 1;
 const DEFAULT_OWNER_RESERVE_XRP = 0.2;
+
+/** Strip trailing zeros so XRPL Amount.value stays a clean decimal string. */
+export function formatIssuedAmount(amount: string): string {
+  const trimmed = amount.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  if (!/^-?\d+(\.\d+)?$/.test(trimmed)) {
+    return trimmed;
+  }
+  if (!trimmed.includes('.')) {
+    return trimmed.replace(/^(-?)0+(\d)/, '$1$2') || '0';
+  }
+  const normalized = trimmed.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+  return normalized === '-0' ? '0' : normalized;
+}
+
+export function hasSufficientIouBalance(iouBalance: string, amount: string): boolean {
+  const balance = Number(iouBalance);
+  const needed = Number(formatIssuedAmount(amount));
+  if (!Number.isFinite(balance) || !Number.isFinite(needed) || needed <= 0) {
+    return false;
+  }
+  return balance + 1e-12 >= needed;
+}
 
 export async function withXrplClient<T>(
   wsUrl: string,
@@ -155,7 +183,12 @@ export async function checkAccountReadiness(input: {
         return { status: 'needs_trustline', balanceXrp };
       }
 
-      return { status: 'ready', balanceXrp, trustLimit: match.limit };
+      return {
+        status: 'ready',
+        balanceXrp,
+        trustLimit: match.limit,
+        iouBalance: match.balance ?? '0',
+      };
     });
   } catch (err) {
     return {
@@ -201,7 +234,7 @@ export function buildRlusdPayment(input: BuildPaymentInput): Payment {
     Amount: {
       currency: input.currency,
       issuer: input.issuer,
-      value: input.amount,
+      value: formatIssuedAmount(input.amount),
     },
     SigningPubKey: input.publicKey,
   };

@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_PALISADE_CLIENT_ID?: string;
   /** SANDBOX (default) | PRODUCTION | DEVELOPMENT */
   readonly VITE_PALISADE_ENVIRONMENT?: 'SANDBOX' | 'PRODUCTION' | 'DEVELOPMENT';
+  /** Optional override for Palisade X-Origin (must match the allowlisted widget origin). */
+  readonly VITE_PALISADE_ORIGIN?: string;
   /** Absolute or widget-relative logo URL for the Identity SDK popup (400×50). */
   readonly VITE_PALISADE_LOGO_URL?: string;
   /** Absolute or widget-relative icon URL for the Identity SDK popup (40×40). */

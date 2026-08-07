@@ -14,6 +14,8 @@ vi.mock('xrpl', () => ({
 import {
   buildRlusdPayment,
   buildRlusdTrustSet,
+  formatIssuedAmount,
+  hasSufficientIouBalance,
   normalizeCurrency,
   resolveWidgetXrplConfig,
   RLUSD_CURRENCY_HEX,
@@ -23,6 +25,18 @@ import {
 describe('xrpl-payment helpers', () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
+  });
+
+  it('formats issued amounts without trailing zeros', () => {
+    expect(formatIssuedAmount('100.00000000')).toBe('100');
+    expect(formatIssuedAmount('10.50')).toBe('10.5');
+    expect(formatIssuedAmount('0.1000')).toBe('0.1');
+  });
+
+  it('checks IOU balance against the transfer amount', () => {
+    expect(hasSufficientIouBalance('100', '100.00000000')).toBe(true);
+    expect(hasSufficientIouBalance('50', '100')).toBe(false);
+    expect(hasSufficientIouBalance('0', '10')).toBe(false);
   });
 
   it('builds an RLUSD Payment with SigningPubKey and issued Amount', () => {

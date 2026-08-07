@@ -199,6 +199,17 @@ body {
   line-height: 1.45;
 }
 
+.echo-wallet-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.echo-wallet-status .echo-section__label {
+  margin-right: 2px;
+}
+
 .echo-divider {
   display: flex;
   align-items: center;
