@@ -115,6 +115,21 @@ describe('wallet-to-wallet corridor E2E', () => {
     expect(initiateBody.status).toBe('screening_passed');
     expect(initiateBody.transfer_id).toBeTruthy();
 
+    const instructionsResponse = await app.inject({
+      method: 'GET',
+      url: `/v1/client/transfers/${initiateBody.transfer_id}/payment-instructions`,
+      headers: { authorization: `Bearer ${clientToken}` },
+    });
+    expect(instructionsResponse.statusCode).toBe(200);
+    const instructions = instructionsResponse.json();
+    expect(instructions.source_address).toBe(SOURCE_WALLET);
+    expect(instructions.destination).toBe(DEST_WALLET);
+    expect(instructions.amount).toMatch(/^1000(\.0+)?$/);
+    expect(instructions.asset).toBe('RLUSD');
+    expect(instructions.issuer).toBeTruthy();
+    expect(instructions.ws_url).toMatch(/^wss:\/\//);
+    expect(instructions.memo).toBe(initiateBody.transfer_id);
+
     const deliveryLog = WebhookDispatcherService.getDeliveryLog();
     expect(deliveryLog.some((e) => e.eventType === 'transfer_screening_passed')).toBe(true);
 

@@ -4,6 +4,7 @@ import type { ApiClient } from '../api/client.js';
 import { Alert, Button, Card, Field, PoweredByRipple, TextInput } from '../components/ui.js';
 import { usePalisadeWallet } from '../hooks/usePalisadeWallet.js';
 import { isDemoSession, randomXrplAddress } from '../lib/demo-defaults.js';
+import { isPalisadeConfigured } from '../lib/palisade.js';
 import { isValidXrplAddress } from '../lib/xrpl.js';
 import type { ClientSession } from '../types.js';
 
@@ -16,7 +17,11 @@ interface WalletScreenProps {
 export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
   const demo = isDemoSession(session);
   const palisade = usePalisadeWallet();
-  const [address, setAddress] = useState(demo ? randomXrplAddress() : '');
+  // Prefer Palisade when configured — do not prefill a random classic address that cannot sign.
+  // Stub-only demos (no Palisade clientId) still get a random address for paste-hash flows.
+  const [address, setAddress] = useState(
+    demo && !isPalisadeConfigured() ? randomXrplAddress() : '',
+  );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [manualRequested, setManualRequested] = useState(false);
@@ -34,9 +39,15 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
       }
       setBusy(true);
       try {
+        const registeringSource = isW2w && session.wallets.length === 0;
         await api.registerWallet({ address: trimmed, asset: session.source_asset });
-        // W2W needs a second wallet — offer a fresh demo address for it.
-        setAddress(demo ? randomXrplAddress() : '');
+        // W2W needs a second Palisade wallet — clear the source session so destination can connect.
+        if (registeringSource && palisade.configured) {
+          palisade.reset();
+        }
+        // W2W needs a second wallet — offer a fresh demo address only when Palisade is off.
+        setAddress(demo && !palisade.configured ? randomXrplAddress() : '');
+        setManualRequested(false);
         await onDone();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to register wallet');
@@ -44,7 +55,7 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
         setBusy(false);
       }
     },
-    [api, demo, onDone, session.source_asset],
+    [api, demo, isW2w, onDone, palisade, session.source_asset, session.wallets.length],
   );
 
   const connectedAddress = palisade.wallet?.Address ?? null;
@@ -70,17 +81,24 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
   // just because the cookie probe failed — passkey connect often still works
   // (we recover the session token from the popup message).
   const showManual =
-    !palisade.configured ||
-    manualRequested ||
-    Boolean(connectedAddress) ||
-    (isW2w && session.wallets.length >= 1);
+    !palisade.configured || manualRequested || Boolean(connectedAddress);
   const showPalisade = palisade.configured && !palisadeRegistered;
   const connecting = palisade.status === 'connecting';
   const fromPalisade = connectedAddress != null && address.trim() === connectedAddress.trim();
   const showManualToggle = showPalisade && !showManual;
+  const nextWalletLabel =
+    isW2w && session.wallets.length === 0
+      ? 'source'
+      : isW2w && session.wallets.length === 1
+        ? 'destination'
+        : null;
 
   const intro = isW2w
-    ? 'Add two XRPL wallets — source and destination. Echo never holds your keys or funds.'
+    ? session.wallets.length === 0
+      ? 'Add a source XRPL wallet, then a destination. Echo never holds your keys or funds.'
+      : session.wallets.length === 1
+        ? 'Now add the destination wallet (a second passkey). Echo never holds your keys or funds.'
+        : 'Both wallets are registered. Echo never holds your keys or funds.'
     : palisade.configured
       ? 'Create a passkey-secured wallet, then confirm the address. Echo never holds your keys or funds.'
       : 'Provide the XRPL wallet you control. You will send or receive RLUSD from this address.';
@@ -96,8 +114,13 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
               {session.wallets.length === 1 ? 'Registered wallet' : 'Registered wallets'}
             </p>
             <ul className="echo-list echo-list--compact">
-              {session.wallets.map((w) => (
+              {session.wallets.map((w, index) => (
                 <li key={w.id}>
+                  {isW2w && (
+                    <span className="echo-muted">
+                      {index === 0 ? 'Source' : 'Destination'} ·{' '}
+                    </span>
+                  )}
                   <span className="echo-code">{w.address}</span>
                 </li>
               ))}
@@ -115,7 +138,11 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
                       ? 'Setting up your wallet…'
                       : connectedAddress
                         ? 'Sign in again'
-                        : 'Set up your wallet'}
+                        : nextWalletLabel === 'source'
+                          ? 'Set up source wallet'
+                          : nextWalletLabel === 'destination'
+                            ? 'Set up destination wallet'
+                            : 'Set up your wallet'}
                   </Button>
                   {connecting && (
                     <Button
@@ -177,7 +204,11 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
                 </Field>
                 {fromPalisade && (
                   <p className="echo-hint">
-                    Your Echo wallet is ready — confirm to register it for this session.
+                    {nextWalletLabel === 'destination'
+                      ? 'Destination wallet is ready — confirm to register it for this session.'
+                      : nextWalletLabel === 'source'
+                        ? 'Source wallet is ready — confirm to register it for this session.'
+                        : 'Your Echo wallet is ready — confirm to register it for this session.'}
                   </p>
                 )}
                 <div className="echo-btn-stack">
@@ -185,7 +216,17 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
                     onClick={() => void registerAddress(address)}
                     disabled={busy || !address.trim()}
                   >
-                    {busy ? 'Saving…' : fromPalisade ? 'Confirm wallet' : 'Add wallet'}
+                    {busy
+                      ? 'Saving…'
+                      : fromPalisade
+                        ? nextWalletLabel === 'destination'
+                          ? 'Confirm destination'
+                          : nextWalletLabel === 'source'
+                            ? 'Confirm source'
+                            : 'Confirm wallet'
+                        : nextWalletLabel === 'destination'
+                          ? 'Add destination'
+                          : 'Add wallet'}
                   </Button>
                   {showPalisade && manualRequested && !fromPalisade && (
                     <Button

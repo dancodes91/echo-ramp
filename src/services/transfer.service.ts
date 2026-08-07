@@ -2,6 +2,7 @@ import { getXrplMonitorAdapter } from '../adapters/xrpl-monitor.adapter.js';
 import { transfersRepo } from '../db/repositories/transfers.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { tryResolveRlusdNetworkConfig } from '../lib/xrpl-rlusd.js';
 import { auditService } from './audit.service.js';
 import { ledgerService } from './ledger.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
@@ -16,6 +17,21 @@ import {
   TransferStatus,
 } from '../types/index.js';
 import { AppError } from '../errors/app.error.js';
+
+export interface TransferPaymentInstructions {
+  transferId: string;
+  network: string;
+  wsUrl: string;
+  sourceAddress: string;
+  destination: string;
+  destinationTag: number | null;
+  memo: string | null;
+  amount: string;
+  currency: string;
+  issuer: string;
+  asset: string;
+  faucetEnabled: boolean;
+}
 
 export interface InitiateTransferInput {
   sessionId: string;
@@ -150,6 +166,66 @@ export class TransferService {
 
   async getTransfer(transferId: string, sessionId: string): Promise<EchoTransfer | null> {
     return transfersRepo.findByIdForSession(transferId, sessionId);
+  }
+
+  /**
+   * Server-authoritative XRPL / RLUSD payment instructions for a W2W transfer.
+   * Widget builds TrustSet/Payment from this payload — never invents issuer/network.
+   */
+  async getPaymentInstructions(
+    transferId: string,
+    sessionId: string,
+    userId: string,
+  ): Promise<TransferPaymentInstructions> {
+    const transfer = await transfersRepo.findByIdForSession(transferId, sessionId);
+    if (!transfer) {
+      throw new TransferError('transfer_not_found', 'Transfer not found', 404);
+    }
+
+    const session = await sessionsRepo.findById(sessionId);
+    if (!session || session.userId !== userId) {
+      throw new TransferError('transfer_not_found', 'Transfer not found', 404);
+    }
+
+    if (session.direction !== SessionDirection.WalletToWallet) {
+      throw new TransferError(
+        'invalid_direction',
+        'Payment instructions are only available for wallet-to-wallet transfers',
+        422,
+      );
+    }
+
+    const sourceWallet = await walletsRepo.findById(transfer.sourceWalletId);
+    const destinationWallet = await walletsRepo.findById(transfer.destinationWalletId);
+    if (
+      !sourceWallet ||
+      !destinationWallet ||
+      sourceWallet.userId !== userId ||
+      destinationWallet.userId !== userId
+    ) {
+      throw new TransferError('wallet_not_found', 'Source or destination wallet not found', 404);
+    }
+
+    const resolved = tryResolveRlusdNetworkConfig();
+    if (!resolved.ok) {
+      throw new TransferError('xrpl_config_invalid', resolved.error, 422);
+    }
+    const xrpl = resolved.config;
+
+    return {
+      transferId: transfer.id,
+      network: xrpl.network,
+      wsUrl: xrpl.wsUrl,
+      sourceAddress: sourceWallet.address,
+      destination: destinationWallet.address,
+      destinationTag: null,
+      memo: transfer.id,
+      amount: transfer.amount,
+      currency: xrpl.currency,
+      issuer: xrpl.issuer,
+      asset: transfer.asset,
+      faucetEnabled: xrpl.faucetEnabled,
+    };
   }
 }
 

@@ -19,7 +19,6 @@ import {
 
 import {
   resolvePalisadeBranding,
-  type PalisadeBranding,
 } from './palisade-branding.js';
 
 export type {

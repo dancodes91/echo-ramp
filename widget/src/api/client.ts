@@ -243,6 +243,23 @@ export class ApiClient {
     return this.request<import('../types.js').TransferResponse>('POST', '/v1/client/transfers', { body: input });
   }
 
+  getTransferPaymentInstructions(transferId: string) {
+    return this.request<{
+      transfer_id: string;
+      network: string;
+      ws_url: string;
+      source_address: string;
+      destination: string;
+      destination_tag: number | null;
+      memo: string | null;
+      amount: string;
+      currency: string;
+      issuer: string;
+      asset: string;
+      faucet_enabled: boolean;
+    }>('GET', `/v1/client/transfers/${transferId}/payment-instructions`, { idempotent: false });
+  }
+
   confirmTransfer(transferId: string, txHash: string) {
     return this.request<import('../types.js').TransferResponse>(
       'POST',

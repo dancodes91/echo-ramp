@@ -37,6 +37,42 @@ export const clientTransferRoutes: FastifyPluginAsync = async (app: FastifyInsta
     }
   });
 
+  app.get('/:transferId/payment-instructions', async (request, reply) => {
+    if (!request.session) {
+      throw new UnauthorizedError();
+    }
+
+    const { transferId } = parseParams(transferIdParamsSchema, request.params);
+
+    try {
+      const instructions = await transferService.getPaymentInstructions(
+        transferId,
+        request.session.sessionId,
+        request.session.userId,
+      );
+
+      return reply.status(200).send({
+        transfer_id: instructions.transferId,
+        network: instructions.network,
+        ws_url: instructions.wsUrl,
+        source_address: instructions.sourceAddress,
+        destination: instructions.destination,
+        destination_tag: instructions.destinationTag,
+        memo: instructions.memo,
+        amount: instructions.amount,
+        currency: instructions.currency,
+        issuer: instructions.issuer,
+        asset: instructions.asset,
+        faucet_enabled: instructions.faucetEnabled,
+      });
+    } catch (err) {
+      if (err instanceof TransferError) {
+        throw err;
+      }
+      throw err;
+    }
+  });
+
   app.get('/:transferId', async (request, reply) => {
     if (!request.session) {
       throw new UnauthorizedError();

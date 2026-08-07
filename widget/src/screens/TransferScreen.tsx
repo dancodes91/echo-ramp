@@ -1,8 +1,25 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { ApiClient } from '../api/client.js';
-import { Alert, Button, Card, Field, TextInput } from '../components/ui.js';
+import { Alert, Button, Card, Field, PoweredByRipple, TextInput } from '../components/ui.js';
+import { usePalisadeWallet } from '../hooks/usePalisadeWallet.js';
+import { isDemoSession, randomTxHash } from '../lib/demo-defaults.js';
 import { plainAmount } from '../lib/format.js';
+import { isPalisadeConfigured } from '../lib/palisade.js';
+import {
+  initialW2wTxHashPrefill,
+  shouldPreferW2wPalisadeFlow,
+  shouldShowW2wHashFallback,
+} from '../lib/w2w-transfer-ui.js';
+import {
+  buildRlusdPayment,
+  buildRlusdTrustSet,
+  checkAccountReadiness,
+  fundAddressViaFaucet,
+  prepareEncodedTransaction,
+  resolveWidgetXrplConfig,
+  type AccountReadiness,
+} from '../lib/xrpl-payment.js';
 import type { ClientSession, TransferResponse } from '../types.js';
 
 interface TransferScreenProps {
@@ -11,15 +28,121 @@ interface TransferScreenProps {
   onRefresh: () => Promise<void>;
 }
 
+interface PaymentInstructions {
+  transfer_id: string;
+  network: string;
+  ws_url: string;
+  source_address: string;
+  destination: string;
+  destination_tag: number | null;
+  memo: string | null;
+  amount: string;
+  currency: string;
+  issuer: string;
+  asset: string;
+  faucet_enabled: boolean;
+}
+
+type PrepRole = 'source' | 'destination';
+
 export function TransferScreen({ api, session, onRefresh }: TransferScreenProps) {
+  const palisade = usePalisadeWallet();
+  const demo = isDemoSession(session);
   const [transfer, setTransfer] = useState<TransferResponse | null>(null);
   const [amount, setAmount] = useState(plainAmount(session.amount));
-  const [txHash, setTxHash] = useState('');
+  const [txHash, setTxHash] = useState(() =>
+    initialW2wTxHashPrefill({
+      demoSession: demo,
+      palisadeConfigured: isPalisadeConfigured(),
+      randomTxHash,
+    }),
+  );
+  const [manualFallback, setManualFallback] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [instructions, setInstructions] = useState<PaymentInstructions | null>(null);
+  const [prepRole, setPrepRole] = useState<PrepRole>('source');
+  const [sourceReadiness, setSourceReadiness] = useState<AccountReadiness | null>(null);
+  const [destReadiness, setDestReadiness] = useState<AccountReadiness | null>(null);
 
   const source = session.wallets[0];
   const destination = session.wallets[1];
+  const expectedAddress =
+    prepRole === 'source' ? instructions?.source_address : instructions?.destination;
+  const connectedMatches =
+    Boolean(palisade.wallet?.Address) &&
+    Boolean(expectedAddress) &&
+    palisade.wallet!.Address === expectedAddress;
+  // Cookie probe is advisory only — do not hide the Palisade A→B path when it fails.
+  const preferPalisade = shouldPreferW2wPalisadeFlow({
+    palisadeConfigured: palisade.configured,
+    manualFallback,
+  });
+  const submitting = palisade.status === 'submitting';
+  const connecting = palisade.status === 'connecting';
+  const sourceReady = sourceReadiness?.status === 'ready';
+  const destReady = destReadiness?.status === 'ready';
+  const activeReadiness = prepRole === 'source' ? sourceReadiness : destReadiness;
+  const transferOpen =
+    Boolean(transfer) && transfer!.status !== 'completed' && transfer!.status !== 'failed';
+
+  const refreshReadiness = useCallback(
+    async (instr: PaymentInstructions, address: string, role: PrepRole) => {
+      const result = await checkAccountReadiness({
+        wsUrl: instr.ws_url,
+        address,
+        currency: instr.currency,
+        issuer: instr.issuer,
+      });
+      if (role === 'source') {
+        setSourceReadiness(result);
+      } else {
+        setDestReadiness(result);
+      }
+      return result;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!transferOpen || !transfer || !preferPalisade) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const instr = await api.getTransferPaymentInstructions(transfer.transfer_id);
+        if (cancelled) {
+          return;
+        }
+        setInstructions(instr);
+        setError(null);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to load payment instructions');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, transfer, transferOpen, preferPalisade]);
+
+  useEffect(() => {
+    if (!instructions || !connectedMatches || !palisade.wallet) {
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      await refreshReadiness(instructions, palisade.wallet!.Address, prepRole);
+      if (cancelled) {
+        return;
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [instructions, connectedMatches, palisade.wallet, prepRole, refreshReadiness]);
 
   const initiate = async () => {
     if (!source || !destination) {
@@ -35,6 +158,9 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
         amount,
       });
       setTransfer(created);
+      setPrepRole('source');
+      setSourceReadiness(null);
+      setDestReadiness(null);
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to initiate transfer');
@@ -43,19 +169,19 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
     }
   };
 
-  const confirm = async () => {
+  const confirmWithHash = async (hash: string) => {
     if (!transfer) {
       return;
     }
-    const hash = txHash.trim();
-    if (hash.length < 8) {
+    const trimmed = hash.trim();
+    if (trimmed.length < 8) {
       setError('Paste the XRPL transaction hash from the broadcast step (at least 8 characters).');
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const updated = await api.confirmTransfer(transfer.transfer_id, hash);
+      const updated = await api.confirmTransfer(transfer.transfer_id, trimmed);
       setTransfer(updated);
       if (updated.status === 'failed') {
         setError(
@@ -65,8 +191,123 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to confirm transfer');
-      // Local state can go stale (e.g. transfer already failed server-side) —
-      // resync so the retry path renders.
+      try {
+        const fresh = await api.getTransfer(transfer.transfer_id);
+        setTransfer(fresh);
+      } catch {
+        // keep existing state
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fundTestWallet = async () => {
+    if (!instructions || !palisade.wallet || !connectedMatches) {
+      return;
+    }
+    const cfg = resolveWidgetXrplConfig({
+      network: instructions.network,
+      wsUrl: instructions.ws_url,
+      currency: instructions.currency,
+      issuer: instructions.issuer,
+      faucetEnabled: instructions.faucet_enabled,
+    });
+    if (!cfg.faucetEnabled || !cfg.faucetUrl) {
+      setError('Testnet faucet funding is disabled for this network.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await fundAddressViaFaucet({
+        faucetUrl: cfg.faucetUrl,
+        address: palisade.wallet.Address,
+      });
+      await new Promise((r) => setTimeout(r, 2500));
+      await refreshReadiness(instructions, palisade.wallet.Address, prepRole);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fund test wallet');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approveTrustline = async () => {
+    if (!instructions || !palisade.wallet?.PublicKey || !connectedMatches) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const trustSet = buildRlusdTrustSet({
+        account: palisade.wallet.Address,
+        publicKey: palisade.wallet.PublicKey,
+        currency: instructions.currency,
+        issuer: instructions.issuer,
+      });
+      const { signingPayload } = await prepareEncodedTransaction(instructions.ws_url, trustSet);
+      await palisade.submitEncodedTransaction(signingPayload);
+      await new Promise((r) => setTimeout(r, 2000));
+      await refreshReadiness(instructions, palisade.wallet.Address, prepRole);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to set RLUSD trust line');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const switchPrepRole = (role: PrepRole) => {
+    setError(null);
+    setPrepRole(role);
+    if (palisade.wallet) {
+      palisade.reset();
+    }
+  };
+
+  const approveAndSend = async () => {
+    if (!transfer || !instructions || !palisade.wallet?.PublicKey) {
+      return;
+    }
+    if (palisade.wallet.Address !== instructions.source_address) {
+      setError('Connect the source wallet before approving the RLUSD payment.');
+      setPrepRole('source');
+      return;
+    }
+    if (!destReady) {
+      setError('Prepare the destination wallet (fund + RLUSD trust line) before sending.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const payment = buildRlusdPayment({
+        account: palisade.wallet.Address,
+        publicKey: palisade.wallet.PublicKey,
+        destination: instructions.destination,
+        amount: instructions.amount,
+        currency: instructions.currency,
+        issuer: instructions.issuer,
+        destinationTag: instructions.destination_tag,
+        memo: instructions.memo,
+      });
+      const { signingPayload } = await prepareEncodedTransaction(instructions.ws_url, payment);
+      const approved = await palisade.submitEncodedTransaction(signingPayload);
+      const hash = approved.transactionId?.trim() ?? '';
+      if (hash.length < 8) {
+        throw new Error('Wallet approved the send but did not return a transaction id.');
+      }
+      setTxHash(hash);
+      const updated = await api.confirmTransfer(transfer.transfer_id, hash);
+      setTransfer(updated);
+      if (updated.status === 'failed') {
+        setError(
+          'On-chain verification failed — the transaction was not found on XRPL or does not match this transfer.',
+        );
+      }
+      await onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to approve and send');
       try {
         const fresh = await api.getTransfer(transfer.transfer_id);
         setTransfer(fresh);
@@ -80,15 +321,42 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
 
   const restart = () => {
     setTransfer(null);
-    setTxHash('');
+    setTxHash(
+      initialW2wTxHashPrefill({
+        demoSession: demo,
+        palisadeConfigured: isPalisadeConfigured(),
+        randomTxHash,
+      }),
+    );
     setError(null);
+    setInstructions(null);
+    setSourceReadiness(null);
+    setDestReadiness(null);
+    setPrepRole('source');
+    setManualFallback(false);
   };
+
+  const showPalisadePath = transferOpen && preferPalisade && Boolean(instructions);
+  const showHashFallback = shouldShowW2wHashFallback({
+    transferOpen,
+    preferPalisade,
+    manualFallback,
+    instructionsLoaded: Boolean(instructions),
+    instructionsError: Boolean(error) && !instructions,
+  });
+  const canSend =
+    showPalisadePath &&
+    sourceReady &&
+    destReady &&
+    connectedMatches &&
+    prepRole === 'source' &&
+    Boolean(palisade.wallet?.PublicKey);
 
   return (
     <Card title="Wallet-to-wallet transfer">
       <Alert variant="info">
-        Send {session.source_asset} from your source wallet to your destination wallet on XRPL. You broadcast the
-        transaction — Echo verifies and records it.
+        Send {session.source_asset} from your source wallet to your destination wallet on XRPL. You
+        broadcast the transaction — Echo verifies and records it.
       </Alert>
       <p className="echo-muted">
         From: <span className="echo-code">{source?.address}</span>
@@ -96,6 +364,7 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
       <p className="echo-muted">
         To: <span className="echo-code">{destination?.address}</span>
       </p>
+
       {!transfer && (
         <>
           <Field label="Amount">
@@ -106,18 +375,171 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
           </Button>
         </>
       )}
-      {transfer && transfer.status !== 'completed' && transfer.status !== 'failed' && (
+
+      {showPalisadePath && instructions && (
+        <div className="echo-stack">
+          {palisade.cookiesBlocked && (
+            <Alert variant="info">
+              This browser may block wallet cookies in an iframe. Passkey connect often still works —
+              if it fails, open the widget at http://127.0.0.1:5173 directly or allow cookies.
+            </Alert>
+          )}
+          <Alert variant="info">
+            Testnet faucet funds XRP only. The source wallet also needs RLUSD (issuer faucet or another
+            funded wallet) before the payment can succeed.
+          </Alert>
+
+          <div className="echo-btn-stack">
+            <Button
+              variant={prepRole === 'source' ? 'primary' : 'secondary'}
+              onClick={() => switchPrepRole('source')}
+              disabled={busy || submitting}
+            >
+              Source wallet {sourceReady ? '✓' : ''}
+            </Button>
+            <Button
+              variant={prepRole === 'destination' ? 'primary' : 'secondary'}
+              onClick={() => switchPrepRole('destination')}
+              disabled={busy || submitting}
+            >
+              Destination wallet {destReady ? '✓' : ''}
+            </Button>
+          </div>
+
+          <p className="echo-hint">
+            {prepRole === 'source'
+              ? 'Connect the source passkey, fund XRP if needed, then approve the RLUSD trust line.'
+              : 'Connect the destination passkey and approve its RLUSD trust line so it can receive.'}
+          </p>
+
+          {!connectedMatches && (
+            <div className="echo-section">
+              <div className="echo-btn-stack">
+                <Button onClick={palisade.connect} disabled={busy || connecting || submitting}>
+                  {connecting
+                    ? 'Connecting…'
+                    : prepRole === 'source'
+                      ? 'Connect source wallet'
+                      : 'Connect destination wallet'}
+                </Button>
+                {connecting && (
+                  <Button variant="secondary" onClick={() => palisade.reset()} disabled={busy}>
+                    Cancel
+                  </Button>
+                )}
+              </div>
+              <PoweredByRipple />
+              {palisade.error && <Alert variant="error">{palisade.error}</Alert>}
+              {palisade.wallet && !connectedMatches && (
+                <Alert variant="error">
+                  Connected {palisade.wallet.Address} — switch to{' '}
+                  <span className="echo-code">{expectedAddress}</span>.
+                </Alert>
+              )}
+            </div>
+          )}
+
+          {connectedMatches && (
+            <>
+              {activeReadiness?.status === 'needs_activation' ||
+              activeReadiness?.status === 'needs_funding' ? (
+                <Alert variant="info">
+                  This wallet needs a small amount of XRP on {instructions.network} before it can hold
+                  RLUSD.
+                  {activeReadiness.status === 'needs_funding'
+                    ? ` Balance ${activeReadiness.balanceXrp} XRP (need ~${activeReadiness.minReserveXrp}).`
+                    : ' The account is not activated on the ledger yet.'}
+                </Alert>
+              ) : null}
+              {activeReadiness?.status === 'needs_trustline' ? (
+                <Alert variant="info">
+                  RLUSD requires a trust line to the issuer before this wallet can send or receive it.
+                </Alert>
+              ) : null}
+              {activeReadiness?.status === 'error' ? (
+                <Alert variant="error">{activeReadiness.message}</Alert>
+              ) : null}
+              {activeReadiness?.status === 'ready' ? (
+                <Alert variant="info">
+                  {prepRole === 'source' ? 'Source' : 'Destination'} wallet is ready for RLUSD on{' '}
+                  {instructions.network}.
+                </Alert>
+              ) : null}
+
+              {(activeReadiness?.status === 'needs_activation' ||
+                activeReadiness?.status === 'needs_funding') &&
+                instructions.faucet_enabled && (
+                  <Button onClick={() => void fundTestWallet()} disabled={busy || submitting}>
+                    {busy ? 'Funding…' : 'Fund test wallet (XRP)'}
+                  </Button>
+                )}
+
+              {activeReadiness?.status === 'needs_trustline' && (
+                <Button onClick={() => void approveTrustline()} disabled={busy || submitting}>
+                  {submitting || busy ? 'Waiting for passkey…' : 'Approve RLUSD trust line'}
+                </Button>
+              )}
+            </>
+          )}
+
+          {canSend && (
+            <Button onClick={() => void approveAndSend()} disabled={busy || submitting}>
+              {submitting || busy ? 'Waiting for passkey…' : 'Approve & send RLUSD with passkey'}
+            </Button>
+          )}
+
+          {sourceReady && destReady && prepRole === 'destination' && (
+            <Button variant="secondary" onClick={() => switchPrepRole('source')} disabled={busy}>
+              Back to source to send
+            </Button>
+          )}
+
+          <Button variant="secondary" onClick={() => setManualFallback(true)} disabled={busy}>
+            Paste transaction hash instead
+          </Button>
+        </div>
+      )}
+
+      {transferOpen && preferPalisade && !instructions && !error && (
+        <p className="echo-muted">Loading payment instructions…</p>
+      )}
+
+      {showHashFallback && (
         <>
-          <p className="echo-muted">Status: {transfer.status}</p>
+          <p className="echo-muted">Status: {transfer!.status}</p>
           <Field label="Transaction hash">
-            <TextInput value={txHash} onChange={(e) => setTxHash(e.target.value)} placeholder="After you send on XRPL" />
+            <TextInput
+              value={txHash}
+              onChange={(e) => setTxHash(e.target.value)}
+              placeholder="After you send on XRPL"
+            />
           </Field>
-          <Button onClick={() => void confirm()} disabled={busy || txHash.trim().length < 8}>
+          <Button
+            onClick={() => void confirmWithHash(txHash)}
+            disabled={busy || txHash.trim().length < 8}
+          >
             {busy ? 'Verifying…' : 'Confirm on-chain send'}
           </Button>
+          {manualFallback && palisade.configured && (
+            <Button variant="secondary" onClick={() => setManualFallback(false)} disabled={busy}>
+              Back to passkey send
+            </Button>
+          )}
         </>
       )}
+
       {error && <Alert variant="error">{error}</Alert>}
+      {transfer?.status === 'completed' && (
+        <Alert variant="info">
+          Transfer completed
+          {transfer.tx_hash ? (
+            <>
+              {' '}
+              — <span className="echo-code">{transfer.tx_hash}</span>
+            </>
+          ) : null}
+        </Alert>
+      )}
       {transfer?.status === 'failed' && (
         <Button onClick={restart} disabled={busy}>
           Start a new transfer
