@@ -42,6 +42,19 @@ export class AuditRepository {
     );
     return result.rows.map(mapAuditLog);
   }
+
+  /** Session-scoped audit trail for Ramp Console /debug (resource + changes payload). */
+  async findRecentForSession(sessionId: string, limit = 40): Promise<AuditLog[]> {
+    const result = await query(
+      `SELECT * FROM audit_logs
+       WHERE (resource_type = 'session' AND resource_id = $1)
+          OR changes::text LIKE '%' || $1 || '%'
+       ORDER BY created_at DESC
+       LIMIT $2`,
+      [sessionId, limit],
+    );
+    return result.rows.map(mapAuditLog);
+  }
 }
 
 export const auditRepo = new AuditRepository();

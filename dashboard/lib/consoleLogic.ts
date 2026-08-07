@@ -29,6 +29,15 @@ export const SIM_ACTION_LABELS: Record<SimAction, string> = {
   'xrpl-broadcast': 'Broadcast XRPL tx (simulated)',
 };
 
+export type DemoJourneyPhase = 'create' | 'widget' | 'simulate' | 'complete';
+
+export interface DemoJourneyStep {
+  id: DemoJourneyPhase;
+  label: string;
+  detail: string;
+  status: 'pending' | 'current' | 'done';
+}
+
 function sub(debug: DebugSnapshot | null): Record<string, unknown> {
   return (debug?.session?.sub_status ?? {}) as Record<string, unknown>;
 }
@@ -105,6 +114,82 @@ export function actionEnabled(action: SimAction, debug: DebugSnapshot | null): b
     default:
       return false;
   }
+}
+
+/** First enabled simulate button — highlighted as “do this next” in the console. */
+export function nextEnabledAction(
+  direction: SessionDirection,
+  debug: DebugSnapshot | null,
+): SimAction | null {
+  const corridor = debug?.session?.direction ?? direction;
+  for (const action of SIM_ACTIONS_BY_DIRECTION[corridor] ?? []) {
+    if (actionEnabled(action, debug)) {
+      return action;
+    }
+  }
+  return null;
+}
+
+export function deriveDemoJourney(input: {
+  hasSession: boolean;
+  debug: DebugSnapshot | null;
+  hint: string;
+}): DemoJourneyStep[] {
+  const state = input.debug?.session?.state;
+  const complete = state === 'completed';
+  const failed = state === 'failed' || state === 'cancelled';
+  const hasSession = input.hasSession;
+  const widgetWork =
+    hasSession &&
+    !complete &&
+    !failed &&
+    (input.hint.startsWith('Next: in the widget') ||
+      input.hint.includes('Provisioning named account'));
+  const simulateWork =
+    hasSession &&
+    !complete &&
+    !failed &&
+    (input.hint.startsWith('Next: click') || input.hint.includes('Broadcast'));
+
+  const phase = (id: DemoJourneyPhase): DemoJourneyStep['status'] => {
+    if (!hasSession) return id === 'create' ? 'current' : 'pending';
+    if (id === 'create') return 'done';
+    if (complete) return 'done';
+    if (failed) return id === 'complete' ? 'current' : id === 'simulate' || id === 'widget' ? 'done' : 'pending';
+    if (id === 'complete') return 'pending';
+    if (widgetWork) return id === 'widget' ? 'current' : id === 'simulate' ? 'pending' : 'done';
+    if (simulateWork) return id === 'simulate' ? 'current' : id === 'widget' ? 'done' : 'pending';
+    if (id === 'widget') return 'done';
+    if (id === 'simulate') return 'current';
+    return 'pending';
+  };
+
+  return [
+    {
+      id: 'create',
+      label: '1. Session',
+      detail: 'Create a stub session and mount the widget',
+      status: phase('create'),
+    },
+    {
+      id: 'widget',
+      label: '2. Widget',
+      detail: 'User steps in the embedded Ramp widget',
+      status: phase('widget'),
+    },
+    {
+      id: 'simulate',
+      label: '3. Simulate',
+      detail: 'One-click stub partner webhooks',
+      status: phase('simulate'),
+    },
+    {
+      id: 'complete',
+      label: '4. Done',
+      detail: complete ? 'Flow complete' : failed ? `Session ${state}` : 'Waiting for completion',
+      status: phase('complete'),
+    },
+  ];
 }
 
 export function nextStepHint(

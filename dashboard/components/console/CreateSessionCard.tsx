@@ -23,7 +23,10 @@ export function CreateSessionCard({
   onCreate: () => void;
 }) {
   return (
-    <Card title="Create session">
+    <Card
+      title="Create session"
+      hint="Pick a corridor, then mount the real widget against the stub API. Prefer Off-ramp for the fastest Sam demo."
+    >
       <div className="session-form">
         <div className="corridor corridor--inline">
           {(

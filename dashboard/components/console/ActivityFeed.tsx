@@ -19,6 +19,22 @@ export function ActivityFeed({
     body: w.external_event_id || JSON.stringify(w.payload).slice(0, 120),
   }));
 
+  const outboundCards = (debug?.outbound_webhooks || []).map((d) => ({
+    at: d.created_at,
+    source: 'outbound',
+    title: d.event_type.replace(/_/g, ' '),
+    status: d.status,
+    body: `attempts ${d.attempts}${d.response_code != null ? ` · HTTP ${d.response_code}` : ''}`,
+  }));
+
+  const auditCards = (debug?.audit_logs || []).slice(0, 8).map((a) => ({
+    at: a.created_at,
+    source: 'audit',
+    title: a.action,
+    status: 'completed',
+    body: `${a.resource_type}${a.resource_id ? ` · ${short(a.resource_id, 14)}` : ''}`,
+  }));
+
   const ledgerCards = (debug?.ledger_events || [])
     .filter((e) => e.event_type !== 'state_change')
     .slice()
@@ -28,7 +44,7 @@ export function ActivityFeed({
       at: e.created_at,
       source: 'ledger',
       title: e.event_type.replace(/_/g, ' '),
-      status: 'completed',
+      status: e.status || 'completed',
       body: `${fmtAmount(e.amount)} ${e.asset}${e.reference_id ? ` · ${short(e.reference_id, 16)}` : ''}`,
     }));
 
@@ -40,7 +56,7 @@ export function ActivityFeed({
     body: String(e.detail?.step || e.detail?.state || e.detail?.sessionId || ''),
   }));
 
-  const cards = [...sdkCards, ...webhookCards, ...ledgerCards]
+  const cards = [...sdkCards, ...webhookCards, ...outboundCards, ...auditCards, ...ledgerCards]
     .sort((a, b) => String(b.at).localeCompare(String(a.at)))
     .slice(0, 18);
 

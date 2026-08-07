@@ -1,14 +1,16 @@
 'use client';
 
 import Script from 'next/script';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { CreateSessionCard } from './CreateSessionCard';
+import { DemoJourney } from './DemoJourney';
 import { InfoRail } from './InfoRail';
 import { SimulationControls } from './SimulationControls';
 import { WidgetStage } from './WidgetStage';
 import { Topbar } from '@/components/Topbar';
 import { API_BASE, POLL_MS, WIDGET_BASE } from '@/lib/config';
+import { deriveDemoJourney, nextStepHint } from '@/lib/consoleLogic';
 import { createDevSession, fetchDebug, simulateAction } from '@/lib/devApi';
 import type {
   DebugSnapshot,
@@ -154,6 +156,25 @@ export function RampConsole() {
     }
   };
 
+  const hint = useMemo(
+    () =>
+      nextStepHint(debug, {
+        lastBroadcastHash,
+        lastBroadcastTransferId,
+      }),
+    [debug, lastBroadcastHash, lastBroadcastTransferId],
+  );
+
+  const journey = useMemo(
+    () =>
+      deriveDemoJourney({
+        hasSession: Boolean(sessionId),
+        debug,
+        hint,
+      }),
+    [sessionId, debug, hint],
+  );
+
   return (
     <>
       <Script
@@ -169,8 +190,9 @@ export function RampConsole() {
       <main className="main">
         <Topbar
           title="Echo Ramp demo console"
-          subtitle="Create a session, drive stub webhooks with one click, and walk the widget end-to-end."
+          subtitle="Stub journey for Sam: create a session → drive the widget → simulate partner webhooks — no live keys required."
         />
+        <DemoJourney steps={journey} />
         {error ? <div className="error-banner">{error}</div> : null}
         <CreateSessionCard
           direction={direction}

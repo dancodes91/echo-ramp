@@ -273,6 +273,19 @@ export class IntegratorWebhooksRepository {
     );
     return result.rows.map(mapDelivery);
   }
+
+  /** Recent deliveries whose payload mentions a session id (demo /debug). */
+  async listRecentForSession(sessionId: string, limit = 20): Promise<WebhookDelivery[]> {
+    const result = await query(
+      `SELECT wd.*
+       FROM webhook_deliveries wd
+       WHERE wd.payload::text LIKE '%' || $1 || '%'
+       ORDER BY wd.created_at DESC
+       LIMIT $2`,
+      [sessionId, limit],
+    );
+    return result.rows.map(mapDelivery);
+  }
 }
 
 export const integratorWebhooksRepo = new IntegratorWebhooksRepository();

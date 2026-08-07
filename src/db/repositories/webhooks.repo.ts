@@ -105,6 +105,22 @@ export class WebhooksRepository {
     );
     return result.rows.map(mapWebhookInbox);
   }
+
+  /** Prefer inbox rows whose payload mentions the session (demo /debug). */
+  async listRecentForSession(sessionId: string, limit = 40): Promise<WebhookInboxRecord[]> {
+    const result = await query(
+      `SELECT * FROM webhook_inbox
+       WHERE payload::text LIKE '%' || $1 || '%'
+       ORDER BY created_at DESC
+       LIMIT $2`,
+      [sessionId, limit],
+    );
+    if ((result.rowCount ?? 0) > 0) {
+      return result.rows.map(mapWebhookInbox);
+    }
+    // Fallback: recent global inbox so demos still show webhook activity.
+    return this.listRecent(limit);
+  }
 }
 
 export const webhooksRepo = new WebhooksRepository();

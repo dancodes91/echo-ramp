@@ -125,6 +125,31 @@ export interface DebugSnapshot {
   transfer: DebugTransfer | null;
   ledger_events: DebugLedgerEvent[];
   inbound_webhooks: DebugWebhook[];
+  audit_logs?: DebugAuditLog[];
+  outbound_webhooks?: DebugOutboundWebhook[];
+}
+
+export interface DebugAuditLog {
+  id: string;
+  actor_type: string;
+  actor_id: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  changes: unknown;
+  created_at: string;
+}
+
+export interface DebugOutboundWebhook {
+  id: string;
+  event_type: string;
+  status: string;
+  attempts: number;
+  response_code: number | null;
+  last_error: string | null;
+  idempotency_key: string;
+  created_at: string;
+  last_attempt_at: string | null;
 }
 
 export interface SimulateResponse {

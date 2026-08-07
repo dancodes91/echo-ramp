@@ -9,6 +9,8 @@ import { deriveRequiredActions } from '../../lib/session-response.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
 import { bankLinksRepo } from '../../db/repositories/bank-links.repo.js';
 import { complianceRepo } from '../../db/repositories/compliance.repo.js';
+import { auditRepo } from '../../db/repositories/audit.repo.js';
+import { integratorWebhooksRepo } from '../../db/repositories/integrator-webhooks.repo.js';
 import { integratorsRepo } from '../../db/repositories/integrators.repo.js';
 import { ledgerRepo } from '../../db/repositories/ledger.repo.js';
 import { namedAccountsRepo } from '../../db/repositories/named-accounts.repo.js';
@@ -168,6 +170,8 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
       transfer,
       ledger,
       webhooks,
+      auditLogs,
+      outboundDeliveries,
     ] = await Promise.all([
       complianceRepo.findKycProfileByUserId(session.userId),
       complianceRepo.findLatestSubmissionByUserId(session.userId),
@@ -178,7 +182,9 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
       ordersRepo.findBySessionId(sessionId),
       transfersRepo.findBySessionId(sessionId),
       ledgerRepo.findBySessionId(sessionId),
-      webhooksRepo.listRecent(40),
+      webhooksRepo.listRecentForSession(sessionId, 40),
+      auditRepo.findRecentForSession(sessionId, 40),
+      integratorWebhooksRepo.listRecentForSession(sessionId, 20),
     ]);
 
     const paymentAuth = order ? await paymentAuthorisationsRepo.findByOrderId(order.id) : null;
@@ -301,6 +307,27 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
         processed_at: serializeDate(w.processedAt),
         created_at: w.createdAt.toISOString(),
         payload: w.payload,
+      })),
+      audit_logs: auditLogs.map((a) => ({
+        id: a.id,
+        actor_type: a.actorType,
+        actor_id: a.actorId,
+        action: a.action,
+        resource_type: a.resourceType,
+        resource_id: a.resourceId,
+        changes: a.changes,
+        created_at: a.createdAt.toISOString(),
+      })),
+      outbound_webhooks: outboundDeliveries.map((d) => ({
+        id: d.id,
+        event_type: d.eventType,
+        status: d.status,
+        attempts: d.attempts,
+        response_code: d.responseCode,
+        last_error: d.lastError,
+        idempotency_key: d.idempotencyKey,
+        created_at: d.createdAt.toISOString(),
+        last_attempt_at: serializeDate(d.lastAttemptAt),
       })),
     });
   });
