@@ -71,7 +71,7 @@ export async function processCryptoDeposit(input: CryptoDepositInput): Promise<v
 
   const wallet = order.userWalletId
     ? await walletsRepo.findById(order.userWalletId)
-    : await walletsRepo.findPrimaryByUserId(session.userId);
+    : await walletsRepo.findPrimaryByAccountId(session.accountId);
 
   if (!wallet) {
     throw new CryptoDepositError('wallet_required', 'A registered wallet is required', 422);

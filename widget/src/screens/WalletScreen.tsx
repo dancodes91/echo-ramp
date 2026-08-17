@@ -13,14 +13,16 @@ import {
 } from '../lib/wallet-step-ui.js';
 import { isValidXrplAddress } from '../lib/xrpl.js';
 import type { ClientSession } from '../types.js';
+import { ActiveAccountBanner } from '../components/ActiveAccount.js';
 
 interface WalletScreenProps {
   api: ApiClient;
   session: ClientSession;
+  accountName?: string | null;
   onDone: () => void;
 }
 
-export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
+export function WalletScreen({ api, session, accountName, onDone }: WalletScreenProps) {
   const demo = isDemoSession(session);
   const palisade = usePalisadeWallet();
   const branding = useMemo(() => resolvePalisadeBranding(), []);
@@ -158,6 +160,7 @@ export function WalletScreen({ api, session, onDone }: WalletScreenProps) {
 
   return (
     <Card title={isW2w ? 'Register wallets' : 'Your Echo wallet'}>
+      <ActiveAccountBanner name={accountName ?? null} />
       <div className="echo-stack">
         <p className="echo-lede">{intro}</p>
 

@@ -78,8 +78,9 @@ describe('UAT: ledger reconciliation', () => {
     const { client_token: clientToken, session_id: sessionId } = createResponse.json();
     const pool = getPool();
 
-    const sessionRow = await pool.query('SELECT user_id FROM sessions WHERE id = $1', [sessionId]);
+    const sessionRow = await pool.query('SELECT user_id, account_id FROM sessions WHERE id = $1', [sessionId]);
     const userId = sessionRow.rows[0].user_id as string;
+    const accountId = sessionRow.rows[0].account_id as string;
 
     await pool.query(
       `INSERT INTO sumsub_kyc_profiles (user_id, sumsub_applicant_id, level, status, raw_snapshot)
@@ -91,9 +92,9 @@ describe('UAT: ledger reconciliation', () => {
       [sessionId],
     );
     await pool.query(
-      `INSERT INTO user_named_fiat_accounts (user_id, account_identifier, currency, bcb_correlation_id, status)
-       VALUES ($1, 'GB00RECON123', 'USD', 'echo-recon', 'active')`,
-      [userId],
+      `INSERT INTO user_named_fiat_accounts (user_id, account_id, account_identifier, currency, bcb_correlation_id, status)
+       VALUES ($1, $2, 'GB00RECON123', 'USD', 'echo-recon', 'active')`,
+      [userId, accountId],
     );
 
     const walletResponse = await app.inject({

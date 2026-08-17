@@ -45,17 +45,25 @@ describe('ledger_events append-only', () => {
     );
     const userId = user.rows[0].id as string;
 
+    const account = await pool.query(
+      `INSERT INTO accounts (integrator_id, type, display_name, owner_user_id, status)
+       VALUES ($1, 'personal', 'Personal', $2, 'active')
+       RETURNING id`,
+      [integratorId, userId],
+    );
+    const accountId = account.rows[0].id as string;
+
     const session = await pool.query(
       `INSERT INTO sessions (
-         integrator_id, user_id, direction, source_asset, target_asset,
+         integrator_id, user_id, account_id, direction, source_asset, target_asset,
          amount_numeric, amount_currency, state, sub_status, corridor, idempotency_key, expires_at
        )
        VALUES (
-         $1, $2, 'off_ramp', 'RLUSD', 'USD',
+         $1, $2, $3, 'off_ramp', 'RLUSD', 'USD',
          100, 'USD', 'kyc_pending', '{}'::jsonb, 'US', uuid_generate_v4(), NOW() + INTERVAL '1 day'
        )
        RETURNING id`,
-      [integratorId, userId],
+      [integratorId, userId, accountId],
     );
     const sessionId = session.rows[0].id as string;
 

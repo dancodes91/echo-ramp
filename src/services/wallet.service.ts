@@ -15,8 +15,8 @@ export interface RegisterWalletInput {
 }
 
 export class WalletService {
-  async listWallets(userId: string): Promise<UserWallet[]> {
-    return walletsRepo.findByUserId(userId);
+  async listWallets(accountId: string): Promise<UserWallet[]> {
+    return walletsRepo.findByAccountId(accountId);
   }
 
   async registerWallet(input: RegisterWalletInput): Promise<UserWallet> {
@@ -34,8 +34,8 @@ export class WalletService {
       throw new WalletError('invalid_address', 'Invalid XRPL wallet address', 422);
     }
 
-    const existing = await walletsRepo.findByUserAndAddress(
-      input.userId,
+    const existing = await walletsRepo.findByAccountAndAddress(
+      session.accountId,
       input.address,
       chain,
     );
@@ -43,7 +43,7 @@ export class WalletService {
       // W2W needs two distinct wallets. Re-posting the source address looks like
       // success to the client but does not add a destination — reject instead.
       if (session.direction === SessionDirection.WalletToWallet) {
-        const wallets = await walletsRepo.findByUserId(input.userId);
+        const wallets = await walletsRepo.findByAccountId(session.accountId);
         if (wallets.length < 2) {
           throw new WalletError(
             'wallet_already_registered',
@@ -64,6 +64,7 @@ export class WalletService {
 
     const wallet = await walletsRepo.create({
       userId: input.userId,
+      accountId: session.accountId,
       address: input.address,
       chain,
       asset,
@@ -87,8 +88,8 @@ export class WalletService {
     return wallet;
   }
 
-  async getPrimaryWallet(userId: string): Promise<UserWallet | null> {
-    return walletsRepo.findPrimaryByUserId(userId);
+  async getPrimaryWallet(accountId: string): Promise<UserWallet | null> {
+    return walletsRepo.findPrimaryByAccountId(accountId);
   }
 
   private async unlockQuoteIfNeeded(

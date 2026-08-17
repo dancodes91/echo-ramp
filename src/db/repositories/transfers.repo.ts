@@ -8,6 +8,8 @@ function mapTransfer(row: QueryResultRow): EchoTransfer {
     sessionId: row.session_id,
     sourceWalletId: row.source_wallet_id,
     destinationWalletId: row.destination_wallet_id,
+    sourceAccountId: row.source_account_id ?? null,
+    destinationAccountId: row.destination_account_id ?? null,
     asset: row.asset,
     amount: row.amount,
     txHash: row.tx_hash,
@@ -52,14 +54,17 @@ export class TransfersRepository {
     const result = await query(
       `INSERT INTO transfers (
          session_id, source_wallet_id, destination_wallet_id,
+         source_account_id, destination_account_id,
          asset, amount, tx_hash, status
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING *`,
       [
         input.sessionId,
         input.sourceWalletId,
         input.destinationWalletId,
+        input.sourceAccountId,
+        input.destinationAccountId,
         input.asset,
         input.amount,
         input.txHash,

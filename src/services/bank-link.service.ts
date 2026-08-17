@@ -54,6 +54,7 @@ export class BankLinkService {
     const adapter = getBankAggregatorAdapter(input.provider);
     const link = await bankLinksRepo.createPending({
       userId: input.userId,
+      accountId: session.accountId,
       provider: input.provider,
     });
 
@@ -114,12 +115,12 @@ export class BankLinkService {
     return updated;
   }
 
-  async listLinkedAccounts(userId: string): Promise<UserBankLink[]> {
-    return bankLinksRepo.findByUserId(userId, BankLinkStatus.Linked);
+  async listLinkedAccounts(accountId: string): Promise<UserBankLink[]> {
+    return bankLinksRepo.findByAccountId(accountId, BankLinkStatus.Linked);
   }
 
-  async getPrimaryLinkedAccount(userId: string): Promise<UserBankLink | null> {
-    return bankLinksRepo.findPrimaryLinked(userId);
+  async getPrimaryLinkedAccount(accountId: string): Promise<UserBankLink | null> {
+    return bankLinksRepo.findPrimaryLinkedByAccountId(accountId);
   }
 
   getDecryptedAccessToken(link: UserBankLink): string {
@@ -131,7 +132,6 @@ export class BankLinkService {
 
   private async advanceSessionsAfterBankLink(userId: string): Promise<void> {
     const sessions = await sessionsRepo.findActiveByUserId(userId);
-    const hasWallet = (await walletsRepo.findByUserId(userId)).length > 0;
 
     for (const session of sessions) {
       const waitingForBank =
@@ -139,6 +139,8 @@ export class BankLinkService {
       if (!waitingForBank) {
         continue;
       }
+
+      const hasWallet = (await walletsRepo.findByAccountId(session.accountId)).length > 0;
 
       try {
         if (session.direction === SessionDirection.OnRamp && hasWallet) {

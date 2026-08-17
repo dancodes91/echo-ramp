@@ -5,6 +5,7 @@ import { mapNamedFiatAccount } from '../mappers.js';
 export class NamedAccountsRepository {
   async create(input: {
     userId: string;
+    accountId: string;
     accountIdentifier: string;
     currency: string;
     provider?: string;
@@ -13,12 +14,13 @@ export class NamedAccountsRepository {
   }): Promise<NamedFiatAccount> {
     const result = await query(
       `INSERT INTO user_named_fiat_accounts (
-         user_id, account_identifier, currency, provider, bcb_correlation_id, status
+         user_id, account_id, account_identifier, currency, provider, bcb_correlation_id, status
        )
-       VALUES ($1, $2, $3, $4, $5, $6)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         input.userId,
+        input.accountId,
         input.accountIdentifier,
         input.currency,
         input.provider ?? 'bcb',
@@ -26,6 +28,17 @@ export class NamedAccountsRepository {
         input.status ?? NamedAccountStatus.Pending,
       ],
     );
+    return mapNamedFiatAccount(result.rows[0]);
+  }
+
+  async findByAccountId(accountId: string): Promise<NamedFiatAccount | null> {
+    const result = await query(
+      `SELECT * FROM user_named_fiat_accounts WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [accountId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
     return mapNamedFiatAccount(result.rows[0]);
   }
 

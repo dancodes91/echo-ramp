@@ -7,14 +7,16 @@ import { useQuoteCountdown } from '../hooks/useSessionPoll.js';
 import { formatAmount } from '../lib/format.js';
 import { activeQuoteToResponse } from '../lib/mappers.js';
 import type { ClientSession, QuoteResponse } from '../types.js';
+import { ActiveAccountBanner } from '../components/ActiveAccount.js';
 
 interface QuoteScreenProps {
   api: ApiClient;
   session: ClientSession;
+  accountName?: string | null;
   onQuoteReady: (quote: QuoteResponse) => void;
 }
 
-export function QuoteScreen({ api, session, onQuoteReady }: QuoteScreenProps) {
+export function QuoteScreen({ api, session, accountName, onQuoteReady }: QuoteScreenProps) {
   const [quote, setQuote] = useState<QuoteResponse | null>(
     session.active_quote ? activeQuoteToResponse(session.active_quote) : null,
   );
@@ -48,6 +50,7 @@ export function QuoteScreen({ api, session, onQuoteReady }: QuoteScreenProps) {
 
   return (
     <Card title="Programme quote">
+      <ActiveAccountBanner name={accountName ?? null} />
       <Alert variant="info">
         Quotes are indicative and expire quickly. Compliance screening applies before settlement.
       </Alert>

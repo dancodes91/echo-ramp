@@ -3,11 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  ArrowLeftRight,
+  Building2,
   KeyRound,
   LayoutDashboard,
   ListOrdered,
   Settings,
   TerminalSquare,
+  Wallet,
   Webhook,
   type LucideIcon,
 } from 'lucide-react';
@@ -22,6 +25,13 @@ interface NavEntry {
 
 const DEMO_NAV: NavEntry[] = [{ href: '/console', label: 'Ramp Console', icon: TerminalSquare }];
 
+const PLATFORM_NAV: NavEntry[] = [
+  { href: '/platform', label: 'Platform', icon: Building2 },
+  { href: '/platform/wallets', label: 'Wallets', icon: Wallet },
+  { href: '/platform/banks', label: 'Bank links', icon: Building2 },
+  { href: '/platform/transfer', label: 'Transfer', icon: ArrowLeftRight },
+];
+
 const INTEGRATOR_NAV: NavEntry[] = [
   { href: '/overview', label: 'Overview', icon: LayoutDashboard },
   { href: '/sessions', label: 'Sessions', icon: ListOrdered },
@@ -32,7 +42,10 @@ const INTEGRATOR_NAV: NavEntry[] = [
 
 function NavLink({ href, label, icon: Icon }: NavEntry) {
   const pathname = usePathname();
-  const active = pathname === href || pathname.startsWith(`${href}/`);
+  const active =
+    href === '/platform'
+      ? pathname === '/platform'
+      : pathname === href || pathname.startsWith(`${href}/`);
   return (
     <Link
       href={href}
@@ -63,6 +76,12 @@ export function Sidebar() {
         <div>
           <p className="nav-group__label">Demo</p>
           {DEMO_NAV.map((item) => (
+            <NavLink key={item.href} {...item} />
+          ))}
+        </div>
+        <div>
+          <p className="nav-group__label">Platform</p>
+          {PLATFORM_NAV.map((item) => (
             <NavLink key={item.href} {...item} />
           ))}
         </div>

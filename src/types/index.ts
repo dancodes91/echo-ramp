@@ -112,6 +112,28 @@ export enum EndUserStatus {
   Blocked = 'blocked',
 }
 
+export enum AccountType {
+  Personal = 'personal',
+  Business = 'business',
+}
+
+export enum AccountStatus {
+  Active = 'active',
+  Pending = 'pending',
+  Closed = 'closed',
+}
+
+export enum AccountAccessRole {
+  Owner = 'owner',
+  Admin = 'admin',
+  Viewer = 'viewer',
+}
+
+export enum AccountAccessStatus {
+  Active = 'active',
+  Revoked = 'revoked',
+}
+
 export enum BankLinkStatus {
   Pending = 'pending',
   Linked = 'linked',
@@ -163,6 +185,7 @@ export interface EchoSession {
   id: string;
   integratorId: string;
   userId: string;
+  accountId: string;
   direction: SessionDirection;
   sourceAsset: string;
   targetAsset: string;
@@ -226,6 +249,8 @@ export interface EchoTransfer {
   sessionId: string;
   sourceWalletId: string;
   destinationWalletId: string;
+  sourceAccountId: string | null;
+  destinationAccountId: string | null;
   asset: string;
   amount: string;
   txHash: string | null;
@@ -239,6 +264,7 @@ export interface LedgerEvent {
   sessionId: string;
   userId: string | null;
   integratorId: string | null;
+  accountId: string | null;
   orderId: string | null;
   transferId: string | null;
   eventType: LedgerEventType;
@@ -272,9 +298,37 @@ export interface EndUser {
   updatedAt: Date;
 }
 
+export interface EchoAccount {
+  id: string;
+  integratorId: string;
+  type: AccountType;
+  displayName: string;
+  ownerUserId: string;
+  status: AccountStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AccountAccess {
+  id: string;
+  accountId: string;
+  userId: string;
+  role: AccountAccessRole;
+  status: AccountAccessStatus;
+  grantedAt: Date;
+  grantedBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AccessibleAccount extends EchoAccount {
+  role: AccountAccessRole;
+}
+
 export interface UserBankLink {
   id: string;
   userId: string;
+  accountId: string;
   provider: BankLinkProvider;
   providerTokenEncrypted: string | null;
   providerItemId: string | null;
@@ -316,6 +370,7 @@ export interface WebhookSubscription {
 export interface UserWallet {
   id: string;
   userId: string;
+  accountId: string;
   address: string;
   chain: string;
   asset: string;
@@ -344,6 +399,7 @@ export interface ComplianceSubmission {
 export interface NamedFiatAccount {
   id: string;
   userId: string;
+  accountId: string;
   accountIdentifier: string;
   currency: string;
   provider: string;

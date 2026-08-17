@@ -8,16 +8,17 @@ export class LedgerRepository {
   async append(input: AppendLedgerRow): Promise<LedgerEvent> {
     const result = await query(
       `INSERT INTO ledger_events (
-         session_id, user_id, integrator_id, order_id, transfer_id,
+         session_id, user_id, integrator_id, account_id, order_id, transfer_id,
          event_type, asset, amount, direction, counterparty,
          reference_id, tx_hash, status, metadata
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
        RETURNING *`,
       [
         input.sessionId,
         input.userId,
         input.integratorId,
+        input.accountId,
         input.orderId,
         input.transferId,
         input.eventType,

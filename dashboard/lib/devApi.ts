@@ -35,6 +35,7 @@ export async function createDevSession(input: {
   direction: SessionDirection;
   amount: string;
   currency: string;
+  integrator_user_id?: string;
 }): Promise<CreateSessionResponse> {
   return api<CreateSessionResponse>('/v1/dev/sessions', {
     method: 'POST',

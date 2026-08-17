@@ -152,8 +152,11 @@ describe('client session and wallet prerequisites', () => {
     const { sessionId, clientToken, userId } = await createOffRampSession();
     await simulateKycApproved(userId);
 
+    const pool = getPool();
+    const sessionRow = await pool.query('SELECT account_id FROM sessions WHERE id = $1', [sessionId]);
     await namedAccountsRepo.create({
       userId,
+      accountId: sessionRow.rows[0].account_id as string,
       accountIdentifier: 'GB00ECHO1234567890',
       currency: 'USD',
       bcbCorrelationId: `echo-${userId.slice(0, 8)}`,

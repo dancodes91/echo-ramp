@@ -70,7 +70,7 @@ export const clientBankRoutes: FastifyPluginAsync = async (app: FastifyInstance)
       throw new UnauthorizedError();
     }
 
-    const links = await bankLinkService.listLinkedAccounts(request.session.userId);
+    const links = await bankLinkService.listLinkedAccounts(request.session.accountId);
     return reply.status(200).send({
       accounts: links.map(toBankAccountResponse),
     });
@@ -81,7 +81,7 @@ export const clientBankRoutes: FastifyPluginAsync = async (app: FastifyInstance)
       throw new UnauthorizedError();
     }
 
-    const links = await bankLinkService.listLinkedAccounts(request.session.userId);
+    const links = await bankLinkService.listLinkedAccounts(request.session.accountId);
     return reply.status(200).send({
       links: links.map(toBankAccountResponse),
     });

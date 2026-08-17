@@ -4,7 +4,9 @@ import { config } from '../config/index.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
+import { usersRepo } from '../db/repositories/users.repo.js';
 import { AppError } from '../errors/app.error.js';
+import { accountService } from './account.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { auditService } from './audit.service.js';
@@ -169,7 +171,12 @@ export class ComplianceService {
   }
 
   async provisionNamedAccountIfNeeded(userId: string, pack: CompliancePack): Promise<void> {
-    const existing = await namedAccountsRepo.findByUserId(userId);
+    const user = await usersRepo.findById(userId);
+    if (!user) {
+      return;
+    }
+    const account = await accountService.ensurePersonalAccount(userId, user.integratorId);
+    const existing = await namedAccountsRepo.findByAccountId(account.id);
     if (existing?.status === NamedAccountStatus.Active) {
       await this.transitionAfterNamedAccountActive(userId);
       return;
@@ -210,6 +217,7 @@ export class ComplianceService {
       } else {
         await namedAccountsRepo.create({
           userId,
+          accountId: account.id,
           accountIdentifier: result.accountIdentifier,
           currency: result.currency,
           bcbCorrelationId: result.correlationId,

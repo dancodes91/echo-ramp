@@ -3,14 +3,16 @@ import { usePlaidLink } from 'react-plaid-link';
 
 import type { ApiClient } from '../api/client.js';
 import { Alert, Button, Card } from '../components/ui.js';
+import { ActiveAccountBanner } from '../components/ActiveAccount.js';
 import { isStubPlaidToken, stubPublicToken } from '../lib/plaid.js';
 
 interface BankLinkScreenProps {
   api: ApiClient;
+  accountName?: string | null;
   onDone: () => void;
 }
 
-export function BankLinkScreen({ api, onDone }: BankLinkScreenProps) {
+export function BankLinkScreen({ api, accountName, onDone }: BankLinkScreenProps) {
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [linkId, setLinkId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +60,7 @@ export function BankLinkScreen({ api, onDone }: BankLinkScreenProps) {
 
   return (
     <Card title="Link your bank">
+      <ActiveAccountBanner name={accountName ?? null} />
       <Alert variant="info">
         Connect the bank account you will use to send or receive fiat. You authorise each payment — Echo does not
         pull funds without your approval.

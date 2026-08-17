@@ -19,6 +19,25 @@ export class WalletsRepository {
     return result.rows.map(mapUserWallet);
   }
 
+  async findByAccountId(accountId: string): Promise<UserWallet[]> {
+    const result = await query(
+      'SELECT * FROM user_wallets WHERE account_id = $1 ORDER BY created_at ASC',
+      [accountId],
+    );
+    return result.rows.map(mapUserWallet);
+  }
+
+  async findPrimaryByAccountId(accountId: string): Promise<UserWallet | null> {
+    const result = await query(
+      'SELECT * FROM user_wallets WHERE account_id = $1 ORDER BY created_at ASC LIMIT 1',
+      [accountId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapUserWallet(result.rows[0]);
+  }
+
   async findPrimaryByUserId(userId: string): Promise<UserWallet | null> {
     const result = await query(
       'SELECT * FROM user_wallets WHERE user_id = $1 ORDER BY created_at ASC LIMIT 1',
@@ -32,16 +51,32 @@ export class WalletsRepository {
 
   async create(input: {
     userId: string;
+    accountId: string;
     address: string;
     chain: string;
     asset: string;
   }): Promise<UserWallet> {
     const result = await query(
-      `INSERT INTO user_wallets (user_id, address, chain, asset)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO user_wallets (user_id, account_id, address, chain, asset)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [input.userId, input.address, input.chain, input.asset],
+      [input.userId, input.accountId, input.address, input.chain, input.asset],
     );
+    return mapUserWallet(result.rows[0]);
+  }
+
+  async findByAccountAndAddress(
+    accountId: string,
+    address: string,
+    chain: string,
+  ): Promise<UserWallet | null> {
+    const result = await query(
+      'SELECT * FROM user_wallets WHERE account_id = $1 AND address = $2 AND chain = $3',
+      [accountId, address, chain],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
     return mapUserWallet(result.rows[0]);
   }
 

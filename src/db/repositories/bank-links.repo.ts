@@ -31,6 +31,36 @@ export class BankLinksRepository {
     return result.rows.map(mapUserBankLink);
   }
 
+  async findByAccountId(accountId: string, status?: BankLinkStatus): Promise<UserBankLink[]> {
+    if (status) {
+      const result = await query(
+        'SELECT * FROM user_bank_links WHERE account_id = $1 AND status = $2 ORDER BY created_at DESC',
+        [accountId, status],
+      );
+      return result.rows.map(mapUserBankLink);
+    }
+
+    const result = await query(
+      'SELECT * FROM user_bank_links WHERE account_id = $1 ORDER BY created_at DESC',
+      [accountId],
+    );
+    return result.rows.map(mapUserBankLink);
+  }
+
+  async findPrimaryLinkedByAccountId(accountId: string): Promise<UserBankLink | null> {
+    const result = await query(
+      `SELECT * FROM user_bank_links
+       WHERE account_id = $1 AND status = 'linked'
+       ORDER BY linked_at DESC NULLS LAST, created_at DESC
+       LIMIT 1`,
+      [accountId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapUserBankLink(result.rows[0]);
+  }
+
   async findPrimaryLinked(userId: string): Promise<UserBankLink | null> {
     const result = await query(
       `SELECT * FROM user_bank_links
@@ -47,13 +77,14 @@ export class BankLinksRepository {
 
   async createPending(input: {
     userId: string;
+    accountId: string;
     provider: BankLinkProvider;
   }): Promise<UserBankLink> {
     const result = await query(
-      `INSERT INTO user_bank_links (user_id, provider, status)
-       VALUES ($1, $2, 'pending')
+      `INSERT INTO user_bank_links (user_id, account_id, provider, status)
+       VALUES ($1, $2, $3, 'pending')
        RETURNING *`,
-      [input.userId, input.provider],
+      [input.userId, input.accountId, input.provider],
     );
     return mapUserBankLink(result.rows[0]);
   }

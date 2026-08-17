@@ -23,7 +23,7 @@ export class SessionStateMachineService {
       throw new SessionStateError('session_not_found', `Session not found: ${sessionId}`, 404);
     }
 
-    const flags = await sessionContextRepo.loadUserFlags(session.userId);
+    const flags = await sessionContextRepo.loadUserFlags(session.userId, session.accountId);
     const order = await ordersRepo.findBySessionId(sessionId);
     const paymentAuth = order ? await paymentAuthorisationsRepo.findByOrderId(order.id) : null;
 

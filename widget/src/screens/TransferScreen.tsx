@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { ApiClient } from '../api/client.js';
-import { Alert, Button, Card, Field, PoweredByRipple, TextInput } from '../components/ui.js';
+import { Alert, Button, Card, Field, PoweredByRipple, Select, TextInput } from '../components/ui.js';
 import { usePalisadeWallet } from '../hooks/usePalisadeWallet.js';
 import { isDemoSession, randomTxHash } from '../lib/demo-defaults.js';
 import { plainAmount } from '../lib/format.js';
@@ -22,11 +22,12 @@ import {
   RLUSD_TESTNET_FAUCET_URL,
   type AccountReadiness,
 } from '../lib/xrpl-payment.js';
-import type { ClientSession, TransferResponse } from '../types.js';
+import type { AccountSummary, ClientSession, TransferResponse } from '../types.js';
 
 interface TransferScreenProps {
   api: ApiClient;
   session: ClientSession;
+  accounts?: AccountSummary[];
   onRefresh: () => Promise<void>;
 }
 
@@ -47,7 +48,7 @@ interface PaymentInstructions {
 
 type PrepRole = 'source' | 'destination';
 
-export function TransferScreen({ api, session, onRefresh }: TransferScreenProps) {
+export function TransferScreen({ api, session, accounts = [], onRefresh }: TransferScreenProps) {
   const palisade = usePalisadeWallet();
   const demo = isDemoSession(session);
   const [transfer, setTransfer] = useState<TransferResponse | null>(null);
@@ -66,9 +67,70 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
   const [prepRole, setPrepRole] = useState<PrepRole>('source');
   const [sourceReadiness, setSourceReadiness] = useState<AccountReadiness | null>(null);
   const [destReadiness, setDestReadiness] = useState<AccountReadiness | null>(null);
+  const sessionAccountId = session.account?.id ?? session.account_id ?? accounts.find((a) => a.active)?.account_id ?? '';
+  const [sourceAccountId, setSourceAccountId] = useState(sessionAccountId);
+  const [destAccountId, setDestAccountId] = useState(
+    accounts.find((account) => account.account_id !== sessionAccountId)?.account_id ?? sessionAccountId,
+  );
+  const [sourceWallets, setSourceWallets] = useState(session.wallets);
+  const [destWallets, setDestWallets] = useState(session.wallets);
+  const [sourceWalletId, setSourceWalletId] = useState(session.wallets[0]?.id ?? '');
+  const [destWalletId, setDestWalletId] = useState(session.wallets[1]?.id ?? '');
 
-  const source = session.wallets[0];
-  const destination = session.wallets[1];
+  useEffect(() => {
+    if (sessionAccountId && !sourceAccountId) {
+      setSourceAccountId(sessionAccountId);
+    }
+  }, [sessionAccountId, sourceAccountId]);
+
+  useEffect(() => {
+    if (!destAccountId && accounts.length > 0) {
+      const other = accounts.find((account) => account.account_id !== sessionAccountId);
+      setDestAccountId(other?.account_id ?? sessionAccountId);
+    }
+  }, [accounts, destAccountId, sessionAccountId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async (accountId: string, role: 'source' | 'destination') => {
+      if (!accountId) {
+        return;
+      }
+      const result = await api.listAccountWallets(accountId);
+      if (cancelled) {
+        return;
+      }
+      if (role === 'source') {
+        setSourceWallets(result.wallets);
+        setSourceWalletId((current) =>
+          result.wallets.some((wallet) => wallet.id === current) ? current : (result.wallets[0]?.id ?? ''),
+        );
+      } else {
+        setDestWallets(result.wallets);
+        setDestWalletId((current) =>
+          result.wallets.some((wallet) => wallet.id === current) ? current : (result.wallets[0]?.id ?? ''),
+        );
+      }
+    };
+    if (sourceAccountId) {
+      void load(sourceAccountId, 'source');
+    }
+    if (destAccountId) {
+      void load(destAccountId, 'destination');
+    } else if (session.wallets.length > 1) {
+      setDestWallets(session.wallets);
+      setDestWalletId(session.wallets[1]?.id ?? '');
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [api, destAccountId, sourceAccountId, session.wallets.length]);
+
+  const source = sourceWallets.find((wallet) => wallet.id === sourceWalletId) ?? session.wallets[0];
+  const destination =
+    destWallets.find((wallet) => wallet.id === destWalletId) ??
+    session.wallets.find((wallet) => wallet.id !== source?.id) ??
+    session.wallets[1];
   const expectedAddress =
     prepRole === 'source' ? instructions?.source_address : instructions?.destination;
   const connectedMatches =
@@ -437,6 +499,46 @@ export function TransferScreen({ api, session, onRefresh }: TransferScreenProps)
         Send {session.source_asset} from your source wallet to your destination wallet on XRPL. You
         broadcast the transaction — Echo verifies and records it.
       </Alert>
+      {accounts.length > 1 && !transfer && (
+        <>
+          <Field label="Source account">
+            <Select value={sourceAccountId} onChange={(e) => setSourceAccountId(e.target.value)}>
+              {accounts.map((account) => (
+                <option key={account.account_id} value={account.account_id}>
+                  {account.display_name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Source wallet">
+            <Select value={sourceWalletId} onChange={(e) => setSourceWalletId(e.target.value)}>
+              {sourceWallets.map((wallet) => (
+                <option key={wallet.id} value={wallet.id}>
+                  {wallet.address}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Destination account">
+            <Select value={destAccountId} onChange={(e) => setDestAccountId(e.target.value)}>
+              {accounts.map((account) => (
+                <option key={account.account_id} value={account.account_id}>
+                  {account.display_name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Destination wallet">
+            <Select value={destWalletId} onChange={(e) => setDestWalletId(e.target.value)}>
+              {destWallets.map((wallet) => (
+                <option key={wallet.id} value={wallet.id}>
+                  {wallet.address}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </>
+      )}
       <p className="echo-muted">
         From: <span className="echo-code">{source?.address}</span>
       </p>

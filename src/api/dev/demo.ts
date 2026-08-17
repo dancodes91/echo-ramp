@@ -175,9 +175,9 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
     ] = await Promise.all([
       complianceRepo.findKycProfileByUserId(session.userId),
       complianceRepo.findLatestSubmissionByUserId(session.userId),
-      namedAccountsRepo.findByUserId(session.userId),
-      walletsRepo.findByUserId(session.userId),
-      bankLinksRepo.findByUserId(session.userId),
+      namedAccountsRepo.findByAccountId(session.accountId),
+      walletsRepo.findByAccountId(session.accountId),
+      bankLinksRepo.findByAccountId(session.accountId),
       quotesRepo.findActiveBySessionId(sessionId),
       ordersRepo.findBySessionId(sessionId),
       transfersRepo.findBySessionId(sessionId),
@@ -193,6 +193,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
       session: {
         id: session.id,
         user_id: session.userId,
+        account_id: session.accountId,
         integrator_id: session.integratorId,
         direction: session.direction,
         state: session.state,
@@ -341,7 +342,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
     }
 
     const order = await ordersRepo.findBySessionId(sessionId);
-    const namedAccount = await namedAccountsRepo.findByUserId(session.userId);
+    const namedAccount = await namedAccountsRepo.findByAccountId(session.accountId);
     const kyc = await complianceRepo.findKycProfileByUserId(session.userId);
     const paymentAuth = order ? await paymentAuthorisationsRepo.findByOrderId(order.id) : null;
 

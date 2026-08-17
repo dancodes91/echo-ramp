@@ -57,6 +57,12 @@ export interface ClientSession {
   expires_at: string;
   updated_at: string;
   created_at: string;
+  account_id?: string;
+  account?: {
+    id: string;
+    type: string;
+    display_name: string;
+  } | null;
   kyc: { level: string | null; status: string | null };
   named_account: {
     id: string;
@@ -127,6 +133,15 @@ export interface TransferResponse {
   amount: string;
   tx_hash: string | null;
   status: string;
+}
+
+export interface AccountSummary {
+  account_id: string;
+  type: 'personal' | 'business' | string;
+  display_name: string;
+  role: 'owner' | 'admin' | 'viewer' | string;
+  status: string;
+  active?: boolean;
 }
 
 export type WidgetStep =

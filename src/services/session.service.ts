@@ -1,4 +1,4 @@
-import { EchoSession, SessionDirection, SessionState } from '../types/index.js';
+import { AccountAccessRole, EchoSession, SessionDirection, SessionState } from '../types/index.js';
 import { AppError } from '../errors/app.error.js';
 import { signClientToken } from '../lib/jwt.js';
 import { inferCorridor, initialSessionState, initialSubStatus, toClientSessionResponse, toCreateSessionResponse } from '../lib/session-response.js';
@@ -9,7 +9,9 @@ import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { usersRepo } from '../db/repositories/users.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { accountsRepo } from '../db/repositories/accounts.repo.js';
 import { TransitionReason } from '../domain/session-state-machine.js';
+import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
@@ -25,6 +27,7 @@ export interface CreateSessionInput {
   corridor?: string;
   metadata?: Record<string, unknown>;
   idempotencyKey: string;
+  accountId?: string;
 }
 
 export interface CreateSessionResult {
@@ -57,6 +60,14 @@ export class SessionService {
       integratorUserId: input.integratorUserId,
     });
 
+    const personal = await accountService.ensurePersonalAccount(user.id, input.integratorId);
+    let accountId = personal.id;
+    if (input.accountId) {
+      await accountService.requireAccess(user.id, input.accountId, AccountAccessRole.Viewer);
+      const account = await accountService.requireIntegratorAccount(input.integratorId, input.accountId);
+      accountId = account.id;
+    }
+
     const corridor = inferCorridor(input.amountCurrency ?? 'USD', input.corridor);
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
     const state = initialSessionState(input.direction);
@@ -65,6 +76,7 @@ export class SessionService {
     const session = await sessionsRepo.create({
       integratorId: input.integratorId,
       userId: user.id,
+      accountId,
       direction: input.direction,
       sourceAsset: input.sourceAsset,
       targetAsset: input.targetAsset,
@@ -142,19 +154,27 @@ export class SessionService {
       return null;
     }
 
-    const [user, kycProfile, namedAccount, wallets, activeQuote, activeOrder] = await Promise.all([
+    const [user, kycProfile, namedAccount, wallets, activeQuote, activeOrder, account] = await Promise.all([
       usersRepo.findById(userId),
       complianceRepo.findKycProfileByUserId(userId),
-      namedAccountsRepo.findByUserId(userId),
-      walletsRepo.findByUserId(userId),
+      namedAccountsRepo.findByAccountId(session.accountId),
+      walletsRepo.findByAccountId(session.accountId),
       quotesRepo.findActiveBySessionId(sessionId),
       ordersRepo.findBySessionId(sessionId),
+      accountsRepo.findById(session.accountId),
     ]);
 
     return toClientSessionResponse({
       session,
       clientToken,
       integratorUserId: user?.integratorUserId,
+      account: account
+        ? {
+            id: account.id,
+            type: account.type,
+            display_name: account.displayName,
+          }
+        : null,
       kyc: {
         level: kycProfile?.level ?? null,
         status: kycProfile?.status ?? null,
@@ -197,6 +217,62 @@ export class SessionService {
     reason: TransitionReason = 'manual_admin',
   ): Promise<EchoSession> {
     return sessionStateMachine.transition(sessionId, newState, reason);
+  }
+
+  async switchSessionAccount(input: {
+    sessionId: string;
+    userId: string;
+    accountId: string;
+  }): Promise<EchoSession> {
+    const session = await sessionsRepo.findById(input.sessionId);
+    if (!session || session.userId !== input.userId) {
+      throw new SessionError('session_not_found', 'Session not found', 404);
+    }
+
+    const switchable: SessionState[] = [
+      SessionState.Created,
+      SessionState.KycPending,
+      SessionState.KycApproved,
+      SessionState.Onboarding,
+      SessionState.ReadyForQuote,
+      SessionState.QuotePending,
+      SessionState.QuoteReceived,
+    ];
+    if (!switchable.includes(session.state)) {
+      throw new SessionError(
+        'account_switch_not_allowed',
+        'Account can only be switched before funding',
+        409,
+      );
+    }
+
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Viewer);
+
+    if (session.accountId === input.accountId) {
+      return session;
+    }
+
+    await quotesRepo.expireOutstandingBySessionId(session.id);
+
+    const nextSubStatus = { ...(session.subStatus ?? {}) };
+    delete nextSubStatus.wallet;
+    delete nextSubStatus.bank_link;
+    delete nextSubStatus.named_account;
+
+    const updated = await sessionsRepo.updateAccount(session.id, input.accountId, nextSubStatus);
+    await auditService.record({
+      actorType: 'user',
+      actorId: input.userId,
+      action: 'session.account_switched',
+      resourceType: 'session',
+      resourceId: session.id,
+      changes: {
+        from_account_id: session.accountId,
+        to_account_id: input.accountId,
+        state: session.state,
+      },
+    });
+    return updated;
   }
 }
 

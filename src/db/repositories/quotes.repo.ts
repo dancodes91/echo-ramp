@@ -71,6 +71,14 @@ export class QuotesRepository {
       [sessionId],
     );
   }
+
+  async expireOutstandingBySessionId(sessionId: string): Promise<void> {
+    await query(
+      `UPDATE quotes SET status = 'expired', updated_at = NOW()
+       WHERE session_id = $1 AND status IN ('pending', 'ready')`,
+      [sessionId],
+    );
+  }
 }
 
 export const quotesRepo = new QuotesRepository();

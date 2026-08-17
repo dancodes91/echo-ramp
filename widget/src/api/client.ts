@@ -18,6 +18,11 @@ export function userMessageFromProblem(problem: ApiProblem): string {
       return 'Your session has expired. Please start again from your app.';
     case 'quote_expired':
       return 'This quote has expired. Request a new quote to continue.';
+    case 'account_switch_not_allowed':
+      return 'You can only switch accounts before funding starts.';
+    case 'account_access_denied':
+    case 'insufficient_account_role':
+      return 'You do not have permission to use that account.';
     case 'compliance_blocked':
       return 'We cannot continue due to compliance requirements.';
     case 'rate_limit_exceeded':
@@ -272,5 +277,39 @@ export class ApiClient {
     return this.request<import('../types.js').TransferResponse>('GET', `/v1/client/transfers/${transferId}`, {
       idempotent: false,
     });
+  }
+
+  listAccounts() {
+    return this.request<{ accounts: import('../types.js').AccountSummary[] }>(
+      'GET',
+      '/v1/client/accounts',
+      { idempotent: false },
+    );
+  }
+
+  switchAccount(accountId: string) {
+    return this.request<import('../types.js').ClientSession>('POST', '/v1/client/session/account', {
+      body: { account_id: accountId },
+    });
+  }
+
+  listAccountWallets(accountId: string) {
+    return this.request<{ wallets: import('../types.js').ClientSession['wallets'] }>(
+      'GET',
+      `/v1/client/accounts/${accountId}/wallets`,
+      { idempotent: false },
+    );
+  }
+
+  listAccountBankLinks(accountId: string) {
+    return this.request<{
+      bank_links: Array<{
+        id: string;
+        provider: string;
+        masked_account_number: string | null;
+        institution_name: string | null;
+        status: string;
+      }>;
+    }>('GET', `/v1/client/accounts/${accountId}/bank-links`, { idempotent: false });
   }
 }

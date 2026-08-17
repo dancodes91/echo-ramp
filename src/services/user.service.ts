@@ -1,6 +1,7 @@
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { usersRepo } from '../db/repositories/users.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { accountService } from './account.service.js';
 import { AppError } from '../errors/app.error.js';
 import { EndUser, EndUserStatus, KycLevel, KycStatus } from '../types/index.js';
 
@@ -28,7 +29,9 @@ export interface UserDetailResponse {
 
 export class UserService {
   async lookupOrCreate(integratorId: string, integratorUserId: string): Promise<EndUser> {
-    return usersRepo.upsert({ integratorId, integratorUserId });
+    const user = await usersRepo.upsert({ integratorId, integratorUserId });
+    await accountService.ensurePersonalAccount(user.id, integratorId);
+    return user;
   }
 
   async getUserDetail(integratorId: string, userId: string): Promise<UserDetailResponse | null> {

@@ -14,4 +14,16 @@ describe('ApiClient messages', () => {
       }),
     ).toMatch(/expired/i);
   });
+
+  it('maps account switch rejection to user-friendly copy', () => {
+    expect(
+      userMessageFromProblem({
+        type: 'x',
+        title: 'x',
+        status: 409,
+        detail: 'x',
+        error_code: 'account_switch_not_allowed',
+      }),
+    ).toMatch(/before funding/i);
+  });
 });

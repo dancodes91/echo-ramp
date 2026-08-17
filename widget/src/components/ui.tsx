@@ -50,6 +50,10 @@ export function TextInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input className="echo-input" {...props} />;
 }
 
+export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select className="echo-select" {...props} />;
+}
+
 export function StatusBadge({
   status,
   label,

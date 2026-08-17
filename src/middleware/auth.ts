@@ -15,6 +15,7 @@ export interface AuthenticatedSession {
   sessionId: string;
   userId: string;
   integratorId: string;
+  accountId: string;
   clientTokenVersion: number;
 }
 
@@ -148,6 +149,7 @@ async function authenticateClientRequest(
       sessionId: payload.sessionId,
       userId: payload.userId,
       integratorId: payload.integratorId,
+      accountId: session.accountId,
       clientTokenVersion: payload.clientTokenVersion,
     };
   } catch {

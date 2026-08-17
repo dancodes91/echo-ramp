@@ -44,7 +44,7 @@ export const clientWalletRoutes: FastifyPluginAsync = async (app: FastifyInstanc
       throw new UnauthorizedError();
     }
 
-    const wallets = await walletService.listWallets(request.session.userId);
+    const wallets = await walletService.listWallets(request.session.accountId);
     return reply.status(200).send({
       wallets: wallets.map(toWalletResponse),
     });

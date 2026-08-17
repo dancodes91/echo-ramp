@@ -91,17 +91,17 @@ export class OrderService {
 
     const wallet = input.walletId
       ? await walletsRepo.findById(input.walletId)
-      : await walletsRepo.findPrimaryByUserId(session.userId);
+      : await walletsRepo.findPrimaryByAccountId(session.accountId);
 
-    if (!wallet || wallet.userId !== session.userId) {
+    if (!wallet || wallet.accountId !== session.accountId) {
       throw new OrderError('wallet_required', 'A destination wallet is required for on-ramp orders', 422);
     }
 
     const bankLink = input.bankLinkId
       ? await bankLinksRepo.findById(input.bankLinkId)
-      : await bankLinkService.getPrimaryLinkedAccount(session.userId);
+      : await bankLinkService.getPrimaryLinkedAccount(session.accountId);
 
-    if (!bankLink || bankLink.userId !== session.userId || bankLink.status !== 'linked') {
+    if (!bankLink || bankLink.accountId !== session.accountId || bankLink.status !== 'linked') {
       throw new OrderError('bank_link_required', 'A linked bank account is required for on-ramp funding', 422);
     }
 
@@ -218,7 +218,7 @@ export class OrderService {
     }
 
     let userWalletId: string | null = null;
-    const wallet = await walletsRepo.findPrimaryByUserId(session.userId);
+    const wallet = await walletsRepo.findPrimaryByAccountId(session.accountId);
     if (!wallet) {
       throw new OrderError('wallet_required', 'A registered wallet is required for off-ramp orders', 422);
     }
@@ -388,7 +388,7 @@ export class OrderService {
 
     const wallet = order.userWalletId
       ? await walletsRepo.findById(order.userWalletId)
-      : await walletsRepo.findPrimaryByUserId(session.userId);
+      : await walletsRepo.findPrimaryByAccountId(session.accountId);
     if (!wallet) {
       throw new OrderError('wallet_required', 'A registered wallet is required', 422);
     }
@@ -476,9 +476,9 @@ export class OrderService {
 
     const bankLink = bankLinkId
       ? await bankLinksRepo.findById(bankLinkId)
-      : await bankLinkService.getPrimaryLinkedAccount(session.userId);
+      : await bankLinkService.getPrimaryLinkedAccount(session.accountId);
 
-    if (!bankLink || bankLink.userId !== session.userId || bankLink.status !== 'linked') {
+    if (!bankLink || bankLink.accountId !== session.accountId || bankLink.status !== 'linked') {
       throw new OrderError('bank_link_required', 'A linked bank account is required for payout', 422);
     }
 

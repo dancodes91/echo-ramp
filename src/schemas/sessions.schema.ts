@@ -13,6 +13,7 @@ export const createSessionSchema = z.object({
   corridor: z.string().min(2).max(2).optional(),
   metadata: z.record(z.unknown()).optional(),
   idempotency_key: z.string().uuid().optional(),
+  account_id: z.string().uuid().optional(),
 });
 
 export const sessionIdParamsSchema = z.object({

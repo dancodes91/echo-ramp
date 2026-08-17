@@ -68,6 +68,7 @@ export interface CreateSessionApiResponse {
 
 export interface SessionDetailApiResponse extends CreateSessionApiResponse {
   integrator_user_id?: string;
+  account_id: string;
   direction: string;
   source_asset: string;
   target_asset: string;
@@ -118,6 +119,11 @@ export interface SessionActiveOrderSummary {
 }
 
 export interface ClientSessionApiResponse extends SessionDetailApiResponse {
+  account: {
+    id: string;
+    type: string;
+    display_name: string;
+  } | null;
   kyc: SessionKycSummary;
   named_account: SessionNamedAccountSummary | null;
   wallets: SessionWalletSummary[];
@@ -149,6 +155,7 @@ export function toSessionDetailResponse(
     ...toCreateSessionResponse(session, clientToken ?? ''),
     client_token: clientToken ?? '',
     integrator_user_id: integratorUserId,
+    account_id: session.accountId,
     direction: session.direction,
     source_asset: session.sourceAsset,
     target_asset: session.targetAsset,
@@ -165,6 +172,7 @@ export function toClientSessionResponse(input: {
   session: EchoSession;
   clientToken: string;
   integratorUserId?: string;
+  account?: { id: string; type: string; display_name: string } | null;
   kyc: SessionKycSummary;
   namedAccount: SessionNamedAccountSummary | null;
   wallets: UserWallet[];
@@ -173,6 +181,7 @@ export function toClientSessionResponse(input: {
 }): ClientSessionApiResponse {
   return {
     ...toSessionDetailResponse(input.session, input.clientToken, input.integratorUserId),
+    account: input.account ?? null,
     kyc: input.kyc,
     named_account: input.namedAccount,
     wallets: input.wallets.map((wallet) => ({

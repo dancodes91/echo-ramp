@@ -3,6 +3,7 @@ import { transfersRepo } from '../db/repositories/transfers.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { tryResolveRlusdNetworkConfig } from '../lib/xrpl-rlusd.js';
+import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
 import { ledgerService } from './ledger.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
@@ -10,6 +11,7 @@ import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
 import {
+  AccountAccessRole,
   EchoTransfer,
   LedgerEventType,
   SessionDirection,
@@ -67,12 +69,21 @@ export class TransferService {
 
     if (
       !sourceWallet ||
-      !destinationWallet ||
-      sourceWallet.userId !== input.userId ||
-      destinationWallet.userId !== input.userId
+      !destinationWallet
     ) {
       throw new TransferError('wallet_not_found', 'Source or destination wallet not found', 404);
     }
+
+    await accountService.requireAccess(
+      input.userId,
+      sourceWallet.accountId,
+      AccountAccessRole.Admin,
+    );
+    await accountService.requireAccess(
+      input.userId,
+      destinationWallet.accountId,
+      AccountAccessRole.Viewer,
+    );
 
     if (sourceWallet.id === destinationWallet.id) {
       throw new TransferError(
@@ -91,6 +102,8 @@ export class TransferService {
       sessionId: input.sessionId,
       sourceWalletId: sourceWallet.id,
       destinationWalletId: destinationWallet.id,
+      sourceAccountId: sourceWallet.accountId,
+      destinationAccountId: destinationWallet.accountId,
       asset: session.sourceAsset,
       amount: input.amount,
       txHash: null,
@@ -199,12 +212,13 @@ export class TransferService {
     const destinationWallet = await walletsRepo.findById(transfer.destinationWalletId);
     if (
       !sourceWallet ||
-      !destinationWallet ||
-      sourceWallet.userId !== userId ||
-      destinationWallet.userId !== userId
+      !destinationWallet
     ) {
       throw new TransferError('wallet_not_found', 'Source or destination wallet not found', 404);
     }
+
+    await accountService.requireAccess(userId, sourceWallet.accountId, AccountAccessRole.Admin);
+    await accountService.requireAccess(userId, destinationWallet.accountId, AccountAccessRole.Viewer);
 
     const resolved = tryResolveRlusdNetworkConfig();
     if (!resolved.ok) {
@@ -290,6 +304,7 @@ export async function processTransferConfirmation(input: {
 
   await ledgerService.appendEvent({
     sessionId: session.id,
+    accountId: transfer.sourceAccountId,
     eventType: LedgerEventType.InternalTransfer,
     asset: transfer.asset,
     amount: transfer.amount,
@@ -300,6 +315,8 @@ export async function processTransferConfirmation(input: {
     metadata: {
       source_wallet_id: transfer.sourceWalletId,
       destination_wallet_id: transfer.destinationWalletId,
+      source_account_id: transfer.sourceAccountId,
+      destination_account_id: transfer.destinationAccountId,
       source_address: sourceWallet.address,
       destination_address: destinationWallet.address,
       executed_by: 'user',

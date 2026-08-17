@@ -16,6 +16,7 @@ export interface AppendLedgerEventInput {
   metadata?: Record<string, unknown>;
   userId?: string | null;
   integratorId?: string | null;
+  accountId?: string | null;
   orderId?: string | null;
   transferId?: string | null;
   direction?: LedgerDirection | null;
@@ -27,12 +28,14 @@ export class LedgerService {
   async appendEvent(input: AppendLedgerEventInput): Promise<LedgerEvent> {
     let userId = input.userId ?? null;
     let integratorId = input.integratorId ?? null;
+    let accountId = input.accountId ?? null;
 
-    if ((!userId || !integratorId) && input.sessionId) {
+    if ((!userId || !integratorId || !accountId) && input.sessionId) {
       const session = await sessionsRepo.findById(input.sessionId);
       if (session) {
         userId = userId ?? session.userId;
         integratorId = integratorId ?? session.integratorId;
+        accountId = accountId ?? session.accountId;
       }
     }
 
@@ -40,6 +43,7 @@ export class LedgerService {
       sessionId: input.sessionId,
       userId,
       integratorId,
+      accountId,
       orderId: input.orderId ?? null,
       transferId: input.transferId ?? null,
       eventType: input.eventType,

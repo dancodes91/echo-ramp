@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiClient } from './api/client.js';
 import { applyTheme, emitWidgetEvent, listenForSdkInit } from './bridge/post-message.js';
 import { AutoResize } from './components/AutoResize.js';
+import { AccountSwitcher } from './components/AccountSwitcher.js';
 import { PoweredByRipple, StatusBadge, Stepper } from './components/ui.js';
 import { PalisadeWalletProvider } from './hooks/usePalisadeWallet.js';
 import { BankLinkScreen } from './screens/BankLinkScreen.js';
@@ -14,12 +15,14 @@ import { OnRampOrderScreen } from './screens/OnRampOrderScreen.js';
 import { QuoteScreen } from './screens/QuoteScreen.js';
 import { TransferScreen } from './screens/TransferScreen.js';
 import { WalletScreen } from './screens/WalletScreen.js';
+import { useAccounts } from './hooks/useAccounts.js';
 import { useSessionPoll } from './hooks/useSessionPoll.js';
 import { resolveStep, stepLabel } from './router/stepRouter.js';
 import type { InitMessage, QuoteResponse, WidgetStep } from './types.js';
 import { formatAmount } from './lib/format.js';
 import { activeQuoteToResponse } from './lib/mappers.js';
 import { stepperCurrentId, stepperForSession } from './lib/stepper.js';
+import { activeAccountLabel } from './lib/account-switcher.js';
 
 export function App() {
   return (
@@ -55,6 +58,7 @@ function AppInner() {
   }, [init, token]);
 
   const { session, error, loading, refresh } = useSessionPoll(api, Boolean(api));
+  const { accounts, refresh: refreshAccounts } = useAccounts(api);
 
   const step = useMemo(() => {
     if (!session) {
@@ -119,8 +123,27 @@ function AppInner() {
 
   const onRefresh = useCallback(async () => {
     await refresh();
+    await refreshAccounts();
     setStepOverride(null);
-  }, [refresh]);
+  }, [refresh, refreshAccounts]);
+
+  const onSwitchAccount = useCallback(
+    async (accountId: string) => {
+      if (!api) {
+        return;
+      }
+      try {
+        await api.switchAccount(accountId);
+        await onRefresh();
+      } catch (err) {
+        emitWidgetEvent({
+          type: 'error',
+          message: err instanceof Error ? err.message : 'Unable to switch account',
+        });
+      }
+    },
+    [api, onRefresh],
+  );
 
   if (!init) {
     return (
@@ -172,6 +195,8 @@ function AppInner() {
 
   const steps = stepperForSession(session);
   const currentStepId = stepperCurrentId(session, step);
+  const accountName = activeAccountLabel(session, accounts);
+  const activeAccountId = session.account?.id ?? session.account_id ?? null;
 
   return (
     <AutoResize>
@@ -193,6 +218,11 @@ function AppInner() {
               {formatAmount(session.amount)} {session.currency} · <StatusBadge status={session.state} />
             </p>
           )}
+          <AccountSwitcher
+            accounts={accounts}
+            activeAccountId={activeAccountId}
+            onSwitch={(id) => void onSwitchAccount(id)}
+          />
         </header>
 
         <Stepper steps={steps} currentId={currentStepId} />
@@ -201,12 +231,22 @@ function AppInner() {
           <KycScreen api={api} accessToken={kycToken} onComplete={() => void onRefresh()} />
         )}
         {step === 'compliance_wait' && <ComplianceWaitScreen session={session} />}
-        {step === 'bank_link' && <BankLinkScreen api={api} onDone={() => void onRefresh()} />}
-        {step === 'wallet' && <WalletScreen api={api} session={session} onDone={() => void onRefresh()} />}
+        {step === 'bank_link' && (
+          <BankLinkScreen api={api} accountName={accountName} onDone={() => void onRefresh()} />
+        )}
+        {step === 'wallet' && (
+          <WalletScreen
+            api={api}
+            session={session}
+            accountName={accountName}
+            onDone={() => void onRefresh()}
+          />
+        )}
         {step === 'quote' && (
           <QuoteScreen
             api={api}
             session={session}
+            accountName={accountName}
             onQuoteReady={(q) => {
               setQuote(q);
               setStepOverride(session.direction === 'off_ramp' ? 'order_off_ramp' : 'order_on_ramp');
@@ -219,7 +259,9 @@ function AppInner() {
         {step === 'order_on_ramp' && (
           <OnRampOrderScreen api={api} session={session} quote={quote} onRefresh={onRefresh} />
         )}
-        {step === 'transfer' && <TransferScreen api={api} session={session} onRefresh={onRefresh} />}
+        {step === 'transfer' && (
+          <TransferScreen api={api} session={session} accounts={accounts} onRefresh={onRefresh} />
+        )}
         {step === 'completed' && <CompletedScreen />}
         {step === 'failed' && <FailedScreen />}
       </div>

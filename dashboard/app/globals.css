@@ -266,6 +266,28 @@ select {
   font-size: 0.8rem;
 }
 
+.platform-topbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.platform-switcher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.platform-switcher span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.platform-switcher select {
+  min-width: 220px;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;

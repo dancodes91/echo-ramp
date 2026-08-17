@@ -9,7 +9,7 @@ export interface UserSessionContextFlags {
 }
 
 export class SessionContextRepository {
-  async loadUserFlags(userId: string): Promise<UserSessionContextFlags> {
+  async loadUserFlags(userId: string, accountId?: string): Promise<UserSessionContextFlags> {
     const [kycResult, submissionResult, namedAccountResult, walletResult, bankLinkResult] =
       await Promise.all([
         query<{ status: string }>(
@@ -23,20 +23,37 @@ export class SessionContextRepository {
            LIMIT 1`,
           [userId],
         ),
-        query<{ status: string }>(
-          `SELECT status FROM user_named_fiat_accounts WHERE user_id = $1 LIMIT 1`,
-          [userId],
-        ),
-        query<{ exists: boolean }>(
-          `SELECT EXISTS(SELECT 1 FROM user_wallets WHERE user_id = $1) AS exists`,
-          [userId],
-        ),
-        query<{ exists: boolean }>(
-          `SELECT EXISTS(
-             SELECT 1 FROM user_bank_links WHERE user_id = $1 AND status = 'linked'
-           ) AS exists`,
-          [userId],
-        ),
+        accountId
+          ? query<{ status: string }>(
+              `SELECT status FROM user_named_fiat_accounts WHERE account_id = $1 LIMIT 1`,
+              [accountId],
+            )
+          : query<{ status: string }>(
+              `SELECT status FROM user_named_fiat_accounts WHERE user_id = $1 LIMIT 1`,
+              [userId],
+            ),
+        accountId
+          ? query<{ exists: boolean }>(
+              `SELECT EXISTS(SELECT 1 FROM user_wallets WHERE account_id = $1) AS exists`,
+              [accountId],
+            )
+          : query<{ exists: boolean }>(
+              `SELECT EXISTS(SELECT 1 FROM user_wallets WHERE user_id = $1) AS exists`,
+              [userId],
+            ),
+        accountId
+          ? query<{ exists: boolean }>(
+              `SELECT EXISTS(
+                 SELECT 1 FROM user_bank_links WHERE account_id = $1 AND status = 'linked'
+               ) AS exists`,
+              [accountId],
+            )
+          : query<{ exists: boolean }>(
+              `SELECT EXISTS(
+                 SELECT 1 FROM user_bank_links WHERE user_id = $1 AND status = 'linked'
+               ) AS exists`,
+              [userId],
+            ),
       ]);
 
     const kycStatus = kycResult.rows[0]?.status;

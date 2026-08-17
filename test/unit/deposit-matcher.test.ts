@@ -22,6 +22,7 @@ function makeSession(overrides: Partial<EchoSession> = {}): EchoSession {
     id: 'sess-1',
     integratorId: 'int-1',
     userId: 'user-1',
+    accountId: 'acc-1',
     direction: SessionDirection.OffRamp,
     sourceAsset: 'RLUSD',
     targetAsset: 'USD',

@@ -1,0 +1,120 @@
+import {
+  AccountAccess,
+  AccountAccessRole,
+  AccessibleAccount,
+  AccountStatus,
+  AccountType,
+  EchoAccount,
+} from '../../types/index.js';
+import { query } from '../client.js';
+import { mapAccount, mapAccountAccess } from '../mappers.js';
+
+export class AccountsRepository {
+  async findById(id: string): Promise<EchoAccount | null> {
+    const result = await query('SELECT * FROM accounts WHERE id = $1', [id]);
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapAccount(result.rows[0]);
+  }
+
+  async findPersonalByOwner(userId: string): Promise<EchoAccount | null> {
+    const result = await query(
+      `SELECT * FROM accounts WHERE owner_user_id = $1 AND type = 'personal' LIMIT 1`,
+      [userId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapAccount(result.rows[0]);
+  }
+
+  async create(input: {
+    integratorId: string;
+    type: AccountType;
+    displayName: string;
+    ownerUserId: string;
+    status?: AccountStatus;
+  }): Promise<EchoAccount> {
+    const result = await query(
+      `INSERT INTO accounts (integrator_id, type, display_name, owner_user_id, status)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [
+        input.integratorId,
+        input.type,
+        input.displayName,
+        input.ownerUserId,
+        input.status ?? AccountStatus.Active,
+      ],
+    );
+    return mapAccount(result.rows[0]);
+  }
+
+  async listAccessibleByUserId(userId: string): Promise<AccessibleAccount[]> {
+    const result = await query(
+      `SELECT a.*, aa.role AS access_role
+       FROM accounts a
+       INNER JOIN account_access aa ON aa.account_id = a.id
+       WHERE aa.user_id = $1 AND aa.status = 'active' AND a.status <> 'closed'
+       ORDER BY a.type ASC, a.created_at ASC`,
+      [userId],
+    );
+    return result.rows.map((row) => ({
+      ...mapAccount(row),
+      role: row.access_role as AccountAccessRole,
+    }));
+  }
+}
+
+export class AccountAccessRepository {
+  async findActive(accountId: string, userId: string): Promise<AccountAccess | null> {
+    const result = await query(
+      `SELECT * FROM account_access
+       WHERE account_id = $1 AND user_id = $2 AND status = 'active'`,
+      [accountId, userId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapAccountAccess(result.rows[0]);
+  }
+
+  async grant(input: {
+    accountId: string;
+    userId: string;
+    role: AccountAccessRole;
+    grantedBy?: string | null;
+  }): Promise<AccountAccess> {
+    const result = await query(
+      `INSERT INTO account_access (account_id, user_id, role, status, granted_by)
+       VALUES ($1, $2, $3, 'active', $4)
+       ON CONFLICT (account_id, user_id) DO UPDATE SET
+         role = EXCLUDED.role,
+         status = 'active',
+         granted_at = NOW(),
+         granted_by = EXCLUDED.granted_by,
+         updated_at = NOW()
+       RETURNING *`,
+      [input.accountId, input.userId, input.role, input.grantedBy ?? null],
+    );
+    return mapAccountAccess(result.rows[0]);
+  }
+
+  async revoke(accountId: string, userId: string): Promise<AccountAccess | null> {
+    const result = await query(
+      `UPDATE account_access
+       SET status = 'revoked', updated_at = NOW()
+       WHERE account_id = $1 AND user_id = $2
+       RETURNING *`,
+      [accountId, userId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapAccountAccess(result.rows[0]);
+  }
+}
+
+export const accountsRepo = new AccountsRepository();
+export const accountAccessRepo = new AccountAccessRepository();

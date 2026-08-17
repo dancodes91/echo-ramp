@@ -44,6 +44,7 @@ export const serverSessionRoutes: FastifyPluginAsync = async (app: FastifyInstan
       corridor: body.corridor,
       metadata: body.metadata,
       idempotencyKey,
+      accountId: body.account_id,
     });
 
     return reply.status(201).send(result.responseBody);

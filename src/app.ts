@@ -14,10 +14,12 @@ import { registerRequestContext } from './middleware/request-context.js';
 import { getRedisClient } from './queue/client.js';
 
 import { serverSessionRoutes } from './api/server/sessions.js';
+import { serverAccountRoutes } from './api/server/accounts.js';
 import { serverUserRoutes } from './api/server/users.js';
 import { serverWebhookRoutes } from './api/server/webhooks.js';
 
 import { clientSessionRoutes } from './api/client/session.js';
+import { clientAccountRoutes } from './api/client/accounts.js';
 import { clientKycRoutes } from './api/client/kyc.js';
 import { clientWalletRoutes } from './api/client/wallets.js';
 import { clientBankRoutes } from './api/client/bank.js';
@@ -93,10 +95,12 @@ export async function buildApp(): Promise<FastifyInstance> {
   });
 
   await app.register(serverSessionRoutes, { prefix: '/v1/server/sessions' });
+  await app.register(serverAccountRoutes, { prefix: '/v1/server/accounts' });
   await app.register(serverUserRoutes, { prefix: '/v1/server/users' });
   await app.register(serverWebhookRoutes, { prefix: '/v1/server/webhooks' });
 
   await app.register(clientSessionRoutes, { prefix: '/v1/client/session' });
+  await app.register(clientAccountRoutes, { prefix: '/v1/client/accounts' });
   await app.register(clientKycRoutes, { prefix: '/v1/client/kyc' });
   await app.register(clientWalletRoutes, { prefix: '/v1/client/wallets' });
   await app.register(clientBankRoutes, { prefix: '/v1/client/bank' });

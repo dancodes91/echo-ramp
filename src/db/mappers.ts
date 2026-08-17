@@ -1,7 +1,9 @@
 ﻿import {
+  AccountAccess,
   AuditLog,
   CompliancePackRecord,
   ComplianceSubmission,
+  EchoAccount,
   EchoOrder,
   EchoQuote,
   EchoSession,
@@ -64,6 +66,7 @@ export function mapSession(row: QueryResultRow): EchoSession {
     id: row.id,
     integratorId: row.integrator_id,
     userId: row.user_id,
+    accountId: row.account_id,
     direction: row.direction,
     sourceAsset: row.source_asset,
     targetAsset: row.target_asset,
@@ -121,6 +124,7 @@ export function mapUserBankLink(row: QueryResultRow): UserBankLink {
   return {
     id: row.id,
     userId: row.user_id,
+    accountId: row.account_id,
     provider: row.provider,
     providerTokenEncrypted: row.provider_token_encrypted,
     providerItemId: row.provider_item_id,
@@ -138,6 +142,7 @@ export function mapUserWallet(row: QueryResultRow): UserWallet {
   return {
     id: row.id,
     userId: row.user_id,
+    accountId: row.account_id,
     address: row.address,
     chain: row.chain,
     asset: row.asset,
@@ -149,6 +154,7 @@ export function mapNamedFiatAccount(row: QueryResultRow): NamedFiatAccount {
   return {
     id: row.id,
     userId: row.user_id,
+    accountId: row.account_id,
     accountIdentifier: row.account_identifier,
     currency: row.currency,
     provider: row.provider,
@@ -209,6 +215,7 @@ export function mapLedgerEvent(row: QueryResultRow): LedgerEvent {
     sessionId: row.session_id,
     userId: row.user_id ?? null,
     integratorId: row.integrator_id ?? null,
+    accountId: row.account_id ?? null,
     orderId: row.order_id ?? null,
     transferId: row.transfer_id ?? null,
     eventType: row.event_type,
@@ -221,6 +228,33 @@ export function mapLedgerEvent(row: QueryResultRow): LedgerEvent {
     status: row.status ?? 'completed',
     metadata: row.metadata ?? {},
     createdAt: row.created_at,
+  };
+}
+
+export function mapAccount(row: QueryResultRow): EchoAccount {
+  return {
+    id: row.id,
+    integratorId: row.integrator_id,
+    type: row.type,
+    displayName: row.display_name,
+    ownerUserId: row.owner_user_id,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function mapAccountAccess(row: QueryResultRow): AccountAccess {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    userId: row.user_id,
+    role: row.role,
+    status: row.status,
+    grantedAt: row.granted_at,
+    grantedBy: row.granted_by ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 

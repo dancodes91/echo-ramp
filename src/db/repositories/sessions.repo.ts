@@ -24,6 +24,7 @@ export class SessionsRepository {
   async create(input: {
     integratorId: string;
     userId: string;
+    accountId: string;
     direction: EchoSession['direction'];
     sourceAsset: string;
     targetAsset: string;
@@ -38,15 +39,16 @@ export class SessionsRepository {
   }): Promise<EchoSession> {
     const result = await query(
       `INSERT INTO sessions (
-         integrator_id, user_id, direction, source_asset, target_asset,
+         integrator_id, user_id, account_id, direction, source_asset, target_asset,
          amount_numeric, amount_currency, state, sub_status, corridor, metadata,
          idempotency_key, expires_at
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12, $13, $14)
        RETURNING *`,
       [
         input.integratorId,
         input.userId,
+        input.accountId,
         input.direction,
         input.sourceAsset,
         input.targetAsset,
@@ -60,6 +62,24 @@ export class SessionsRepository {
         input.expiresAt,
       ],
     );
+    return mapSession(result.rows[0]);
+  }
+
+  async updateAccount(
+    id: string,
+    accountId: string,
+    subStatus: EchoSession['subStatus'],
+  ): Promise<EchoSession> {
+    const result = await query(
+      `UPDATE sessions
+       SET account_id = $2, sub_status = $3::jsonb, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, accountId, JSON.stringify(subStatus)],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Session not found: ${id}`);
+    }
     return mapSession(result.rows[0]);
   }
 
