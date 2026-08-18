@@ -1,0 +1,170 @@
+'use client';
+
+import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
+import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
+import CloseIcon from '@mui/icons-material/Close';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import SendIcon from '@mui/icons-material/Send';
+import {
+  Box,
+  Button,
+  Dialog,
+  IconButton,
+  Snackbar,
+  Stack,
+  Typography,
+} from '@mui/material';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+
+import { usePlatform } from '@/components/platform/PlatformProvider';
+import { copyText, shortAddress } from '@/lib/platformApi';
+
+import { ConnectBankButton } from './ConnectBankButton';
+import { useNativeUi } from './NativeUiContext';
+
+const TILES = [
+  { id: 'receive' as const, label: 'Receive', icon: AccountBalanceWalletIcon },
+  { id: 'send' as const, label: 'Send', icon: SendIcon },
+  { id: 'add-money' as const, label: 'Add money', icon: PaymentsIcon },
+  { id: 'connect-bank' as const, label: 'Connect bank', icon: AccountBalanceIcon },
+];
+
+export function FundsModal() {
+  const { fundsOpen, fundsView, closeFunds, openFunds, openRamp } = useNativeUi();
+  const { session, canMoveMoney, refresh, token } = usePlatform();
+  const router = useRouter();
+  const [copied, setCopied] = useState(false);
+
+  const named = session?.named_account ?? null;
+  const wallet = session?.wallets[0] ?? null;
+
+  const copy = async (value: string) => {
+    await copyText(value);
+    setCopied(true);
+  };
+
+  return (
+    <>
+      <Dialog open={fundsOpen} onClose={closeFunds} maxWidth="xs" fullWidth>
+        <Box sx={{ p: 2, minHeight: 280 }}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+            <Typography variant="h6">
+              {fundsView === 'selection' ? 'Choose an action' : fundsView.replace('-', ' ')}
+            </Typography>
+            <IconButton onClick={closeFunds} size="small">
+              <CloseIcon />
+            </IconButton>
+          </Stack>
+
+          {fundsView === 'selection' ? (
+            <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
+              {TILES.map((tile) => {
+                const Icon = tile.icon;
+                const disabled = tile.id === 'send' && !canMoveMoney;
+                return (
+                  <Box
+                    key={tile.id}
+                    component="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      if (tile.id === 'send') {
+                        closeFunds();
+                        router.push('/platform/move');
+                        return;
+                      }
+                      if (tile.id === 'add-money') {
+                        openRamp();
+                        return;
+                      }
+                      openFunds(tile.id);
+                    }}
+                    sx={{
+                      border: '1px solid',
+                      borderColor: 'divider',
+                      borderRadius: 2,
+                      bgcolor: 'transparent',
+                      color: 'text.secondary',
+                      py: 3,
+                      cursor: disabled ? 'not-allowed' : 'pointer',
+                      opacity: disabled ? 0.45 : 1,
+                      '&:hover': disabled
+                        ? undefined
+                        : { color: 'text.primary', borderColor: 'divider', bgcolor: 'action.hover' },
+                    }}
+                  >
+                    <Icon />
+                    <Typography sx={{ mt: 1, fontWeight: 700 }}>{tile.label}</Typography>
+                    {disabled ? (
+                      <Typography sx={{ fontSize: '0.7rem' }}>View only</Typography>
+                    ) : null}
+                  </Box>
+                );
+              })}
+            </Box>
+          ) : null}
+
+          {fundsView === 'receive' ? (
+            <Stack spacing={2}>
+              {named ? (
+                <Box>
+                  <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                    Echo USD account
+                  </Typography>
+                  <Typography sx={{ fontFamily: 'ui-monospace, monospace', fontWeight: 700 }}>
+                    {named.account_identifier}
+                  </Typography>
+                  <Button variant="outlined" onClick={() => void copy(named.account_identifier)}>
+                    Copy details
+                  </Button>
+                </Box>
+              ) : null}
+              {wallet ? (
+                <Box sx={{ textAlign: 'center' }}>
+                  <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mb: 1 }}>
+                    Crypto receive address
+                  </Typography>
+                  <QRCodeSVG value={wallet.address} size={140} includeMargin />
+                  <Typography sx={{ mt: 1, fontFamily: 'ui-monospace, monospace' }}>
+                    {shortAddress(wallet.address, 8)}
+                  </Typography>
+                  <Button variant="outlined" onClick={() => void copy(wallet.address)}>
+                    Copy address
+                  </Button>
+                </Box>
+              ) : null}
+              {!named && !wallet ? (
+                <Typography color="text.secondary">
+                  Open a USD account by adding money, or create an Echo wallet on Crypto.
+                </Typography>
+              ) : null}
+              <Button variant="text" onClick={() => openFunds('selection')}>
+                Back
+              </Button>
+            </Stack>
+          ) : null}
+
+          {fundsView === 'connect-bank' ? (
+            <Stack spacing={2}>
+              <Typography color="text.secondary">
+                Connect the bank you will use to send or receive fiat. You authorise each payment.
+              </Typography>
+              {token ? <ConnectBankButton token={token} onLinked={() => void refresh()} /> : null}
+              <Button variant="text" onClick={() => openFunds('selection')}>
+                Back
+              </Button>
+            </Stack>
+          ) : null}
+        </Box>
+      </Dialog>
+      <Snackbar
+        open={copied}
+        autoHideDuration={1800}
+        onClose={() => setCopied(false)}
+        message="Copied"
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      />
+    </>
+  );
+}

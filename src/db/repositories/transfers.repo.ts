@@ -39,6 +39,17 @@ export class TransfersRepository {
     return mapTransfer(result.rows[0]);
   }
 
+  async findByAccountId(accountId: string, limit = 50): Promise<EchoTransfer[]> {
+    const result = await query(
+      `SELECT * FROM transfers
+       WHERE source_account_id = $1 OR destination_account_id = $1
+       ORDER BY created_at DESC
+       LIMIT $2`,
+      [accountId, limit],
+    );
+    return result.rows.map(mapTransfer);
+  }
+
   async findBySessionId(sessionId: string): Promise<EchoTransfer | null> {
     const result = await query(
       `SELECT * FROM transfers WHERE session_id = $1 ORDER BY created_at DESC LIMIT 1`,

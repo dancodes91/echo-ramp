@@ -42,6 +42,17 @@ export class LedgerRepository {
     );
     return result.rows.map(mapLedgerEvent);
   }
+
+  async findByAccountId(accountId: string, limit = 50): Promise<LedgerEvent[]> {
+    const result = await query(
+      `SELECT * FROM ledger_events
+       WHERE account_id = $1
+       ORDER BY created_at DESC
+       LIMIT $2`,
+      [accountId, limit],
+    );
+    return result.rows.map(mapLedgerEvent);
+  }
 }
 
 export const ledgerRepo = new LedgerRepository();

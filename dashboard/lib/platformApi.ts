@@ -36,6 +36,69 @@ export interface PlatformTransfer {
   status: string;
 }
 
+export interface PlatformNamedAccount {
+  id: string;
+  account_identifier: string;
+  currency: string;
+  provider: string;
+  status: string;
+}
+
+export interface PlatformKyc {
+  level: string | null;
+  status: string | null;
+}
+
+export interface PlatformSession {
+  session_id: string;
+  account_id: string;
+  direction: string;
+  account: { id: string; type: string; display_name: string } | null;
+  kyc: PlatformKyc;
+  named_account: PlatformNamedAccount | null;
+  wallets: PlatformWallet[];
+}
+
+export interface PlatformActivityItem {
+  id: string;
+  kind: 'transfer' | 'order' | 'bank_link' | 'wallet';
+  title: string;
+  amount: string | null;
+  asset: string | null;
+  direction: 'in' | 'out' | 'neutral';
+  status: string;
+  created_at: string;
+}
+
+export interface PaymentInstructions {
+  transfer_id: string;
+  network: string;
+  ws_url: string;
+  source_address: string;
+  destination: string;
+  destination_tag: number | null;
+  memo: string | null;
+  amount: string;
+  currency: string;
+  issuer: string;
+  asset: string;
+  faucet_enabled: boolean;
+}
+
+export interface KycInitiateResult {
+  kyc_provider: string;
+  external_token: string | null;
+  applicant_id: string | null;
+  redirect_url: string | null;
+  level: string;
+}
+
+export interface KycStatusResult {
+  status: string;
+  level: string;
+  sumsub_applicant_id: string | null;
+}
+
 async function clientApi<T>(token: string, path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -68,8 +131,12 @@ export function listPlatformAccounts(token: string) {
   return clientApi<{ accounts: PlatformAccount[] }>(token, '/v1/client/accounts');
 }
 
+export function getPlatformSession(token: string) {
+  return clientApi<PlatformSession>(token, '/v1/client/session');
+}
+
 export function switchPlatformAccount(token: string, accountId: string) {
-  return clientApi<Record<string, unknown>>(token, '/v1/client/session/account', {
+  return clientApi<PlatformSession>(token, '/v1/client/session/account', {
     method: 'POST',
     body: JSON.stringify({ account_id: accountId }),
   });
@@ -93,6 +160,30 @@ export function registerPlatformWallet(token: string, address: string) {
   });
 }
 
+export function initiateBankLink(token: string) {
+  return clientApi<{ link_id: string; link_token: string; provider: string }>(
+    token,
+    '/v1/client/bank/links',
+    { method: 'POST', body: JSON.stringify({}) },
+  );
+}
+
+export function completeBankLink(
+  token: string,
+  linkId: string,
+  publicToken: string,
+  accountId?: string,
+) {
+  return clientApi<PlatformBankLink>(token, `/v1/client/bank/links/${linkId}/complete`, {
+    method: 'POST',
+    body: JSON.stringify({ public_token: publicToken, account_id: accountId }),
+  });
+}
+
+export function listPlatformActivity(token: string) {
+  return clientApi<{ items: PlatformActivityItem[] }>(token, '/v1/client/activity');
+}
+
 export function initiatePlatformTransfer(
   token: string,
   input: { source_wallet_id: string; destination_wallet_id: string; amount: string },
@@ -101,4 +192,44 @@ export function initiatePlatformTransfer(
     method: 'POST',
     body: JSON.stringify(input),
   });
+}
+
+export function getTransferPaymentInstructions(token: string, transferId: string) {
+  return clientApi<PaymentInstructions>(
+    token,
+    `/v1/client/transfers/${transferId}/payment-instructions`,
+  );
+}
+
+export function confirmPlatformTransfer(token: string, transferId: string, txHash: string) {
+  return clientApi<PlatformTransfer>(token, `/v1/client/transfers/${transferId}/confirm`, {
+    method: 'POST',
+    body: JSON.stringify({ tx_hash: txHash }),
+  });
+}
+
+export function getKycStatus(token: string) {
+  return clientApi<KycStatusResult>(token, '/v1/client/kyc/status');
+}
+
+export function initiateKyc(token: string, level = 'basic') {
+  return clientApi<KycInitiateResult>(token, '/v1/client/kyc/initiate', {
+    method: 'POST',
+    body: JSON.stringify({ level }),
+  });
+}
+
+export function canMoveMoney(role: string | undefined | null): boolean {
+  return role === 'owner' || role === 'admin';
+}
+
+export function shortAddress(value: string, size = 6): string {
+  if (value.length <= size * 2 + 1) {
+    return value;
+  }
+  return `${value.slice(0, size)}…${value.slice(-size)}`;
+}
+
+export async function copyText(value: string): Promise<void> {
+  await navigator.clipboard.writeText(value);
 }

@@ -350,4 +350,27 @@ describe('UBO accounts and access', () => {
     });
     expect(noAccess.statusCode).toBe(403);
   });
+
+  it('lists activity for the active account', async () => {
+    const created = await createSession('cust_activity');
+    const wallet = await app.inject({
+      method: 'POST',
+      url: '/v1/client/wallets',
+      headers: {
+        authorization: `Bearer ${created.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: { address: SOURCE_WALLET, chain: 'XRPL', asset: 'RLUSD' },
+    });
+    expect(wallet.statusCode).toBe(201);
+
+    const activity = await app.inject({
+      method: 'GET',
+      url: '/v1/client/activity',
+      headers: { authorization: `Bearer ${created.client_token}` },
+    });
+    expect(activity.statusCode).toBe(200);
+    const body = activity.json() as { items: Array<{ kind: string; title: string }> };
+    expect(body.items.some((item) => item.kind === 'wallet')).toBe(true);
+  });
 });

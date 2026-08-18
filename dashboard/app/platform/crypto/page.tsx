@@ -1,0 +1,623 @@
+'use client';
+
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import FingerprintIcon from '@mui/icons-material/Fingerprint';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
+import VpnKeyIcon from '@mui/icons-material/VpnKey';
+import WalletIcon from '@mui/icons-material/AccountBalanceWallet';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
+  Link as MuiLink,
+  Snackbar,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import NextLink from 'next/link';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+
+import { ActivityList } from '@/components/native/ActivityList';
+import { CopyField } from '@/components/native/CopyField';
+import { useNativeUi } from '@/components/native/NativeUiContext';
+import { PageHeader } from '@/components/native/PageHeader';
+import { usePlatform } from '@/components/platform/PlatformProvider';
+import {
+  deriveWalletStepPhase,
+  isPalisadeConfigured,
+  usePalisadeWallet,
+  walletStepHint,
+} from '@/lib/palisade';
+import {
+  listPlatformActivity,
+  registerPlatformWallet,
+  shortAddress,
+  type PlatformActivityItem,
+  type PlatformWallet,
+} from '@/lib/platformApi';
+import { isValidXrplAddress } from '@/lib/xrpl';
+import {
+  checkAccountReadiness,
+  resolveWidgetXrplConfig,
+  type AccountReadiness,
+} from '@/lib/xrpl-payment';
+
+function formatBalance(value: string | null | undefined) {
+  if (value == null || value === '') {
+    return '—';
+  }
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) {
+    return value;
+  }
+  return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+}
+
+function explorerUrl(network: string, address: string) {
+  const host = network === 'mainnet' ? 'https://livenet.xrpl.org' : 'https://testnet.xrpl.org';
+  return `${host}/accounts/${address}`;
+}
+
+function readinessLabel(readiness: AccountReadiness | null) {
+  if (!readiness) {
+    return 'Checking ledger…';
+  }
+  switch (readiness.status) {
+    case 'ready':
+      return 'Ready to receive';
+    case 'needs_activation':
+      return 'Not activated on XRPL';
+    case 'needs_funding':
+      return 'Needs XRP reserve';
+    case 'needs_trustline':
+      return 'Needs RLUSD trustline';
+    case 'error':
+      return 'Ledger unavailable';
+    default:
+      return 'Unknown';
+  }
+}
+
+function readinessColor(status: AccountReadiness['status'] | undefined): 'success' | 'warning' | 'default' {
+  if (status === 'ready') {
+    return 'success';
+  }
+  if (status === 'error') {
+    return 'default';
+  }
+  return 'warning';
+}
+
+export default function CryptoPage() {
+  const { token, session, refresh, canMoveMoney } = usePlatform();
+  const palisade = usePalisadeWallet();
+  const { openFunds } = useNativeUi();
+  const xrpl = useMemo(() => {
+    try {
+      return resolveWidgetXrplConfig();
+    } catch {
+      return resolveWidgetXrplConfig({ network: 'testnet' });
+    }
+  }, []);
+  const [manual, setManual] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [readiness, setReadiness] = useState<AccountReadiness | null>(null);
+  const [activity, setActivity] = useState<PlatformActivityItem[]>([]);
+
+  const wallets = session?.wallets ?? [];
+  const selected = wallets.find((wallet) => wallet.id === selectedId) ?? wallets[0] ?? null;
+  const connected = palisade.wallet?.Address ?? null;
+  const alreadyRegistered = connected
+    ? wallets.some((wallet) => wallet.address === connected)
+    : false;
+  const phase = deriveWalletStepPhase({
+    configured: palisade.configured,
+    status: palisade.status,
+    intent: palisade.intent,
+  });
+  const connecting = palisade.status === 'connecting';
+
+  useEffect(() => {
+    if (!selected) {
+      setReadiness(null);
+      return;
+    }
+    let cancelled = false;
+    setReadiness(null);
+    void checkAccountReadiness({
+      wsUrl: xrpl.wsUrl,
+      address: selected.address,
+      currency: xrpl.currency,
+      issuer: xrpl.issuer,
+    }).then((result) => {
+      if (!cancelled) {
+        setReadiness(result);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, xrpl.currency, xrpl.issuer, xrpl.wsUrl]);
+
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    void listPlatformActivity(token).then((result) => {
+      setActivity(
+        result.items.filter((item) => item.kind === 'wallet' || item.kind === 'transfer').slice(0, 6),
+      );
+    });
+  }, [token, session?.wallets.length]);
+
+  const register = async (address: string) => {
+    if (!token) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      if (!isValidXrplAddress(address)) {
+        throw new Error('Enter a valid XRPL address (starts with r).');
+      }
+      const wallet = await registerPlatformWallet(token, address.trim());
+      await refresh();
+      setSelectedId(wallet.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not register wallet');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const rlusd = readiness && readiness.status === 'ready' ? formatBalance(readiness.iouBalance) : '—';
+  const xrp = readiness && 'balanceXrp' in readiness ? formatBalance(readiness.balanceXrp) : '—';
+
+  return (
+    <Stack spacing={3}>
+      <PageHeader
+        title="Crypto"
+        subtitle="RLUSD on XRPL. Keys stay on your device with a passkey."
+        actions={
+          selected ? (
+            <>
+              <Button variant="outlined" onClick={() => openFunds('receive')}>
+                Receive
+              </Button>
+              <Button variant="contained" component={NextLink} href="/platform/move">
+                Send
+              </Button>
+            </>
+          ) : null
+        }
+      />
+
+      {error ? <Alert severity="error">{error}</Alert> : null}
+
+      {selected ? (
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.15fr) minmax(320px, 0.85fr)' },
+            gap: 2.5,
+          }}
+        >
+          <Stack spacing={2.5}>
+            <Card>
+              <CardContent>
+                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+                  <Stack direction="row" spacing={1.5} alignItems="center">
+                    <Box
+                      sx={{
+                        width: 44,
+                        height: 44,
+                        borderRadius: '9999px',
+                        bgcolor: 'primary.main',
+                        color: 'primary.contrastText',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <WalletIcon fontSize="small" />
+                    </Box>
+                    <Box>
+                      <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                        {selected.asset} · {selected.chain}
+                      </Typography>
+                      <Typography variant="h6" sx={{ fontVariantNumeric: 'tabular-nums', mt: 0.25 }}>
+                        {rlusd} RLUSD
+                      </Typography>
+                    </Box>
+                  </Stack>
+                  <Chip
+                    size="small"
+                    color={readinessColor(readiness?.status)}
+                    label={readinessLabel(readiness)}
+                  />
+                </Stack>
+                <Stack direction="row" spacing={3} sx={{ mt: 3 }} flexWrap="wrap">
+                  <Box>
+                    <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+                      XRP reserve
+                    </Typography>
+                    <Typography sx={{ fontWeight: 650, fontVariantNumeric: 'tabular-nums' }}>
+                      {xrp} XRP
+                    </Typography>
+                  </Box>
+                  <Box>
+                    <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+                      Network
+                    </Typography>
+                    <Typography sx={{ fontWeight: 650, textTransform: 'capitalize' }}>
+                      XRPL {xrpl.network}
+                    </Typography>
+                  </Box>
+                  <Box>
+                    <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+                      Status
+                    </Typography>
+                    <Typography sx={{ fontWeight: 650, textTransform: 'capitalize' }}>
+                      {selected.status.replace(/_/g, ' ')}
+                    </Typography>
+                  </Box>
+                </Stack>
+                {readiness?.status === 'needs_activation' ? (
+                  <Alert severity="info" sx={{ mt: 2 }}>
+                    This address is not funded on XRPL yet. Receive XRP to activate it, then RLUSD.
+                  </Alert>
+                ) : null}
+                {readiness?.status === 'needs_funding' ? (
+                  <Alert severity="info" sx={{ mt: 2 }}>
+                    Needs about {readiness.minReserveXrp} XRP reserved on-ledger before RLUSD can
+                    settle.
+                  </Alert>
+                ) : null}
+                {readiness?.status === 'needs_trustline' ? (
+                  <Alert severity="info" sx={{ mt: 2 }}>
+                    Wallet is active. An RLUSD trustline is still required before issued balance
+                    can show.
+                  </Alert>
+                ) : null}
+              </CardContent>
+            </Card>
+
+            {wallets.length > 1 ? (
+              <Card>
+                <CardContent>
+                  <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Wallets on this account</Typography>
+                  <Stack spacing={1}>
+                    {wallets.map((wallet) => (
+                      <WalletRow
+                        key={wallet.id}
+                        wallet={wallet}
+                        selected={wallet.id === selected.id}
+                        onSelect={() => setSelectedId(wallet.id)}
+                      />
+                    ))}
+                  </Stack>
+                </CardContent>
+              </Card>
+            ) : null}
+
+            <Card>
+              <CardContent>
+                <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Recent wallet activity</Typography>
+                <ActivityList items={activity} empty="No wallet activity yet." />
+              </CardContent>
+            </Card>
+          </Stack>
+
+          <Stack spacing={2.5}>
+            <Card>
+              <CardContent>
+                <Typography sx={{ fontWeight: 700 }}>Receive</Typography>
+                <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 0.5, mb: 2 }}>
+                  Send only {selected.asset} on {selected.chain} to this address.
+                </Typography>
+                <Stack alignItems="center" spacing={2}>
+                  <Box
+                    sx={{
+                      p: 1.5,
+                      bgcolor: '#FFFFFF',
+                      borderRadius: 2,
+                      border: '1px solid',
+                      borderColor: 'divider',
+                    }}
+                  >
+                    <QRCodeSVG value={selected.address} size={168} />
+                  </Box>
+                  <CopyField label="Address" value={selected.address} onCopied={() => setCopied(true)} />
+                </Stack>
+                <Button
+                  component={MuiLink}
+                  href={explorerUrl(xrpl.network, selected.address)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant="text"
+                  startIcon={<OpenInNewIcon />}
+                  sx={{ mt: 1.5 }}
+                >
+                  View on XRPL explorer
+                </Button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent>
+                <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Passkey</Typography>
+                <Stack spacing={1.25}>
+                  <Detail
+                    label="Connected device"
+                    value={connected ? shortAddress(connected, 8) : 'Not signed in'}
+                  />
+                  <Detail
+                    label="Matches this wallet"
+                    value={connected && connected === selected.address ? 'Yes' : 'No'}
+                  />
+                </Stack>
+                {connected && connected !== selected.address ? (
+                  <Alert severity="info" sx={{ mt: 1.5 }}>
+                    A different passkey is connected. Sign in with the wallet that owns this
+                    address before sending.
+                  </Alert>
+                ) : null}
+                {!connected && isPalisadeConfigured() ? (
+                  <Button
+                    sx={{ mt: 2 }}
+                    variant="outlined"
+                    disabled={connecting}
+                    onClick={() => palisade.connect('connect')}
+                  >
+                    {connecting ? 'Opening passkey…' : 'Sign in with passkey'}
+                  </Button>
+                ) : null}
+              </CardContent>
+            </Card>
+          </Stack>
+        </Box>
+      ) : (
+        <EmptyWallet
+          palisadeConfigured={palisade.configured}
+          phaseHint={walletStepHint(phase)}
+          connecting={connecting}
+          connected={connected}
+          alreadyRegistered={alreadyRegistered}
+          busy={busy}
+          canMoveMoney={canMoveMoney}
+          manual={manual}
+          onManual={setManual}
+          onCreate={() => palisade.connect('create')}
+          onConnect={() => palisade.connect('connect')}
+          onRegister={(address) => void register(address)}
+          palisadeError={palisade.error}
+        />
+      )}
+
+      <Snackbar open={copied} autoHideDuration={1800} onClose={() => setCopied(false)} message="Copied" />
+    </Stack>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <Stack direction="row" justifyContent="space-between" spacing={2}>
+      <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+        {label}
+      </Typography>
+      <Typography sx={{ fontSize: '0.85rem', fontWeight: 650 }}>{value}</Typography>
+    </Stack>
+  );
+}
+
+function WalletRow({
+  wallet,
+  selected,
+  onSelect,
+}: {
+  wallet: PlatformWallet;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <Box
+      onClick={onSelect}
+      sx={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        px: 1.5,
+        py: 1.25,
+        borderRadius: 2,
+        cursor: 'pointer',
+        border: '1px solid',
+        borderColor: selected ? 'text.primary' : 'divider',
+        bgcolor: selected ? 'action.selected' : 'transparent',
+        '&:hover': { bgcolor: 'action.hover' },
+      }}
+    >
+      <Box>
+        <Typography sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
+          {wallet.asset} · {wallet.chain}
+        </Typography>
+        <Typography
+          color="text.secondary"
+          sx={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.75rem' }}
+        >
+          {shortAddress(wallet.address, 8)}
+        </Typography>
+      </Box>
+      <Chip size="small" label={selected ? 'Selected' : wallet.status} />
+    </Box>
+  );
+}
+
+function EmptyWallet({
+  palisadeConfigured,
+  phaseHint,
+  connecting,
+  connected,
+  alreadyRegistered,
+  busy,
+  canMoveMoney,
+  manual,
+  onManual,
+  onCreate,
+  onConnect,
+  onRegister,
+  palisadeError,
+}: {
+  palisadeConfigured: boolean;
+  phaseHint: string;
+  connecting: boolean;
+  connected: string | null;
+  alreadyRegistered: boolean;
+  busy: boolean;
+  canMoveMoney: boolean;
+  manual: string;
+  onManual: (value: string) => void;
+  onCreate: () => void;
+  onConnect: () => void;
+  onRegister: (address: string) => void;
+  palisadeError: string | null;
+}) {
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.1fr) minmax(280px, 0.9fr)' },
+        gap: 2.5,
+      }}
+    >
+      <Card>
+        <CardContent>
+          <Stack spacing={2.5}>
+            <Box
+              sx={{
+                width: 48,
+                height: 48,
+                borderRadius: 2,
+                bgcolor: 'background.paperElevation',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'text.primary',
+              }}
+            >
+              <WalletIcon />
+            </Box>
+            <Box>
+              <Typography variant="h6">Create your Echo wallet</Typography>
+              <Typography color="text.secondary" sx={{ mt: 0.75 }}>
+                A non-custodial XRPL wallet for RLUSD. Echo never holds the key — you approve with
+                a passkey on this device.
+              </Typography>
+            </Box>
+            <Stack spacing={1.5}>
+              <Step
+                icon={<FingerprintIcon fontSize="small" />}
+                title="Passkey stays on device"
+                body="Create or sign in. The private key never leaves Palisade on your hardware."
+              />
+              <Step
+                icon={<VpnKeyIcon fontSize="small" />}
+                title="Register the XRPL address"
+                body="Echo stores the public address on this account so you can receive and send."
+              />
+              <Step
+                icon={<CheckCircleOutlineIcon fontSize="small" />}
+                title="Receive RLUSD"
+                body="Share the address or QR, then move value to Cash or another Echo account."
+              />
+            </Stack>
+            {palisadeConfigured ? (
+              <>
+                <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+                  {phaseHint}
+                </Typography>
+                {connected && !alreadyRegistered ? (
+                  <>
+                    <Alert severity="info">
+                      Connected {shortAddress(connected, 8)}. Register it for this account.
+                    </Alert>
+                    <Button
+                      variant="contained"
+                      disabled={busy || !canMoveMoney}
+                      onClick={() => onRegister(connected)}
+                    >
+                      {busy ? 'Registering…' : 'Register Echo wallet'}
+                    </Button>
+                  </>
+                ) : (
+                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                    <Button variant="contained" disabled={connecting} onClick={onCreate}>
+                      {connecting ? <CircularProgress size={16} color="inherit" /> : 'Create Echo wallet'}
+                    </Button>
+                    <Button variant="outlined" disabled={connecting} onClick={onConnect}>
+                      Sign in with passkey
+                    </Button>
+                  </Stack>
+                )}
+                {palisadeError ? <Alert severity="error">{palisadeError}</Alert> : null}
+              </>
+            ) : (
+              <Alert severity="info">
+                Passkeys are not configured on this origin. Register an XRPL address you already
+                control.
+              </Alert>
+            )}
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Typography sx={{ fontWeight: 700 }}>Use an existing address</Typography>
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 0.75, mb: 2 }}>
+            Advanced. Paste a classic XRPL address you control. You will still need the matching
+            key to send.
+          </Typography>
+          <Stack spacing={1.5}>
+            <TextField
+              fullWidth
+              label="XRPL address"
+              placeholder="r..."
+              value={manual}
+              onChange={(event) => onManual(event.target.value)}
+            />
+            <Button
+              variant="outlined"
+              disabled={busy || !canMoveMoney || !manual.trim()}
+              onClick={() => onRegister(manual)}
+            >
+              Register address
+            </Button>
+          </Stack>
+        </CardContent>
+      </Card>
+    </Box>
+  );
+}
+
+function Step({ icon, title, body }: { icon: ReactNode; title: string; body: string }) {
+  return (
+    <Stack direction="row" spacing={1.5} alignItems="flex-start">
+      <Box sx={{ color: 'text.secondary', mt: 0.25 }}>{icon}</Box>
+      <Box>
+        <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>{title}</Typography>
+        <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+          {body}
+        </Typography>
+      </Box>
+    </Stack>
+  );
+}

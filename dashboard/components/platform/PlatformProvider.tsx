@@ -12,9 +12,12 @@ import {
 
 import { createDevSession } from '@/lib/devApi';
 import {
+  canMoveMoney,
+  getPlatformSession,
   listPlatformAccounts,
   switchPlatformAccount,
   type PlatformAccount,
+  type PlatformSession,
 } from '@/lib/platformApi';
 
 const STORAGE_TOKEN = 'echo-platform-client-token';
@@ -24,8 +27,10 @@ interface PlatformContextValue {
   token: string | null;
   accounts: PlatformAccount[];
   activeAccount: PlatformAccount | null;
+  session: PlatformSession | null;
   loading: boolean;
   error: string | null;
+  canMoveMoney: boolean;
   refresh: () => Promise<void>;
   switchAccount: (accountId: string) => Promise<void>;
 }
@@ -43,6 +48,7 @@ export function usePlatform() {
 export function PlatformProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
+  const [session, setSession] = useState<PlatformSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,8 +73,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
     try {
       const nextToken = await ensureSession();
       setToken(nextToken);
-      const result = await listPlatformAccounts(nextToken);
-      setAccounts(result.accounts);
+      const [accountResult, sessionResult] = await Promise.all([
+        listPlatformAccounts(nextToken),
+        getPlatformSession(nextToken),
+      ]);
+      setAccounts(accountResult.accounts);
+      setSession(sessionResult);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load platform session');
     } finally {
@@ -85,10 +95,12 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       if (!token) {
         return;
       }
-      await switchPlatformAccount(token, accountId);
-      await refresh();
+      const next = await switchPlatformAccount(token, accountId);
+      setSession(next);
+      const accountResult = await listPlatformAccounts(token);
+      setAccounts(accountResult.accounts);
     },
-    [refresh, token],
+    [token],
   );
 
   const activeAccount = useMemo(
@@ -98,7 +110,17 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
 
   return (
     <PlatformContext.Provider
-      value={{ token, accounts, activeAccount, loading, error, refresh, switchAccount }}
+      value={{
+        token,
+        accounts,
+        activeAccount,
+        session,
+        loading,
+        error,
+        canMoveMoney: canMoveMoney(activeAccount?.role),
+        refresh,
+        switchAccount,
+      }}
     >
       {children}
     </PlatformContext.Provider>

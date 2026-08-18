@@ -78,6 +78,19 @@ export class OrdersRepository {
     return mapOrder(result.rows[0]);
   }
 
+  async findByAccountId(accountId: string, limit = 50): Promise<EchoOrder[]> {
+    const result = await query(
+      `SELECT o.*
+       FROM orders o
+       INNER JOIN sessions s ON s.id = o.session_id
+       WHERE s.account_id = $1
+       ORDER BY o.created_at DESC
+       LIMIT $2`,
+      [accountId, limit],
+    );
+    return result.rows.map(mapOrder);
+  }
+
   async updateComplianceStatus(
     id: string,
     complianceStatus: ComplianceCheckpointStatus,
