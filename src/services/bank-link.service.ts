@@ -7,6 +7,7 @@ import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { AppError } from '../errors/app.error.js';
 import { auditService } from './audit.service.js';
+import { accountService } from './account.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import {
   BankLinkProvider,
@@ -50,6 +51,7 @@ export class BankLinkService {
     if (!session || session.userId !== input.userId) {
       throw new BankLinkError('session_not_found', 'Session not found', 404);
     }
+    await accountService.requireActiveAccount(session.accountId);
 
     const adapter = getBankAggregatorAdapter(input.provider);
     const link = await bankLinksRepo.createPending({

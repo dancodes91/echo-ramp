@@ -1,6 +1,11 @@
 ﻿import {
   AccountAccess,
   AuditLog,
+  BusinessKybApplication,
+  BusinessKybIntent,
+  BusinessKycCountry,
+  BusinessKybRelationship,
+  BusinessKybStatus,
   CompliancePackRecord,
   ComplianceSubmission,
   EchoAccount,
@@ -101,6 +106,7 @@ export function mapCompliancePack(row: QueryResultRow): CompliancePackRecord {
   return {
     id: row.id,
     userId: row.user_id,
+    accountId: row.account_id ?? null,
     pack: row.pack ?? {},
     version: row.version,
     createdAt: row.created_at,
@@ -112,11 +118,37 @@ export function mapComplianceSubmission(row: QueryResultRow): ComplianceSubmissi
     id: row.id,
     packId: row.pack_id,
     userId: row.user_id,
+    accountId: row.account_id ?? null,
     partner: row.partner,
     externalRef: row.external_ref,
     status: row.status,
     submittedAt: row.submitted_at,
     resolvedAt: row.resolved_at,
+  };
+}
+
+export function mapBusinessKybApplication(row: QueryResultRow): BusinessKybApplication {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    applicantUserId: row.applicant_user_id,
+    legalName: row.legal_name,
+    registrationNumber: row.registration_number,
+    country: row.country as BusinessKycCountry,
+    applicantRelationship: row.applicant_relationship as BusinessKybRelationship,
+    sumsubApplicantId: row.sumsub_applicant_id ?? null,
+    sumsubExternalUserId: row.sumsub_external_user_id,
+    status: row.status as BusinessKybStatus,
+    sumsubReviewStatus: row.sumsub_review_status ?? null,
+    sumsubReviewAnswer: row.sumsub_review_answer ?? null,
+    sumsubReviewRejectType: row.sumsub_review_reject_type ?? null,
+    partnerStatus: row.partner_status,
+    productIntent: (row.product_intent ?? {}) as BusinessKybIntent,
+    rejectionReason: row.rejection_reason ?? null,
+    providerSnapshot: row.provider_snapshot ?? {},
+    version: row.version,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 

@@ -27,6 +27,7 @@ import { ActivityList } from '@/components/native/ActivityList';
 import { CopyField } from '@/components/native/CopyField';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { PageHeader } from '@/components/native/PageHeader';
+import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
   deriveWalletStepPhase,
@@ -184,6 +185,7 @@ export default function CryptoPage() {
 
   return (
     <Stack spacing={3}>
+      <PendingBusinessPanel />
       <PageHeader
         title="Crypto"
         subtitle="RLUSD on XRPL. Keys stay on your device with a passkey."

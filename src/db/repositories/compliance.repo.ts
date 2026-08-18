@@ -1,4 +1,4 @@
-import { CompliancePack } from '../../adapters/adapter.types.js';
+import { AnyCompliancePack } from '../../adapters/adapter.types.js';
 import {
   CompliancePackRecord,
   ComplianceSubmission,
@@ -53,10 +53,17 @@ export class ComplianceRepository {
     return mapKycProfile(result.rows[0]);
   }
 
-  async createPack(userId: string, pack: CompliancePack, version = 1): Promise<CompliancePackRecord> {
+  async createPack(
+    userId: string,
+    pack: AnyCompliancePack,
+    version = 1,
+    accountId?: string | null,
+  ): Promise<CompliancePackRecord> {
     const result = await query(
-      `INSERT INTO compliance_packs (user_id, pack, version) VALUES ($1, $2, $3) RETURNING *`,
-      [userId, JSON.stringify(pack), version],
+      `INSERT INTO compliance_packs (user_id, account_id, pack, version)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [userId, accountId ?? null, JSON.stringify(pack), version],
     );
     return mapCompliancePack(result.rows[0]);
   }
@@ -72,20 +79,35 @@ export class ComplianceRepository {
     return mapCompliancePack(result.rows[0]);
   }
 
+  async findLatestPackByAccountId(accountId: string): Promise<CompliancePackRecord | null> {
+    const result = await query(
+      `SELECT * FROM compliance_packs WHERE account_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [accountId],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapCompliancePack(result.rows[0]);
+  }
+
   async createSubmission(input: {
     packId: string;
     userId: string;
+    accountId?: string | null;
     partner: string;
     externalRef: string | null;
     status: ComplianceSubmissionStatus;
   }): Promise<ComplianceSubmission> {
     const result = await query(
-      `INSERT INTO compliance_submissions (pack_id, user_id, partner, external_ref, status, resolved_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO compliance_submissions (
+         pack_id, user_id, account_id, partner, external_ref, status, resolved_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
       [
         input.packId,
         input.userId,
+        input.accountId ?? null,
         input.partner,
         input.externalRef,
         input.status,

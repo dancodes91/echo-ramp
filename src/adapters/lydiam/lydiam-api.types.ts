@@ -18,6 +18,20 @@ export interface LydiamIndividualPack {
   };
 }
 
+export interface LydiamBusinessPack {
+  kind: 'business';
+  external_user_id: string;
+  external_account_id: string;
+  sumsub_applicant_id: string;
+  company: {
+    legal_name: string;
+    registration_number: string;
+    country: string;
+    applicant_relationship: string;
+    intent: Record<string, unknown>;
+  };
+}
+
 export interface LydiamComplianceSubmissionResponse {
   submission_id: string;
   external_ref: string;

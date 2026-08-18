@@ -69,6 +69,12 @@ const envSchema = z.object({
   SUMSUB_BASE_URL: z.string().url().default('https://api.sumsub.com'),
   SUMSUB_LEVEL_BASIC: z.string().default('basic-kyc-level'),
   SUMSUB_LEVEL_ADVANCED: z.string().default('advanced-kyc-level'),
+  SUMSUB_LEVEL_KYB: z.string().default('basic-kyb-level'),
+  /** Isle of Man registry/document path is unconfirmed with Sumsub; default off. */
+  KYB_ALLOW_ISLE_OF_MAN: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   SUMSUB_TOKEN_TTL_SECS: z.coerce.number().int().positive().default(600),
   DEV_SKIP_SUMSUB_WEBHOOK_SIG: z
     .enum(['true', 'false'])

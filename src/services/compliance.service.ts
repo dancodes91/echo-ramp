@@ -1,5 +1,6 @@
 import { CompliancePack } from '../adapters/adapter.types.js';
 import { getComplianceHandoffAdapter, getFiatRailsAdapter, getSumsubAdapter } from '../adapters/index.js';
+import { isCompanySumsubPayload } from '../adapters/sumsub.adapter.js';
 import { config } from '../config/index.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
@@ -7,6 +8,7 @@ import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { usersRepo } from '../db/repositories/users.repo.js';
 import { AppError } from '../errors/app.error.js';
 import { accountService } from './account.service.js';
+import { businessKybService } from './business-kyb.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { auditService } from './audit.service.js';
@@ -170,12 +172,18 @@ export class ComplianceService {
     };
   }
 
-  async provisionNamedAccountIfNeeded(userId: string, pack: CompliancePack): Promise<void> {
+  async provisionNamedAccountIfNeeded(
+    userId: string,
+    pack: CompliancePack,
+    accountId?: string,
+  ): Promise<void> {
     const user = await usersRepo.findById(userId);
     if (!user) {
       return;
     }
-    const account = await accountService.ensurePersonalAccount(userId, user.integratorId);
+    const account = accountId
+      ? await accountService.requireActiveAccount(accountId)
+      : await accountService.ensurePersonalAccount(userId, user.integratorId);
     const existing = await namedAccountsRepo.findByAccountId(account.id);
     if (existing?.status === NamedAccountStatus.Active) {
       await this.transitionAfterNamedAccountActive(userId);
@@ -281,6 +289,10 @@ export class ComplianceService {
       return { processed: false, skipped: true };
     }
 
+    if (isCompanySumsubPayload(payload)) {
+      return businessKybService.handleSumsubWebhook(payload);
+    }
+
     const body = payload as {
       type?: string;
       applicantId?: string;
@@ -304,6 +316,11 @@ export class ComplianceService {
 
     if (!userId || !applicantId) {
       throw new ComplianceError('invalid_webhook', 'Missing userId or applicantId in Sumsub webhook', 400);
+    }
+
+    const user = await usersRepo.findById(userId);
+    if (!user) {
+      return { processed: false, skipped: true };
     }
 
     await complianceRepo.upsertKycProfile({
@@ -379,10 +396,21 @@ export class ComplianceService {
       resourceId: submission.id,
       changes: {
         user_id: submission.userId,
+        account_id: submission.accountId,
         status: payload.status,
         external_ref: externalRef,
       },
     });
+
+    if (submission.accountId) {
+      const businessResult = await businessKybService.applyPartnerDecision(
+        submission.accountId,
+        payload.status,
+      );
+      if (businessResult) {
+        return;
+      }
+    }
 
     if (payload.status === ComplianceSubmissionStatus.Rejected) {
       await this.handleComplianceRejection(submission.userId, submission.id, externalRef);

@@ -1,5 +1,21 @@
-import type { CompliancePack } from '../adapter.types.js';
-import type { LydiamIndividualPack } from './lydiam-api.types.js';
+import type { BusinessCompliancePack, CompliancePack } from '../adapter.types.js';
+import type { LydiamBusinessPack, LydiamIndividualPack } from './lydiam-api.types.js';
+
+export function toLydiamBusinessCompliancePack(pack: BusinessCompliancePack): LydiamBusinessPack {
+  return {
+    kind: 'business',
+    external_user_id: pack.userId,
+    external_account_id: pack.accountId,
+    sumsub_applicant_id: pack.sumsubApplicantId,
+    company: {
+      legal_name: pack.legalName,
+      registration_number: pack.registrationNumber,
+      country: pack.country,
+      applicant_relationship: pack.applicantRelationship,
+      intent: pack.intent,
+    },
+  };
+}
 
 /** Maps Echo internal CompliancePack → Lydiam programme JSON schema (v1). */
 export function toLydiamCompliancePack(pack: CompliancePack): LydiamIndividualPack {

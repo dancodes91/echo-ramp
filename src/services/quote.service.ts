@@ -3,6 +3,7 @@ import { getRoutingAdapter } from '../adapters/index.js';
 import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { auditService } from './audit.service.js';
+import { accountService } from './account.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { EchoQuote, QuoteStatus, RoutingProvider, SessionDirection, SessionState } from '../types/index.js';
@@ -21,6 +22,7 @@ export class QuoteService {
     if (!session) {
       throw new QuoteError('session_not_found', 'Session not found', 404);
     }
+    await accountService.requireActiveAccount(session.accountId);
 
     await quotesRepo.expireStaleBySessionId(input.sessionId);
 

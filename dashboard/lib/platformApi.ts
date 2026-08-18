@@ -219,8 +219,81 @@ export function initiateKyc(token: string, level = 'basic') {
   });
 }
 
-export function canMoveMoney(role: string | undefined | null): boolean {
+export function canMoveMoney(role: string | undefined | null, status?: string | null): boolean {
+  if (status && status !== 'active') {
+    return false;
+  }
   return role === 'owner' || role === 'admin';
+}
+
+export function isPendingBusinessAccount(account: PlatformAccount | null | undefined): boolean {
+  return Boolean(account && account.type === 'business' && account.status !== 'active');
+}
+
+export interface BusinessApplication {
+  application_id: string;
+  account_id: string;
+  legal_name: string;
+  registration_number: string;
+  country: string;
+  applicant_relationship: string;
+  status: string;
+  partner_status: string;
+  product_intent: {
+    activity: string;
+    intendedUse: string[];
+    sourceOfFunds: string;
+    expectedVolume: string;
+    currencies: string[];
+    regions: string[];
+  };
+  rejection_reason: string | null;
+  can_continue: boolean;
+  can_retry: boolean;
+  created_at: string;
+  updated_at: string;
+  kyc_provider?: string;
+  external_token?: string;
+  redirect_url?: string;
+}
+
+export function applyForBusiness(
+  token: string,
+  input: {
+    legal_name: string;
+    registration_number: string;
+    country: 'GBR' | 'USA' | 'IMN';
+    applicant_relationship: 'representative' | 'director' | 'ubo';
+    activity: string;
+    intended_use: string[];
+    source_of_funds: string;
+    expected_volume: string;
+    currencies: string[];
+    regions: string[];
+  },
+) {
+  return clientApi<BusinessApplication>(token, '/v1/client/business-applications', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function getBusinessApplication(token: string, accountId: string) {
+  return clientApi<BusinessApplication>(token, `/v1/client/business-applications/${accountId}`);
+}
+
+export function getBusinessKybToken(token: string, accountId: string) {
+  return clientApi<BusinessApplication>(token, `/v1/client/business-applications/${accountId}/token`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function retryBusinessKyb(token: string, accountId: string) {
+  return clientApi<BusinessApplication>(token, `/v1/client/business-applications/${accountId}/retry`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
 }
 
 export function shortAddress(value: string, size = 6): string {

@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from '../../config/index.js';
 import { AdapterError } from '../adapter.types.js';
 import type {
+  LydiamBusinessPack,
   LydiamComplianceSubmissionResponse,
   LydiamCryptoDepositRequest,
   LydiamIndividualPack,
@@ -37,7 +38,9 @@ export class LydiamHttpClient {
     }
   }
 
-  async submitCompliancePack(pack: LydiamIndividualPack): Promise<LydiamComplianceSubmissionResponse> {
+  async submitCompliancePack(
+    pack: LydiamIndividualPack | LydiamBusinessPack,
+  ): Promise<LydiamComplianceSubmissionResponse> {
     return this.request('POST', '/v1/compliance/packs', pack);
   }
 

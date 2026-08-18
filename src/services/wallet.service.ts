@@ -3,6 +3,7 @@ import { isValidXrplClassicAddress } from '../lib/xrpl-address.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { auditService } from './audit.service.js';
+import { accountService } from './account.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { SessionDirection, SessionState, UserWallet } from '../types/index.js';
 
@@ -24,6 +25,7 @@ export class WalletService {
     if (!session || session.userId !== input.userId) {
       throw new WalletError('session_not_found', 'Session not found', 404);
     }
+    await accountService.requireActiveAccount(session.accountId);
 
     const chain = input.chain.toUpperCase();
     if (chain !== 'XRPL') {

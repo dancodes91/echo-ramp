@@ -21,6 +21,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityList } from '@/components/native/ActivityList';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { PageHeader } from '@/components/native/PageHeader';
+import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { isPalisadeConfigured, usePalisadeWallet } from '@/lib/palisade';
 import {
@@ -154,6 +155,7 @@ export default function MovePage() {
   if (step === 'choose') {
     return (
       <Stack spacing={3}>
+        <PendingBusinessPanel />
         <PageHeader
           title="Move"
           subtitle="Send between Echo accounts, receive on-chain, or add money from the ramp."

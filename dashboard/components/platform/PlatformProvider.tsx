@@ -117,7 +117,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         session,
         loading,
         error,
-        canMoveMoney: canMoveMoney(activeAccount?.role),
+        canMoveMoney: canMoveMoney(activeAccount?.role, activeAccount?.status),
         refresh,
         switchAccount,
       }}

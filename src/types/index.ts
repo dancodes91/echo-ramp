@@ -380,6 +380,7 @@ export interface UserWallet {
 export interface CompliancePackRecord {
   id: string;
   userId: string;
+  accountId: string | null;
   pack: Record<string, unknown>;
   version: number;
   createdAt: Date;
@@ -389,11 +390,65 @@ export interface ComplianceSubmission {
   id: string;
   packId: string;
   userId: string;
+  accountId: string | null;
   partner: string;
   externalRef: string | null;
   status: ComplianceSubmissionStatus;
   submittedAt: Date;
   resolvedAt: Date | null;
+}
+
+export enum BusinessKybStatus {
+  Collecting = 'collecting',
+  Submitted = 'submitted',
+  Pending = 'pending',
+  AwaitingUser = 'awaiting_user',
+  OnHold = 'on_hold',
+  RetryRequired = 'retry_required',
+  SumsubApproved = 'sumsub_approved',
+  PartnerReview = 'partner_review',
+  Approved = 'approved',
+  Rejected = 'rejected',
+}
+
+export enum BusinessKybRelationship {
+  Representative = 'representative',
+  Director = 'director',
+  Ubo = 'ubo',
+}
+
+export type BusinessKycCountry = 'GBR' | 'USA' | 'IMN';
+
+export interface BusinessKybIntent {
+  activity: string;
+  intendedUse: string[];
+  sourceOfFunds: string;
+  expectedVolume: string;
+  currencies: string[];
+  regions: string[];
+}
+
+export interface BusinessKybApplication {
+  id: string;
+  accountId: string;
+  applicantUserId: string;
+  legalName: string;
+  registrationNumber: string;
+  country: BusinessKycCountry;
+  applicantRelationship: BusinessKybRelationship;
+  sumsubApplicantId: string | null;
+  sumsubExternalUserId: string;
+  status: BusinessKybStatus;
+  sumsubReviewStatus: string | null;
+  sumsubReviewAnswer: string | null;
+  sumsubReviewRejectType: string | null;
+  partnerStatus: ComplianceSubmissionStatus;
+  productIntent: BusinessKybIntent;
+  rejectionReason: string | null;
+  providerSnapshot: Record<string, unknown>;
+  version: number;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface NamedFiatAccount {

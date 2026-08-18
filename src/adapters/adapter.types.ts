@@ -16,6 +16,7 @@ export const NOT_IMPLEMENTED =
 // ─── Compliance handoff — KYC/KYB pack to regulated partners ─────────────────
 
 export interface CompliancePack {
+  kind?: 'individual';
   userId: string;
   sumsubApplicantId: string;
   firstName: string;
@@ -27,6 +28,24 @@ export interface CompliancePack {
   postcode: string;
   country: string;
   documentType?: string;
+}
+
+export interface BusinessCompliancePack {
+  kind: 'business';
+  userId: string;
+  accountId: string;
+  sumsubApplicantId: string;
+  legalName: string;
+  registrationNumber: string;
+  country: string;
+  applicantRelationship: string;
+  intent: Record<string, unknown>;
+}
+
+export type AnyCompliancePack = CompliancePack | BusinessCompliancePack;
+
+export function isBusinessCompliancePack(pack: AnyCompliancePack): pack is BusinessCompliancePack {
+  return pack.kind === 'business';
 }
 
 export type ComplianceSubmissionStatus =
@@ -44,7 +63,7 @@ export interface ComplianceSubmissionResult {
 
 export interface ComplianceHandoffAdapter {
   readonly partner: string;
-  submitPack(pack: CompliancePack): Promise<ComplianceSubmissionResult>;
+  submitPack(pack: AnyCompliancePack): Promise<ComplianceSubmissionResult>;
   getSubmissionStatus(submissionId: string): Promise<ComplianceSubmissionResult>;
 }
 

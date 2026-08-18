@@ -6,6 +6,7 @@ import {
   AccessibleAccount,
   AccountAccess,
   AccountAccessRole,
+  AccountStatus,
   AccountType,
   EchoAccount,
 } from '../types/index.js';
@@ -100,6 +101,65 @@ export class AccountService {
         display_name: account.displayName,
       },
     });
+    return account;
+  }
+
+  async createPendingBusinessAccount(input: {
+    integratorId: string;
+    ownerUserId: string;
+    displayName: string;
+  }): Promise<EchoAccount> {
+    const owner = await usersRepo.findById(input.ownerUserId);
+    if (!owner || owner.integratorId !== input.integratorId) {
+      throw new AccountError('user_not_found', 'End user not found for this integrator', 404);
+    }
+
+    const account = await accountsRepo.create({
+      integratorId: input.integratorId,
+      type: AccountType.Business,
+      displayName: input.displayName,
+      ownerUserId: input.ownerUserId,
+      status: AccountStatus.Pending,
+    });
+    await accountAccessRepo.grant({
+      accountId: account.id,
+      userId: input.ownerUserId,
+      role: AccountAccessRole.Owner,
+      grantedBy: input.ownerUserId,
+    });
+    await auditService.record({
+      actorType: 'user',
+      actorId: input.ownerUserId,
+      action: 'account.created',
+      resourceType: 'account',
+      resourceId: account.id,
+      changes: {
+        type: account.type,
+        status: account.status,
+        owner_user_id: account.ownerUserId,
+        display_name: account.displayName,
+      },
+    });
+    return account;
+  }
+
+  async activateAccount(accountId: string): Promise<EchoAccount> {
+    return accountsRepo.updateStatus(accountId, AccountStatus.Active);
+  }
+
+  async requireActiveAccount(accountId: string): Promise<EchoAccount> {
+    const account = await accountsRepo.findById(accountId);
+    if (!account) {
+      throw new AccountError('account_not_found', 'Account not found', 404);
+    }
+    if (account.status !== AccountStatus.Active) {
+      throw new AccountError(
+        'account_not_active',
+        'This account must be fully approved before it can move money or open financial instruments',
+        422,
+        { account_id: accountId, status: account.status },
+      );
+    }
     return account;
   }
 

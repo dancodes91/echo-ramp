@@ -15,6 +15,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import { ConnectBankButton } from '@/components/native/ConnectBankButton';
+import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { copyText, listPlatformBankLinks, type PlatformBankLink } from '@/lib/platformApi';
 
@@ -44,6 +45,7 @@ export default function CashPage() {
 
   return (
     <Stack spacing={3}>
+      <PendingBusinessPanel />
       <Card>
         <CardContent>
           <Typography variant="h6">Your Echo USD account</Typography>

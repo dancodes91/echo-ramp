@@ -7,9 +7,10 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { ActivityList } from '@/components/native/ActivityList';
+import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { usePlatform } from '@/components/platform/PlatformProvider';
-import { listPlatformActivity, shortAddress, type PlatformActivityItem } from '@/lib/platformApi';
+import { isPendingBusinessAccount, listPlatformActivity, shortAddress, type PlatformActivityItem } from '@/lib/platformApi';
 
 export default function PlatformHomePage() {
   const { token, activeAccount, session, canMoveMoney } = usePlatform();
@@ -26,10 +27,12 @@ export default function PlatformHomePage() {
   const named = session?.named_account ?? null;
   const wallet = session?.wallets[0] ?? null;
   const kycOk = session?.kyc.status === 'approved';
+  const locked = isPendingBusinessAccount(activeAccount);
 
   return (
     <Stack spacing={3}>
-      {!kycOk ? (
+      <PendingBusinessPanel />
+      {!kycOk && !locked ? (
         <Alert
           severity="warning"
           action={
@@ -56,7 +59,7 @@ export default function PlatformHomePage() {
             <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mt: 0.5 }}>
               {named ? `Status · ${named.status}` : 'USD account opens when you add money.'}
             </Typography>
-            <Button sx={{ mt: 2 }} variant="contained" onClick={openRamp}>
+            <Button sx={{ mt: 2 }} variant="contained" onClick={openRamp} disabled={locked || !kycOk}>
               Add money
             </Button>
           </CardContent>
@@ -79,10 +82,10 @@ export default function PlatformHomePage() {
       </Box>
 
       <Stack direction="row" spacing={1}>
-        <Button variant="contained" onClick={() => openFunds('receive')}>
+        <Button variant="contained" onClick={() => openFunds('receive')} disabled={locked}>
           Receive
         </Button>
-        <Button variant="outlined" component={Link} href="/platform/move" disabled={!canMoveMoney}>
+        <Button variant="outlined" component={Link} href="/platform/move" disabled={!canMoveMoney || locked}>
           Send
         </Button>
         <Button variant="text" component={Link} href="/platform/cash">

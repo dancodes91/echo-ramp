@@ -3,6 +3,7 @@
 import {
   AccountBalance,
   AccountBalanceWallet,
+  Business,
   ChevronLeft,
   ChevronRight,
   Home,
@@ -201,6 +202,28 @@ export function NativeSidebar() {
           );
         })}
       </MenuList>
+      {!collapsed ? (
+        <Box sx={{ mt: 2, px: 0.5 }}>
+          <MenuItem
+            component={Link}
+            href="/platform/business/apply"
+            sx={{
+              borderRadius: 2,
+              minHeight: 44,
+              color: 'text.secondary',
+              '&:hover': { bgcolor: 'action.hover' },
+            }}
+          >
+            <ListItemIcon sx={{ minWidth: 40, color: 'inherit' }}>
+              <Business fontSize="small" />
+            </ListItemIcon>
+            <ListItemText
+              primary="Apply for Business"
+              primaryTypographyProps={{ fontWeight: 600, fontSize: '0.9rem' }}
+            />
+          </MenuItem>
+        </Box>
+      ) : null}
     </Box>
   );
 }

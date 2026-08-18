@@ -20,6 +20,7 @@ import { serverWebhookRoutes } from './api/server/webhooks.js';
 
 import { clientSessionRoutes } from './api/client/session.js';
 import { clientAccountRoutes } from './api/client/accounts.js';
+import { clientBusinessApplicationRoutes } from './api/client/business-applications.js';
 import { clientKycRoutes } from './api/client/kyc.js';
 import { clientWalletRoutes } from './api/client/wallets.js';
 import { clientBankRoutes } from './api/client/bank.js';
@@ -102,6 +103,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(clientSessionRoutes, { prefix: '/v1/client/session' });
   await app.register(clientAccountRoutes, { prefix: '/v1/client/accounts' });
+  await app.register(clientBusinessApplicationRoutes, { prefix: '/v1/client/business-applications' });
   await app.register(clientKycRoutes, { prefix: '/v1/client/kyc' });
   await app.register(clientWalletRoutes, { prefix: '/v1/client/wallets' });
   await app.register(clientBankRoutes, { prefix: '/v1/client/bank' });

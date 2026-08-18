@@ -8,9 +8,9 @@ import SearchIcon from '@mui/icons-material/Search';
 import {
   Avatar,
   Box,
+  Chip,
   IconButton,
   InputAdornment,
-  Paper,
   Popover,
   Stack,
   TextField,
@@ -87,6 +87,9 @@ export function AccountSelector() {
         <Typography sx={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: 0.4, maxWidth: 160 }} noWrap>
           {activeAccount.display_name.toUpperCase()}
         </Typography>
+        {activeAccount.status !== 'active' ? (
+          <Chip size="small" label="Pending" sx={{ height: 20, fontSize: '0.65rem' }} />
+        ) : null}
         <KeyboardArrowDownIcon fontSize="small" />
       </Box>
       <Popover
@@ -149,6 +152,9 @@ export function AccountSelector() {
                 <Typography sx={{ fontSize: '0.8rem', fontWeight: 700 }} noWrap>
                   {account.display_name.toUpperCase()}
                 </Typography>
+                {account.status !== 'active' ? (
+                  <Chip size="small" label="Pending" sx={{ height: 18, fontSize: '0.65rem', ml: 'auto' }} />
+                ) : null}
               </Box>
             );
           })}

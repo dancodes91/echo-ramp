@@ -58,6 +58,7 @@ export class TransferService {
         422,
       );
     }
+    await accountService.requireActiveAccount(session.accountId);
 
     const existing = await transfersRepo.findBySessionId(input.sessionId);
     if (existing && existing.status !== TransferStatus.Failed) {

@@ -22,6 +22,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-plaid-link": "^5.0.0",
+    "@sumsub/websdk": "^2.3.11",
     "xrpl": "^4.6.0"
   },
   "devDependencies": {

@@ -4,13 +4,14 @@ import { config } from '../config/index.js';
 import { useLydiamLiveHttp } from '../lib/adapter-mode.js';
 import {
   AdapterError,
+  AnyCompliancePack,
   ComplianceHandoffAdapter,
-  CompliancePack,
   ComplianceSubmissionResult,
+  isBusinessCompliancePack,
   NOT_IMPLEMENTED,
 } from './adapter.types.js';
 import { getLydiamHttpClient } from './lydiam/lydiam-http.client.js';
-import { mapLydiamSubmissionStatus, toLydiamCompliancePack } from './lydiam/lydiam-pack.mapper.js';
+import { mapLydiamSubmissionStatus, toLydiamBusinessCompliancePack, toLydiamCompliancePack } from './lydiam/lydiam-pack.mapper.js';
 
 const submissionStore = new Map<string, ComplianceSubmissionResult>();
 
@@ -18,13 +19,14 @@ const submissionStore = new Map<string, ComplianceSubmissionResult>();
 class LydiamComplianceStubAdapter implements ComplianceHandoffAdapter {
   readonly partner = 'lydiam';
 
-  async submitPack(_pack: CompliancePack): Promise<ComplianceSubmissionResult> {
+  async submitPack(pack: AnyCompliancePack): Promise<ComplianceSubmissionResult> {
     const submissionId = randomUUID();
     const result: ComplianceSubmissionResult = {
       submissionId,
       partner: this.partner,
       externalRef: `lydiam-stub-${submissionId.slice(0, 8)}`,
-      status: config.NODE_ENV === 'test' ? 'approved' : 'pending',
+      status:
+        isBusinessCompliancePack(pack) || config.NODE_ENV !== 'test' ? 'pending' : 'approved',
     };
     submissionStore.set(submissionId, result);
     return result;
@@ -44,8 +46,10 @@ class LydiamComplianceLiveAdapter implements ComplianceHandoffAdapter {
   readonly partner = 'lydiam';
   private readonly client = getLydiamHttpClient();
 
-  async submitPack(pack: CompliancePack): Promise<ComplianceSubmissionResult> {
-    const body = toLydiamCompliancePack(pack);
+  async submitPack(pack: AnyCompliancePack): Promise<ComplianceSubmissionResult> {
+    const body = isBusinessCompliancePack(pack)
+      ? toLydiamBusinessCompliancePack(pack)
+      : toLydiamCompliancePack(pack);
     const response = await this.client.submitCompliancePack(body);
 
     return {
@@ -84,7 +88,7 @@ export class LydiamComplianceAdapter implements ComplianceHandoffAdapter {
   readonly partner = 'lydiam';
   private readonly delegate = createComplianceAdapter();
 
-  async submitPack(pack: CompliancePack): Promise<ComplianceSubmissionResult> {
+  async submitPack(pack: AnyCompliancePack): Promise<ComplianceSubmissionResult> {
     return this.delegate.submitPack(pack);
   }
 

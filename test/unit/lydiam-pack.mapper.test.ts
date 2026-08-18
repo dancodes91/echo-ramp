@@ -4,6 +4,7 @@ import type { CompliancePack } from '../../src/adapters/adapter.types.js';
 import {
   mapLydiamComplianceStatus,
   mapLydiamSubmissionStatus,
+  toLydiamBusinessCompliancePack,
   toLydiamCompliancePack,
 } from '../../src/adapters/lydiam/lydiam-pack.mapper.js';
 
@@ -21,6 +22,24 @@ describe('lydiam-pack.mapper', () => {
     country: 'US',
     documentType: 'passport',
   };
+
+  it('maps Echo business pack to Lydiam company schema', () => {
+    const mapped = toLydiamBusinessCompliancePack({
+      kind: 'business',
+      userId: 'user-123',
+      accountId: 'acct-1',
+      sumsubApplicantId: 'company-456',
+      legalName: 'Echo Test Ltd',
+      registrationNumber: '99999999',
+      country: 'GBR',
+      applicantRelationship: 'director',
+      intent: { activity: 'payments' },
+    });
+    expect(mapped.kind).toBe('business');
+    expect(mapped.external_account_id).toBe('acct-1');
+    expect(mapped.company.legal_name).toBe('Echo Test Ltd');
+    expect(mapped.company.registration_number).toBe('99999999');
+  });
 
   it('maps Echo CompliancePack to Lydiam JSON schema', () => {
     const mapped = toLydiamCompliancePack(pack);

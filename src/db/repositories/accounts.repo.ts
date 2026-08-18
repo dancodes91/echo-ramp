@@ -65,6 +65,20 @@ export class AccountsRepository {
       role: row.access_role as AccountAccessRole,
     }));
   }
+
+  async updateStatus(id: string, status: AccountStatus): Promise<EchoAccount> {
+    const result = await query(
+      `UPDATE accounts
+       SET status = $2, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, status],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Account not found: ${id}`);
+    }
+    return mapAccount(result.rows[0]);
+  }
 }
 
 export class AccountAccessRepository {
