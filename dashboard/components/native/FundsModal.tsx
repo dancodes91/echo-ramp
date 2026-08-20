@@ -110,20 +110,36 @@ export function FundsModal() {
               {named ? (
                 <Box>
                   <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                    Echo USD account
+                    Echo USD · {named.available_balance != null ? `${named.available_balance} ${named.currency}` : named.currency}
                   </Typography>
                   <Typography sx={{ fontFamily: 'ui-monospace, monospace', fontWeight: 700 }}>
                     {named.account_identifier}
                   </Typography>
-                  <Button variant="outlined" onClick={() => void copy(named.account_identifier)}>
-                    Copy details
-                  </Button>
+                  {named.payment_reference ? (
+                    <Typography color="text.secondary" sx={{ fontSize: '0.75rem', mt: 0.5 }}>
+                      Ref · {named.payment_reference}
+                    </Typography>
+                  ) : null}
+                  <Stack direction="row" spacing={1} sx={{ mt: 1 }} flexWrap="wrap" useFlexGap>
+                    <Button variant="outlined" size="small" onClick={() => void copy(named.account_identifier)}>
+                      Copy account
+                    </Button>
+                    {named.payment_reference ? (
+                      <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={() => void copy(named.payment_reference!)}
+                      >
+                        Copy reference
+                      </Button>
+                    ) : null}
+                  </Stack>
                 </Box>
               ) : null}
               {wallet ? (
                 <Box sx={{ textAlign: 'center' }}>
                   <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mb: 1 }}>
-                    Crypto receive address
+                    Crypto receive · RLUSD on XRPL
                   </Typography>
                   <QRCodeSVG value={wallet.address} size={140} includeMargin />
                   <Typography sx={{ mt: 1, fontFamily: 'ui-monospace, monospace' }}>

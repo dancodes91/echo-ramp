@@ -38,6 +38,7 @@ const createSessionSchema = z.object({
   currency: z.string().length(3).optional(),
   corridor: z.string().optional(),
   integrator_user_id: z.string().optional(),
+  account_id: z.string().uuid().optional(),
 });
 
 /** Demo console must advance even when QUEUE_ENABLED and no worker is running. */
@@ -142,6 +143,7 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
       corridor: body.corridor,
       idempotencyKey: randomUUID(),
       metadata: { demo: true },
+      accountId: body.account_id,
     });
 
     return reply.status(201).send({

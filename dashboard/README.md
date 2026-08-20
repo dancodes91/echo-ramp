@@ -23,3 +23,5 @@ npm run dashboard        # this app :3001
 Optional Palisade on the native app: set `NEXT_PUBLIC_PALISADE_CLIENT_ID` (and related `NEXT_PUBLIC_PALISADE_*` / `NEXT_PUBLIC_XRPL_*`) in the dashboard env. Without a client id, Crypto falls back to manual XRPL registration and Move confirms with a stub hash.
 
 Person login is still the open ADR in `docs/ACCOUNTS.md`. Native pages mint a local `/v1/dev/sessions` token for `platform_ubo`.
+
+Native densify: Home/Cash show stub USD balances when a named VA is active; Activity has kind filters + detail drawer; Apps shelf (top bar) is Coming soon until Palisade EVM; mobile uses a bottom nav.

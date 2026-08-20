@@ -3,7 +3,8 @@
 import AppsIcon from '@mui/icons-material/Apps';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
-import { Box, IconButton, Stack, Typography } from '@mui/material';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { useThemeMode } from '@/theme/ThemeContext';
@@ -13,7 +14,7 @@ import { useNativeUi } from './NativeUiContext';
 import { UserMenu } from './UserMenu';
 
 export function NativeTopBar() {
-  const { openFunds } = useNativeUi();
+  const { openFunds, openApps } = useNativeUi();
   const { activeAccount } = usePlatform();
   const { mode, toggleTheme } = useThemeMode();
 
@@ -23,7 +24,7 @@ export function NativeTopBar() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        px: 3,
+        px: { xs: 2, md: 3 },
         py: 2,
         bgcolor: 'background.paper',
         borderBottom: '1px solid',
@@ -36,17 +37,32 @@ export function NativeTopBar() {
           : 'Loading account…'}
       </Typography>
       <Stack direction="row" spacing={1.25} alignItems="center">
-        <IconButton
-          onClick={() => openFunds()}
-          aria-label="Move money"
-          sx={{
-            bgcolor: 'primary.main',
-            color: 'primary.contrastText',
-            '&:hover': { bgcolor: 'primary.main', opacity: 0.88 },
-          }}
-        >
-          <AppsIcon />
-        </IconButton>
+        <Tooltip title="Move money">
+          <IconButton
+            onClick={() => openFunds()}
+            aria-label="Move money"
+            sx={{
+              bgcolor: 'primary.main',
+              color: 'primary.contrastText',
+              '&:hover': { bgcolor: 'primary.main', opacity: 0.88 },
+            }}
+          >
+            <PaymentsIcon />
+          </IconButton>
+        </Tooltip>
+        <Tooltip title="Apps">
+          <IconButton
+            onClick={openApps}
+            aria-label="Apps"
+            sx={{
+              bgcolor: 'background.paperElevation',
+              color: 'text.secondary',
+              '&:hover': { bgcolor: 'background.paperElevationHigher', color: 'text.primary' },
+            }}
+          >
+            <AppsIcon />
+          </IconButton>
+        </Tooltip>
         <AccountSelector />
         <IconButton
           aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}

@@ -5,6 +5,7 @@ import { Box, Dialog, IconButton, Typography } from '@mui/material';
 import Script from 'next/script';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { usePlatform } from '@/components/platform/PlatformProvider';
 import { API_BASE, WIDGET_BASE } from '@/lib/config';
 import { createDevSession } from '@/lib/devApi';
 import type { MountHandle } from '@/lib/types';
@@ -12,9 +13,11 @@ import type { MountHandle } from '@/lib/types';
 import { useNativeUi } from './NativeUiContext';
 
 const HOST_ID = 'echo-ramp-native';
+const PLATFORM_USER = 'platform_ubo';
 
 export function RampWidgetDialog() {
-  const { rampOpen, closeRamp } = useNativeUi();
+  const { rampOpen, rampDirection, closeRamp } = useNativeUi();
+  const { activeAccount } = usePlatform();
   const [sdkReady, setSdkReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountRef = useRef<MountHandle | null>(null);
@@ -43,10 +46,11 @@ export function RampWidgetDialog() {
       destroy();
       try {
         const created = await createDevSession({
-          direction: 'on_ramp',
+          direction: rampDirection,
           amount: '1000.00',
           currency: 'USD',
-          integrator_user_id: 'platform_ubo',
+          integrator_user_id: PLATFORM_USER,
+          account_id: activeAccount?.account_id,
         });
         if (cancelled) {
           return;
@@ -74,14 +78,16 @@ export function RampWidgetDialog() {
     return () => {
       cancelled = true;
     };
-  }, [destroy, rampOpen, sdkReady]);
+  }, [activeAccount?.account_id, destroy, rampDirection, rampOpen, sdkReady]);
+
+  const title = rampDirection === 'off_ramp' ? 'Cash out' : 'Add money';
 
   return (
     <>
       <Script src="/sdk/echo-ramp.js" onReady={() => setSdkReady(true)} />
       <Dialog open={rampOpen} onClose={closeRamp} maxWidth="sm" fullWidth>
         <Box sx={{ p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Typography variant="h6">Add money</Typography>
+          <Typography variant="h6">{title}</Typography>
           <IconButton
             onClick={() => {
               destroy();

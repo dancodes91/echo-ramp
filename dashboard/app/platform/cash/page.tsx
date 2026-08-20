@@ -1,29 +1,39 @@
 'use client';
 
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import {
   Alert,
   Box,
+  Button,
   Card,
   CardContent,
   Chip,
-  IconButton,
-  Snackbar,
   Stack,
   Typography,
 } from '@mui/material';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { ConnectBankButton } from '@/components/native/ConnectBankButton';
+import { DetailCopyRow, DetailSheet } from '@/components/native/DetailSheet';
+import { EmptyState, MoneyHero } from '@/components/native/MoneyHero';
+import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
+import { useNativeUi } from '@/components/native/NativeUiContext';
 import { usePlatform } from '@/components/platform/PlatformProvider';
-import { copyText, listPlatformBankLinks, type PlatformBankLink } from '@/lib/platformApi';
+import {
+  isPendingBusinessAccount,
+  listPlatformBankLinks,
+  type PlatformBankLink,
+} from '@/lib/platformApi';
 
 export default function CashPage() {
   const { token, session, activeAccount, refresh } = usePlatform();
+  const { openRamp } = useNativeUi();
   const [links, setLinks] = useState<PlatformBankLink[]>([]);
-  const [copied, setCopied] = useState(false);
+  const [wireOpen, setWireOpen] = useState(false);
   const named = session?.named_account ?? null;
+  const kycOk = session?.kyc.status === 'approved';
+  const locked = isPendingBusinessAccount(activeAccount);
 
   const loadLinks = async () => {
     if (!token || !activeAccount) {
@@ -38,48 +48,108 @@ export default function CashPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, activeAccount?.account_id]);
 
-  const copy = async (value: string) => {
-    await copyText(value);
-    setCopied(true);
-  };
-
   return (
     <Stack spacing={3}>
+      <PageHeader
+        title="Cash"
+        subtitle="Echo USD account, deposit details, and payout banks"
+        actions={
+          <Button
+            variant="contained"
+            onClick={() => openRamp('on_ramp')}
+            disabled={locked || !kycOk}
+          >
+            Add money
+          </Button>
+        }
+      />
+
       <PendingBusinessPanel />
-      <Card>
-        <CardContent>
-          <Typography variant="h6">Your Echo USD account</Typography>
-          {named ? (
-            <Stack spacing={1.5} sx={{ mt: 2 }}>
-              <DetailRow
+
+      {named ? (
+        <MoneyHero
+          label={`${named.currency} available`}
+          amount={named.available_balance}
+          currency={named.currency}
+          subtitle={
+            named.pending_balance && Number(named.pending_balance) > 0
+              ? `${named.pending_balance} ${named.currency} pending · ${named.status}`
+              : `Status · ${named.status}`
+          }
+          actions={
+            <>
+              <Button size="small" variant="contained" onClick={() => setWireOpen(true)}>
+                Deposit details
+              </Button>
+              <Button size="small" variant="text" component={Link} href="/platform/activity">
+                Activity
+              </Button>
+            </>
+          }
+        />
+      ) : (
+        <Card>
+          <CardContent>
+            <EmptyState
+              title="No USD account yet"
+              description={
+                kycOk
+                  ? 'Add money to provision your Echo USD virtual account. You can still connect a payout bank below.'
+                  : 'Complete identity verification first, then add money to open your Echo USD account.'
+              }
+              actionLabel={kycOk ? 'Add money' : 'Continue verification'}
+              onAction={
+                kycOk
+                  ? () => openRamp('on_ramp')
+                  : undefined
+              }
+              actionHref={kycOk ? undefined : '/platform/you'}
+            />
+          </CardContent>
+        </Card>
+      )}
+
+      {named ? (
+        <Card>
+          <CardContent>
+            <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+              <Typography variant="h6">Wire / deposit</Typography>
+              <Button size="small" onClick={() => setWireOpen(true)}>
+                Open sheet
+              </Button>
+            </Stack>
+            <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mb: 2 }}>
+              Pay into these details from your bank. Always include the payment reference.
+            </Typography>
+            <Stack spacing={0.5}>
+              <DetailCopyRow
                 label="Beneficiary"
                 value={activeAccount?.display_name ?? 'Echo account'}
-                onCopy={() => void copy(activeAccount?.display_name ?? '')}
               />
-              <DetailRow
-                label="Account / IBAN"
-                value={named.account_identifier}
-                onCopy={() => void copy(named.account_identifier)}
-              />
-              <DetailRow label="Currency" value={named.currency} />
-              <DetailRow label="Status" value={named.status} />
-              <Alert severity="warning">
-                Include the account reference when you pay in. Missing it can delay or lose the
-                deposit.
-              </Alert>
+              <DetailCopyRow label="Account / IBAN" value={named.account_identifier} mono />
+              {named.payment_reference ? (
+                <DetailCopyRow label="Payment reference" value={named.payment_reference} mono />
+              ) : null}
+              <DetailCopyRow label="Currency" value={named.currency} />
+              <DetailCopyRow label="Provider" value={named.provider} />
             </Stack>
-          ) : (
-            <Typography color="text.secondary" sx={{ mt: 2 }}>
-              USD account opens when you add money. You can still connect a payout bank below.
-            </Typography>
-          )}
-        </CardContent>
-      </Card>
+            <Alert severity="warning" sx={{ mt: 2 }}>
+              Include the payment reference when you pay in. Missing it can delay or lose the
+              deposit.
+            </Alert>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardContent>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-            <Typography variant="h6">Linked banks</Typography>
+            <Box>
+              <Typography variant="h6">Payout banks</Typography>
+              <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                Destinations for cash-out once the programme is live
+              </Typography>
+            </Box>
             {token ? (
               <ConnectBankButton
                 token={token}
@@ -91,9 +161,10 @@ export default function CashPage() {
             ) : null}
           </Stack>
           {links.length === 0 ? (
-            <Typography color="text.secondary">
-              No bank connected. You can still receive on your Echo account details.
-            </Typography>
+            <EmptyState
+              title="No bank connected"
+              description="You can still receive on your Echo account details. Connect a bank when you are ready to cash out."
+            />
           ) : (
             <Stack spacing={1.5}>
               {links.map((link) => (
@@ -124,40 +195,34 @@ export default function CashPage() {
           )}
         </CardContent>
       </Card>
-      <Snackbar
-        open={copied}
-        autoHideDuration={1800}
-        onClose={() => setCopied(false)}
-        message="Copied"
-      />
-    </Stack>
-  );
-}
 
-function DetailRow({
-  label,
-  value,
-  onCopy,
-}: {
-  label: string;
-  value: string;
-  onCopy?: () => void;
-}) {
-  return (
-    <Stack direction="row" justifyContent="space-between" alignItems="center">
-      <Box>
-        <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-          {label}
-        </Typography>
-        <Typography sx={{ fontFamily: label.includes('IBAN') ? 'ui-monospace, monospace' : 'inherit' }}>
-          {value}
-        </Typography>
-      </Box>
-      {onCopy ? (
-        <IconButton onClick={onCopy} size="small" aria-label={`Copy ${label}`}>
-          <ContentCopyIcon fontSize="small" />
-        </IconButton>
-      ) : null}
+      <DetailSheet
+        open={wireOpen}
+        onClose={() => setWireOpen(false)}
+        title="Deposit details"
+        subtitle="Use these when wiring USD into Echo"
+        footer={
+          <Alert severity="warning">
+            Always include the payment reference so the deposit can be matched.
+          </Alert>
+        }
+      >
+        {named ? (
+          <Stack spacing={0.5}>
+            <DetailCopyRow
+              label="Beneficiary"
+              value={activeAccount?.display_name ?? 'Echo account'}
+            />
+            <DetailCopyRow label="Account / IBAN" value={named.account_identifier} mono />
+            {named.payment_reference ? (
+              <DetailCopyRow label="Payment reference" value={named.payment_reference} mono />
+            ) : null}
+            <DetailCopyRow label="Currency" value={named.currency} />
+            <DetailCopyRow label="Status" value={named.status} />
+            <DetailCopyRow label="Provider" value={named.provider} />
+          </Stack>
+        ) : null}
+      </DetailSheet>
     </Stack>
   );
 }

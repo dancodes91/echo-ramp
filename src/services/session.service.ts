@@ -1,7 +1,14 @@
+import { config } from '../config/index.js';
 import { AccountAccessRole, EchoSession, SessionDirection, SessionState } from '../types/index.js';
 import { AppError } from '../errors/app.error.js';
 import { signClientToken } from '../lib/jwt.js';
-import { inferCorridor, initialSessionState, initialSubStatus, toClientSessionResponse, toCreateSessionResponse } from '../lib/session-response.js';
+import {
+  inferCorridor,
+  initialSessionState,
+  initialSubStatus,
+  toClientSessionResponse,
+  toCreateSessionResponse,
+} from '../lib/session-response.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
@@ -15,6 +22,29 @@ import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
+
+/** Believable demo balances until live BCB balance reporting exists. */
+function stubNamedAccountBalances(
+  namedAccountId: string,
+  status: string,
+): { available_balance: string | null; pending_balance: string | null } {
+  if (status !== 'active') {
+    return { available_balance: null, pending_balance: null };
+  }
+  if (config.ADAPTER_MODE !== 'stub') {
+    return { available_balance: null, pending_balance: null };
+  }
+  let hash = 0;
+  for (let i = 0; i < namedAccountId.length; i += 1) {
+    hash = (hash * 31 + namedAccountId.charCodeAt(i)) >>> 0;
+  }
+  const available = 2_500 + (hash % 47_500);
+  const pending = hash % 5 === 0 ? 250 + (hash % 750) : 0;
+  return {
+    available_balance: available.toFixed(2),
+    pending_balance: pending.toFixed(2),
+  };
+}
 
 export interface CreateSessionInput {
   integratorId: string;
@@ -186,6 +216,10 @@ export class SessionService {
             currency: namedAccount.currency,
             provider: namedAccount.provider,
             status: namedAccount.status,
+            ...stubNamedAccountBalances(namedAccount.id, namedAccount.status),
+            payment_reference:
+              namedAccount.bcbCorrelationId ??
+              `ECHO-${namedAccount.id.replace(/-/g, '').slice(0, 10).toUpperCase()}`,
           }
         : null,
       wallets,

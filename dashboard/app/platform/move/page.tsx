@@ -4,6 +4,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CallReceivedIcon from '@mui/icons-material/CallReceived';
 import NorthEastIcon from '@mui/icons-material/NorthEast';
 import PaymentsIcon from '@mui/icons-material/Payments';
+import SouthWestIcon from '@mui/icons-material/SouthWest';
 import {
   Alert,
   Box,
@@ -22,6 +23,7 @@ import { ActivityList } from '@/components/native/ActivityList';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
+import { StatusDrawer } from '@/components/native/StatusDrawer';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { isPalisadeConfigured, usePalisadeWallet } from '@/lib/palisade';
 import {
@@ -57,7 +59,9 @@ export default function MovePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [lastTxHash, setLastTxHash] = useState<string | null>(null);
   const [activity, setActivity] = useState<PlatformActivityItem[]>([]);
+  const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
 
   const others = accounts.filter((account) => account.account_id !== activeAccount?.account_id);
   const destAccount = others.find((account) => account.account_id === destAccountId) ?? others[0] ?? null;
@@ -136,6 +140,7 @@ export default function MovePage() {
         hash = approved.transactionId?.trim() || hash;
       }
       const confirmed = await confirmPlatformTransfer(token, transfer.transfer_id, hash);
+      setLastTxHash(confirmed.tx_hash ?? hash);
       setSuccess(confirmed.status.replace(/_/g, ' '));
       await refresh();
     } catch (err) {
@@ -149,6 +154,7 @@ export default function MovePage() {
     setStep('choose');
     setError(null);
     setSuccess(null);
+    setLastTxHash(null);
     setBusy(false);
   };
 
@@ -158,12 +164,12 @@ export default function MovePage() {
         <PendingBusinessPanel />
         <PageHeader
           title="Move"
-          subtitle="Send between Echo accounts, receive on-chain, or add money from the ramp."
+          subtitle="Send between Echo accounts, receive, add money, or cash out."
         />
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' },
+            gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(4, minmax(0, 1fr))' },
             gap: 2,
           }}
         >
@@ -191,11 +197,19 @@ export default function MovePage() {
             title="Add money"
             body="Fund this account through the Echo ramp widget."
             action="Open ramp"
-            onClick={openRamp}
+            onClick={() => openRamp('on_ramp')}
+          />
+          <ActionTile
+            icon={<SouthWestIcon />}
+            title="Cash out"
+            body="Convert RLUSD to fiat via the off-ramp widget."
+            action="Open off-ramp"
+            disabled={!canMoveMoney}
+            onClick={() => openRamp('off_ramp')}
           />
         </Box>
         {!canMoveMoney ? (
-          <Alert severity="warning">View-only access cannot send. Ask an owner to grant admin.</Alert>
+          <Alert severity="warning">View-only access cannot send or cash out. Ask an owner to grant admin.</Alert>
         ) : null}
         <Card>
           <CardContent>
@@ -205,9 +219,19 @@ export default function MovePage() {
                 View all
               </Button>
             </Stack>
-            <ActivityList items={activity} empty="No sends or adds yet for this account." />
+            <ActivityList
+              items={activity}
+              emptyTitle="No sends or adds yet"
+              emptyDescription="Intergroup transfers and ramp orders for this account appear here."
+              onSelect={setSelectedActivity}
+            />
           </CardContent>
         </Card>
+        <StatusDrawer
+          open={Boolean(selectedActivity)}
+          onClose={() => setSelectedActivity(null)}
+          item={selectedActivity}
+        />
       </Stack>
     );
   }
@@ -226,16 +250,20 @@ export default function MovePage() {
               {amount.trim()} RLUSD from {activeAccount?.display_name} to {destAccount?.display_name}.
             </Typography>
             <Stack spacing={1.5} sx={{ mb: 3 }}>
-              <ReceiptRow label="Amount" value={`${amount.trim()} RLUSD`} />
+              <ReceiptRow label="You sent" value={`${amount.trim()} RLUSD`} />
+              <ReceiptRow label="Network fee" value="0.00 RLUSD (XRP paid at signing)" />
+              <ReceiptRow label="Net" value={`${amount.trim()} RLUSD`} />
               <ReceiptRow label="From" value={activeAccount?.display_name ?? '—'} />
               <ReceiptRow label="To" value={destAccount?.display_name ?? '—'} />
               <ReceiptRow label="Network" value="XRPL · RLUSD" />
+              {lastTxHash ? <ReceiptRow label="Tx hash" value={shortAddress(lastTxHash, 10)} /> : null}
             </Stack>
             <Stack direction="row" spacing={1}>
               <Button
                 variant="contained"
                 onClick={() => {
                   setSuccess(null);
+                  setLastTxHash(null);
                   setError(null);
                   setStep('send');
                 }}
@@ -366,6 +394,8 @@ export default function MovePage() {
             <CardContent>
               <Stack spacing={1.5}>
                 <ReceiptRow label="You send" value={`${amount.trim()} RLUSD`} />
+                <ReceiptRow label="Network fee" value="0.00 RLUSD (XRP at signing)" />
+                <ReceiptRow label="They receive" value={`${amount.trim()} RLUSD`} />
                 <ReceiptRow label="From" value={activeAccount?.display_name ?? '—'} />
                 <ReceiptRow
                   label="From wallet"
@@ -377,7 +407,6 @@ export default function MovePage() {
                   value={destWallet ? shortAddress(destWallet.address, 8) : 'None'}
                 />
                 <ReceiptRow label="Network" value="XRPL · RLUSD" />
-                <ReceiptRow label="Network fee" value="Paid in XRP at signing" />
               </Stack>
             </CardContent>
           </Card>

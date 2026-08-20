@@ -42,6 +42,9 @@ export interface PlatformNamedAccount {
   currency: string;
   provider: string;
   status: string;
+  available_balance: string | null;
+  pending_balance: string | null;
+  payment_reference: string | null;
 }
 
 export interface PlatformKyc {
@@ -68,6 +71,9 @@ export interface PlatformActivityItem {
   direction: 'in' | 'out' | 'neutral';
   status: string;
   created_at: string;
+  reference?: string | null;
+  counterparty_label?: string | null;
+  explorer_url?: string | null;
 }
 
 export interface PaymentInstructions {

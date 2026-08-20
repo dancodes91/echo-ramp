@@ -25,9 +25,11 @@ import { QRCodeSVG } from 'qrcode.react';
 
 import { ActivityList } from '@/components/native/ActivityList';
 import { CopyField } from '@/components/native/CopyField';
-import { useNativeUi } from '@/components/native/NativeUiContext';
+import { DetailCopyRow, DetailLinkRow, DetailSheet } from '@/components/native/DetailSheet';
+import { MoneyHero } from '@/components/native/MoneyHero';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
+import { StatusDrawer } from '@/components/native/StatusDrawer';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
   deriveWalletStepPhase,
@@ -98,7 +100,6 @@ function readinessColor(status: AccountReadiness['status'] | undefined): 'succes
 export default function CryptoPage() {
   const { token, session, refresh, canMoveMoney } = usePlatform();
   const palisade = usePalisadeWallet();
-  const { openFunds } = useNativeUi();
   const xrpl = useMemo(() => {
     try {
       return resolveWidgetXrplConfig();
@@ -113,6 +114,8 @@ export default function CryptoPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [readiness, setReadiness] = useState<AccountReadiness | null>(null);
   const [activity, setActivity] = useState<PlatformActivityItem[]>([]);
+  const [receiveOpen, setReceiveOpen] = useState(false);
+  const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
 
   const wallets = session?.wallets ?? [];
   const selected = wallets.find((wallet) => wallet.id === selectedId) ?? wallets[0] ?? null;
@@ -180,7 +183,7 @@ export default function CryptoPage() {
     }
   };
 
-  const rlusd = readiness && readiness.status === 'ready' ? formatBalance(readiness.iouBalance) : '—';
+  const rlusdRaw = readiness && readiness.status === 'ready' ? readiness.iouBalance : null;
   const xrp = readiness && 'balanceXrp' in readiness ? formatBalance(readiness.balanceXrp) : '—';
 
   return (
@@ -192,7 +195,7 @@ export default function CryptoPage() {
         actions={
           selected ? (
             <>
-              <Button variant="outlined" onClick={() => openFunds('receive')}>
+              <Button variant="outlined" onClick={() => setReceiveOpen(true)}>
                 Receive
               </Button>
               <Button variant="contained" component={NextLink} href="/platform/move">
@@ -214,84 +217,61 @@ export default function CryptoPage() {
           }}
         >
           <Stack spacing={2.5}>
-            <Card>
-              <CardContent>
-                <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
-                  <Stack direction="row" spacing={1.5} alignItems="center">
-                    <Box
-                      sx={{
-                        width: 44,
-                        height: 44,
-                        borderRadius: '9999px',
-                        bgcolor: 'primary.main',
-                        color: 'primary.contrastText',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      <WalletIcon fontSize="small" />
-                    </Box>
-                    <Box>
-                      <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                        {selected.asset} · {selected.chain}
-                      </Typography>
-                      <Typography variant="h6" sx={{ fontVariantNumeric: 'tabular-nums', mt: 0.25 }}>
-                        {rlusd} RLUSD
-                      </Typography>
-                    </Box>
-                  </Stack>
+            <MoneyHero
+              label={`${selected.asset} · ${selected.chain}`}
+              amount={rlusdRaw}
+              currency="RLUSD"
+              icon={<WalletIcon color="primary" fontSize="small" />}
+              subtitle={`XRP reserve ${xrp} · XRPL ${xrpl.network} · ${readinessLabel(readiness)}`}
+              actions={
+                <>
+                  <Button size="small" variant="contained" onClick={() => setReceiveOpen(true)}>
+                    Receive
+                  </Button>
+                  <Button size="small" variant="outlined" component={NextLink} href="/platform/move">
+                    Send
+                  </Button>
                   <Chip
                     size="small"
                     color={readinessColor(readiness?.status)}
                     label={readinessLabel(readiness)}
                   />
-                </Stack>
-                <Stack direction="row" spacing={3} sx={{ mt: 3 }} flexWrap="wrap">
-                  <Box>
-                    <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-                      XRP reserve
-                    </Typography>
-                    <Typography sx={{ fontWeight: 650, fontVariantNumeric: 'tabular-nums' }}>
-                      {xrp} XRP
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-                      Network
-                    </Typography>
-                    <Typography sx={{ fontWeight: 650, textTransform: 'capitalize' }}>
-                      XRPL {xrpl.network}
-                    </Typography>
-                  </Box>
-                  <Box>
-                    <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-                      Status
-                    </Typography>
-                    <Typography sx={{ fontWeight: 650, textTransform: 'capitalize' }}>
-                      {selected.status.replace(/_/g, ' ')}
-                    </Typography>
-                  </Box>
-                </Stack>
-                {readiness?.status === 'needs_activation' ? (
-                  <Alert severity="info" sx={{ mt: 2 }}>
-                    This address is not funded on XRPL yet. Receive XRP to activate it, then RLUSD.
-                  </Alert>
-                ) : null}
-                {readiness?.status === 'needs_funding' ? (
-                  <Alert severity="info" sx={{ mt: 2 }}>
-                    Needs about {readiness.minReserveXrp} XRP reserved on-ledger before RLUSD can
-                    settle.
-                  </Alert>
-                ) : null}
-                {readiness?.status === 'needs_trustline' ? (
-                  <Alert severity="info" sx={{ mt: 2 }}>
-                    Wallet is active. An RLUSD trustline is still required before issued balance
-                    can show.
-                  </Alert>
-                ) : null}
-              </CardContent>
-            </Card>
+                </>
+              }
+            />
+
+            {readiness?.status === 'needs_activation' ? (
+              <Alert
+                severity="info"
+                action={
+                  <Button color="inherit" size="small" onClick={() => setReceiveOpen(true)}>
+                    Show address
+                  </Button>
+                }
+              >
+                This address is not funded on XRPL yet. Receive a small amount of XRP to activate
+                it, then RLUSD.
+              </Alert>
+            ) : null}
+            {readiness?.status === 'needs_funding' ? (
+              <Alert severity="info">
+                Needs about {readiness.minReserveXrp} XRP reserved on-ledger before RLUSD can settle.
+                Receive XRP first, then return here.
+              </Alert>
+            ) : null}
+            {readiness?.status === 'needs_trustline' ? (
+              <Alert
+                severity="info"
+                action={
+                  <Button color="inherit" size="small" component={NextLink} href="/platform/move">
+                    Continue on Move
+                  </Button>
+                }
+              >
+                Wallet is active. Set an RLUSD trustline (via Palisade on Move / off-ramp) before
+                issued balance can show.
+              </Alert>
+            ) : null}
 
             {wallets.length > 1 ? (
               <Card>
@@ -314,7 +294,12 @@ export default function CryptoPage() {
             <Card>
               <CardContent>
                 <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Recent wallet activity</Typography>
-                <ActivityList items={activity} empty="No wallet activity yet." />
+                <ActivityList
+                  items={activity}
+                  emptyTitle="No wallet activity yet"
+                  emptyDescription="Transfers and wallet registrations for this account appear here."
+                  onSelect={setSelectedActivity}
+                />
               </CardContent>
             </Card>
           </Stack>
@@ -340,17 +325,21 @@ export default function CryptoPage() {
                   </Box>
                   <CopyField label="Address" value={selected.address} onCopied={() => setCopied(true)} />
                 </Stack>
-                <Button
-                  component={MuiLink}
-                  href={explorerUrl(xrpl.network, selected.address)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  variant="text"
-                  startIcon={<OpenInNewIcon />}
-                  sx={{ mt: 1.5 }}
-                >
-                  View on XRPL explorer
-                </Button>
+                <Stack direction="row" spacing={1} sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
+                  <Button variant="outlined" size="small" onClick={() => setReceiveOpen(true)}>
+                    Open receive sheet
+                  </Button>
+                  <Button
+                    component={MuiLink}
+                    href={explorerUrl(xrpl.network, selected.address)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="text"
+                    startIcon={<OpenInNewIcon />}
+                  >
+                    Explorer
+                  </Button>
+                </Stack>
               </CardContent>
             </Card>
 
@@ -404,6 +393,50 @@ export default function CryptoPage() {
           palisadeError={palisade.error}
         />
       )}
+
+      <DetailSheet
+        open={receiveOpen && Boolean(selected)}
+        onClose={() => setReceiveOpen(false)}
+        title="Receive RLUSD"
+        subtitle="Only send RLUSD on XRPL to this address"
+        footer={
+          <Alert severity="warning">
+            Wrong network or asset can permanently lose funds. Double-check XRPL + RLUSD.
+          </Alert>
+        }
+      >
+        {selected ? (
+          <Stack spacing={2} alignItems="center">
+            <Box
+              sx={{
+                p: 1.5,
+                bgcolor: '#FFFFFF',
+                borderRadius: 2,
+                border: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
+              <QRCodeSVG value={selected.address} size={180} />
+            </Box>
+            <Box sx={{ width: '100%' }}>
+              <DetailCopyRow label="Address" value={selected.address} mono />
+              <DetailCopyRow label="Asset" value={selected.asset} />
+              <DetailCopyRow label="Network" value={`XRPL ${xrpl.network}`} />
+              <DetailLinkRow
+                label="Explorer"
+                href={explorerUrl(xrpl.network, selected.address)}
+                text="Open account on XRPL explorer"
+              />
+            </Box>
+          </Stack>
+        ) : null}
+      </DetailSheet>
+
+      <StatusDrawer
+        open={Boolean(selectedActivity)}
+        onClose={() => setSelectedActivity(null)}
+        item={selectedActivity}
+      />
 
       <Snackbar open={copied} autoHideDuration={1800} onClose={() => setCopied(false)} message="Copied" />
     </Stack>

@@ -1,9 +1,22 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { Alert, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Stack,
+  Typography,
+} from '@mui/material';
+import Link from 'next/link';
+import { useEffect, useState, type ReactNode } from 'react';
 
+import { PageHeader } from '@/components/native/PageHeader';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { getKycStatus, initiateKyc, type KycStatusResult } from '@/lib/platformApi';
 
@@ -17,9 +30,11 @@ export default function YouPage() {
     if (!token) {
       return;
     }
-    void getKycStatus(token).then(setKyc).catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Could not load KYC status');
-    });
+    void getKycStatus(token)
+      .then(setKyc)
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Could not load KYC status');
+      });
   }, [token]);
 
   const start = async () => {
@@ -44,30 +59,58 @@ export default function YouPage() {
   const status = kyc?.status ?? session?.kyc.status ?? 'pending';
 
   return (
-    <Card>
-      <CardContent>
-        <Typography variant="h6" sx={{ mb: 2 }}>
-          You
-        </Typography>
-        <Stack spacing={2}>
-          <Row label="Session" value={session?.session_id ?? '—'} />
-          <Row label="Person KYC">
-            <Chip size="small" label={status} color={status === 'approved' ? 'success' : 'warning'} />
-          </Row>
-          <Row label="Level" value={kyc?.level ?? session?.kyc.level ?? 'basic'} />
+    <Stack spacing={3}>
+      <PageHeader title="You" subtitle="Identity and verification for this Echo person" />
+
+      <Card>
+        <CardContent>
+          <Stack spacing={2}>
+            <Row label="Email">
+              <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
+                Sign-in email arrives with Cognito magic links
+              </Typography>
+            </Row>
+            <Row label="Person KYC">
+              <Chip
+                size="small"
+                label={status.replace(/_/g, ' ')}
+                color={status === 'approved' ? 'success' : 'warning'}
+              />
+            </Row>
+            <Row label="Level" value={kyc?.level ?? session?.kyc.level ?? 'basic'} />
+            <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+              Wallet passkeys are managed on <Link href="/platform/crypto">Crypto</Link> — not as a
+              separate Echo login yet.
+            </Typography>
+            {status !== 'approved' ? (
+              <Button variant="contained" disabled={busy} onClick={() => void start()}>
+                Continue verification
+              </Button>
+            ) : (
+              <Alert severity="success">
+                Identity verified. You can open cash and business accounts.
+              </Alert>
+            )}
+            {error ? <Alert severity="error">{error}</Alert> : null}
+          </Stack>
+        </CardContent>
+      </Card>
+
+      <Accordion
+        disableGutters
+        elevation={0}
+        sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2 }}
+      >
+        <AccordionSummary expandIcon={<ExpandMoreIcon />}>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            Passkeys for the Echo wallet are created with Palisade on the Crypto page — not as a
-            separate Echo login yet.
+            Developer details
           </Typography>
-          {status !== 'approved' ? (
-            <Button variant="contained" disabled={busy} onClick={() => void start()}>
-              Continue verification
-            </Button>
-          ) : null}
-          {error ? <Alert severity="error">{error}</Alert> : null}
-        </Stack>
-      </CardContent>
-    </Card>
+        </AccordionSummary>
+        <AccordionDetails>
+          <Row label="Session id" value={session?.session_id ?? '—'} />
+        </AccordionDetails>
+      </Accordion>
+    </Stack>
   );
 }
 
@@ -81,9 +124,13 @@ function Row({
   children?: ReactNode;
 }) {
   return (
-    <Stack direction="row" justifyContent="space-between" alignItems="center">
+    <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
       <Typography color="text.secondary">{label}</Typography>
-      {children ?? <Typography sx={{ fontFamily: 'ui-monospace, monospace' }}>{value}</Typography>}
+      {children ?? (
+        <Typography sx={{ fontFamily: 'ui-monospace, monospace', wordBreak: 'break-all' }}>
+          {value}
+        </Typography>
+      )}
     </Stack>
   );
 }

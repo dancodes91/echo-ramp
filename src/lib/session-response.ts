@@ -91,6 +91,11 @@ export interface SessionNamedAccountSummary {
   currency: string;
   provider: string;
   status: string;
+  /** Stub/demo balances until live BCB reporting exists. */
+  available_balance: string | null;
+  pending_balance: string | null;
+  /** Include when paying in so the deposit matches this VA. */
+  payment_reference: string | null;
 }
 
 export interface SessionWalletSummary {

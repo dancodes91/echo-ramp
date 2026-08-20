@@ -1,9 +1,11 @@
+import { config } from '../config/index.js';
 import { AccountAccessRole } from '../types/index.js';
 import { accountService } from './account.service.js';
 import { bankLinksRepo } from '../db/repositories/bank-links.repo.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
 import { transfersRepo } from '../db/repositories/transfers.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { accountsRepo } from '../db/repositories/accounts.repo.js';
 
 export type ActivityKind = 'transfer' | 'order' | 'bank_link' | 'wallet';
 export type ActivityDirection = 'in' | 'out' | 'neutral';
@@ -17,6 +19,17 @@ export interface ActivityItem {
   direction: ActivityDirection;
   status: string;
   created_at: string;
+  reference: string | null;
+  counterparty_label: string | null;
+  explorer_url: string | null;
+}
+
+function xrplExplorerTx(hash: string | null | undefined): string | null {
+  if (!hash || hash.startsWith('stub-')) {
+    return null;
+  }
+  const host = config.XRPL_NETWORK === 'mainnet' ? 'https://livenet.xrpl.org' : 'https://testnet.xrpl.org';
+  return `${host}/transactions/${hash}`;
 }
 
 export class ActivityService {
@@ -30,19 +43,50 @@ export class ActivityService {
       walletsRepo.findByAccountId(accountId),
     ]);
 
+    const counterpartAccountIds = new Set<string>();
+    for (const transfer of transfers) {
+      const other =
+        transfer.sourceAccountId === accountId
+          ? transfer.destinationAccountId
+          : transfer.sourceAccountId;
+      if (other) {
+        counterpartAccountIds.add(other);
+      }
+    }
+    const labels = new Map<string, string>();
+    await Promise.all(
+      [...counterpartAccountIds].map(async (id) => {
+        const account = await accountsRepo.findById(id);
+        if (account) {
+          labels.set(id, account.displayName);
+        }
+      }),
+    );
+
     const items: ActivityItem[] = [];
 
     for (const transfer of transfers) {
       const outbound = transfer.sourceAccountId === accountId;
+      const otherId = outbound ? transfer.destinationAccountId : transfer.sourceAccountId;
+      const counterparty = otherId ? labels.get(otherId) ?? null : null;
       items.push({
         id: `transfer:${transfer.id}`,
         kind: 'transfer',
-        title: outbound ? 'Sent to Echo account' : 'Received from Echo account',
+        title: outbound
+          ? counterparty
+            ? `Sent to ${counterparty}`
+            : 'Sent to Echo account'
+          : counterparty
+            ? `Received from ${counterparty}`
+            : 'Received from Echo account',
         amount: transfer.amount,
         asset: transfer.asset,
         direction: outbound ? 'out' : 'in',
         status: transfer.status,
         created_at: transfer.createdAt.toISOString(),
+        reference: transfer.txHash,
+        counterparty_label: counterparty,
+        explorer_url: xrplExplorerTx(transfer.txHash),
       });
     }
 
@@ -56,6 +100,9 @@ export class ActivityService {
         direction: order.direction === 'on_ramp' ? 'in' : 'out',
         status: order.status,
         created_at: order.createdAt.toISOString(),
+        reference: order.txHash ?? order.id,
+        counterparty_label: order.direction === 'on_ramp' ? 'Bank / wire' : 'Payout bank',
+        explorer_url: xrplExplorerTx(order.txHash),
       });
     }
 
@@ -71,6 +118,9 @@ export class ActivityService {
         direction: 'neutral',
         status: link.status,
         created_at: (link.linkedAt ?? link.createdAt).toISOString(),
+        reference: link.id,
+        counterparty_label: link.institutionName,
+        explorer_url: null,
       });
     }
 
@@ -84,6 +134,9 @@ export class ActivityService {
         direction: 'neutral',
         status: 'approved',
         created_at: wallet.createdAt.toISOString(),
+        reference: wallet.address,
+        counterparty_label: null,
+        explorer_url: null,
       });
     }
 
