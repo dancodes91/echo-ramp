@@ -28,15 +28,23 @@ export class UsersRepository {
   async upsert(input: {
     integratorId: string;
     integratorUserId: string;
+    email?: string | null;
     status?: EndUserStatus;
   }): Promise<EndUser> {
     const result = await query(
-      `INSERT INTO end_users (integrator_id, integrator_user_id, status)
-       VALUES ($1, $2, $3)
+      `INSERT INTO end_users (integrator_id, integrator_user_id, email, status)
+       VALUES ($1, $2, $3, $4)
        ON CONFLICT (integrator_id, integrator_user_id)
-       DO UPDATE SET updated_at = NOW()
+       DO UPDATE SET
+         email = COALESCE(EXCLUDED.email, end_users.email),
+         updated_at = NOW()
        RETURNING *`,
-      [input.integratorId, input.integratorUserId, input.status ?? EndUserStatus.Active],
+      [
+        input.integratorId,
+        input.integratorUserId,
+        input.email ?? null,
+        input.status ?? EndUserStatus.Active,
+      ],
     );
     return mapEndUser(result.rows[0]);
   }

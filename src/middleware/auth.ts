@@ -37,7 +37,10 @@ function isPublicRoute(url: string): boolean {
     url === '/health' ||
     url.startsWith(WEBHOOK_PREFIX) ||
     // Local stub-mode demo toolkit — handlers gate against production themselves.
-    url.startsWith('/v1/dev')
+    url.startsWith('/v1/dev') ||
+    // Cognito bootstrap: public config + ID-token exchange (token verified in handler).
+    url === '/v1/client/auth/config' ||
+    url === '/v1/client/auth/session'
   );
 }
 

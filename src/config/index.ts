@@ -12,6 +12,16 @@ const envSchema = z.object({
   HMAC_SECRET_SALT: z.string().min(1),
   JWT_SECRET: z.string().min(1).optional(),
 
+  /** Cognito User Pool for native /platform magic-link login. Optional in stub/local. */
+  COGNITO_USER_POOL_ID: z.string().min(1).optional(),
+  COGNITO_CLIENT_ID: z.string().min(1).optional(),
+  COGNITO_REGION: z.string().min(1).default('eu-west-1'),
+  /**
+   * Integrator that owns first-party native platform users.
+   * Defaults to Dev Integrator when unset (local/stub).
+   */
+  ECHO_PLATFORM_INTEGRATOR_ID: z.string().uuid().optional(),
+
   DEV_SKIP_HMAC: z
     .enum(['true', 'false'])
     .default('false')

@@ -1,6 +1,7 @@
 'use client';
 
 import { Alert, Box, CircularProgress, Container, Stack } from '@mui/material';
+import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
@@ -14,8 +15,14 @@ import { NativeUiProvider, useNativeUi } from './NativeUiContext';
 import { RampWidgetDialog } from './RampWidgetDialog';
 
 function ShellChrome({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isAuthPage = pathname === '/platform/auth' || pathname?.startsWith('/platform/auth/');
   const { loading, error } = usePlatform();
   const { appsOpen, closeApps } = useNativeUi();
+
+  if (isAuthPage) {
+    return <>{children}</>;
+  }
 
   return (
     <>

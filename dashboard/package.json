@@ -15,6 +15,9 @@
     "@mui/material": "^6.5.0",
     "@mui/material-nextjs": "^6.5.0",
     "@palisadeinc/identity-sdk": "^1.2.3",
+    "@sumsub/websdk": "^2.3.11",
+    "amazon-cognito-passwordless-auth": "^0.14.4",
+    "aws-amplify": "^6.12.0",
     "echo-ramp": "file:..",
     "lucide-react": "^1.24.0",
     "next": "^15.2.4",
@@ -22,7 +25,6 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-plaid-link": "^5.0.0",
-    "@sumsub/websdk": "^2.3.11",
     "xrpl": "^4.6.0"
   },
   "devDependencies": {

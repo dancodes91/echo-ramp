@@ -6,7 +6,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  transpilePackages: ['@palisadeinc/identity-sdk'],
+  transpilePackages: ['@palisadeinc/identity-sdk', 'amazon-cognito-passwordless-auth'],
   // Isolate tracing from the monorepo root lockfile.
   outputFileTracingRoot: resolve(root),
 };

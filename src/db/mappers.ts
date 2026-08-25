@@ -60,6 +60,7 @@ export function mapEndUser(row: QueryResultRow): EndUser {
     id: row.id,
     integratorId: row.integrator_id,
     integratorUserId: row.integrator_user_id,
+    email: row.email ?? null,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,

@@ -6,6 +6,7 @@ import Script from 'next/script';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { createOnRampClientSession } from '@/lib/authApi';
 import { API_BASE, WIDGET_BASE } from '@/lib/config';
 import { createDevSession } from '@/lib/devApi';
 import type { MountHandle } from '@/lib/types';
@@ -13,11 +14,11 @@ import type { MountHandle } from '@/lib/types';
 import { useNativeUi } from './NativeUiContext';
 
 const HOST_ID = 'echo-ramp-native';
-const PLATFORM_USER = 'platform_ubo';
+const PLATFORM_STUB_USER = 'platform_ubo';
 
 export function RampWidgetDialog() {
   const { rampOpen, rampDirection, closeRamp } = useNativeUi();
-  const { activeAccount } = usePlatform();
+  const { activeAccount, token, cognitoConfigured } = usePlatform();
   const [sdkReady, setSdkReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountRef = useRef<MountHandle | null>(null);
@@ -45,13 +46,26 @@ export function RampWidgetDialog() {
       setError(null);
       destroy();
       try {
-        const created = await createDevSession({
-          direction: rampDirection,
-          amount: '1000.00',
-          currency: 'USD',
-          integrator_user_id: PLATFORM_USER,
-          account_id: activeAccount?.account_id,
-        });
+        let clientToken: string;
+        if (cognitoConfigured) {
+          if (!token) {
+            throw new Error('Sign in required before adding money.');
+          }
+          const created = await createOnRampClientSession(token, {
+            accountId: activeAccount?.account_id,
+            direction: rampDirection === 'off_ramp' ? 'off_ramp' : 'on_ramp',
+          });
+          clientToken = created.client_token;
+        } else {
+          const created = await createDevSession({
+            direction: rampDirection,
+            amount: '1000.00',
+            currency: 'USD',
+            integrator_user_id: PLATFORM_STUB_USER,
+            account_id: activeAccount?.account_id,
+          });
+          clientToken = created.client_token;
+        }
         if (cancelled) {
           return;
         }
@@ -63,7 +77,7 @@ export function RampWidgetDialog() {
           host.innerHTML = '';
         }
         mountRef.current = window.EchoRamp.mount(`#${HOST_ID}`, {
-          clientToken: created.client_token,
+          clientToken,
           environment: 'sandbox',
           apiBaseUrl: API_BASE,
           widgetBaseUrl: WIDGET_BASE,
@@ -78,7 +92,15 @@ export function RampWidgetDialog() {
     return () => {
       cancelled = true;
     };
-  }, [activeAccount?.account_id, destroy, rampDirection, rampOpen, sdkReady]);
+  }, [
+    activeAccount?.account_id,
+    cognitoConfigured,
+    destroy,
+    rampDirection,
+    rampOpen,
+    sdkReady,
+    token,
+  ]);
 
   const title = rampDirection === 'off_ramp' ? 'Cash out' : 'Add money';
 

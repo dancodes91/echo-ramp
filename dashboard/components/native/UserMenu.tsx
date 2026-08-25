@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 
 export function UserMenu() {
-  const { activeAccount } = usePlatform();
+  const { activeAccount, logout } = usePlatform();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const name = activeAccount?.display_name ?? 'Echo';
   const initial = name.trim().charAt(0).toUpperCase() || 'E';
@@ -72,7 +72,13 @@ export function UserMenu() {
           </ListItemIcon>
           Help
         </MenuItem>
-        <MenuItem disabled sx={{ mx: 1, my: 0.25, borderRadius: 1.5, color: 'text.secondary' }}>
+        <MenuItem
+          sx={{ mx: 1, my: 0.25, borderRadius: 1.5, color: 'text.secondary' }}
+          onClick={() => {
+            setAnchorEl(null);
+            void logout();
+          }}
+        >
           <ListItemIcon>
             <LogoutIcon fontSize="small" />
           </ListItemIcon>

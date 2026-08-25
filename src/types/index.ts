@@ -293,6 +293,7 @@ export interface EndUser {
   id: string;
   integratorId: string;
   integratorUserId: string;
+  email: string | null;
   status: EndUserStatus;
   createdAt: Date;
   updatedAt: Date;
