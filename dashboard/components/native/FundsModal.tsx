@@ -20,6 +20,7 @@ import { QRCodeSVG } from 'qrcode.react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { copyText, shortAddress } from '@/lib/platformApi';
+import { preferAccountWallet } from '@/lib/wallets';
 
 import { ConnectBankButton } from './ConnectBankButton';
 import { useNativeUi } from './NativeUiContext';
@@ -38,7 +39,7 @@ export function FundsModal() {
   const [copied, setCopied] = useState(false);
 
   const named = session?.named_account ?? null;
-  const wallet = session?.wallets[0] ?? null;
+  const wallet = preferAccountWallet(session?.wallets ?? []);
 
   const copy = async (value: string) => {
     await copyText(value);

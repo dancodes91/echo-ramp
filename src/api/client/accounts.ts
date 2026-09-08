@@ -1,11 +1,13 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
 import { UnauthorizedError } from '../../errors/app.error.js';
-import { parseParams } from '../../lib/validate.js';
+import { parseBody, parseParams } from '../../lib/validate.js';
+import { toWalletClientPayload } from '../../lib/session-response.js';
 import { accountIdParamsSchema } from '../../schemas/accounts.schema.js';
+import { recordEvmTransferSchema, registerWalletSchema } from '../../schemas/wallets.schema.js';
 import { AccountAccessRole } from '../../types/index.js';
 import { accountService } from '../../services/account.service.js';
-import { walletsRepo } from '../../db/repositories/wallets.repo.js';
+import { walletService } from '../../services/wallet.service.js';
 import { bankLinksRepo } from '../../db/repositories/bank-links.repo.js';
 import { BankLinkStatus } from '../../types/index.js';
 
@@ -35,16 +37,51 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
 
     const { accountId } = parseParams(accountIdParamsSchema, request.params);
     await accountService.requireAccess(request.session.userId, accountId, AccountAccessRole.Viewer);
-    const wallets = await walletsRepo.findByAccountId(accountId);
+    const wallets = await walletService.listWallets(accountId);
     return reply.status(200).send({
-      wallets: wallets.map((wallet) => ({
-        id: wallet.id,
-        address: wallet.address,
-        chain: wallet.chain,
-        asset: wallet.asset,
-        status: 'approved',
-      })),
+      wallets: wallets.map(toWalletClientPayload),
     });
+  });
+
+  app.post('/:accountId/wallets', async (request, reply) => {
+    if (!request.session) {
+      throw new UnauthorizedError();
+    }
+
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(registerWalletSchema, request.body ?? {});
+    const wallet = await walletService.registerWalletForAccount({
+      userId: request.session.userId,
+      accountId,
+      address: body.address,
+      chain: body.chain ?? 'XRPL',
+      asset: body.asset,
+      provider: body.provider,
+      externalWalletId: body.external_wallet_id,
+    });
+
+    return reply.status(201).send(toWalletClientPayload(wallet));
+  });
+
+  app.post('/:accountId/wallets/evm-transfers', async (request, reply) => {
+    if (!request.session) {
+      throw new UnauthorizedError();
+    }
+
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(recordEvmTransferSchema, request.body ?? {});
+    await walletService.recordEvmTransfer({
+      userId: request.session.userId,
+      accountId,
+      walletId: body.wallet_id,
+      txHash: body.tx_hash,
+      toAddress: body.to_address,
+      amount: body.amount,
+      chain: body.chain,
+      asset: body.asset,
+    });
+
+    return reply.status(204).send();
   });
 
   app.get('/:accountId/bank-links', async (request, reply) => {

@@ -19,6 +19,7 @@ import {
   shortAddress,
   type PlatformActivityItem,
 } from '@/lib/platformApi';
+import { preferAccountWallet } from '@/lib/wallets';
 
 export default function PlatformHomePage() {
   const { token, activeAccount, session, canMoveMoney } = usePlatform();
@@ -34,7 +35,7 @@ export default function PlatformHomePage() {
   }, [token, activeAccount?.account_id]);
 
   const named = session?.named_account ?? null;
-  const wallet = session?.wallets[0] ?? null;
+  const wallet = preferAccountWallet(session?.wallets ?? []);
   const kycOk = session?.kyc.status === 'approved';
   const locked = isPendingBusinessAccount(activeAccount);
   const moneyDisabled = locked || !kycOk;

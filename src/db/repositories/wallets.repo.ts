@@ -55,12 +55,22 @@ export class WalletsRepository {
     address: string;
     chain: string;
     asset: string;
+    provider?: string | null;
+    externalWalletId?: string | null;
   }): Promise<UserWallet> {
     const result = await query(
-      `INSERT INTO user_wallets (user_id, account_id, address, chain, asset)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO user_wallets (user_id, account_id, address, chain, asset, provider, external_wallet_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [input.userId, input.accountId, input.address, input.chain, input.asset],
+      [
+        input.userId,
+        input.accountId,
+        input.address,
+        input.chain,
+        input.asset,
+        input.provider ?? null,
+        input.externalWalletId ?? null,
+      ],
     );
     return mapUserWallet(result.rows[0]);
   }

@@ -16,6 +16,8 @@ export interface UserWalletSummary {
   chain: string;
   asset: string;
   status: 'approved';
+  provider: string | null;
+  external_wallet_id: string | null;
 }
 
 export interface UserDetailResponse {
@@ -60,6 +62,8 @@ export class UserService {
         chain: wallet.chain,
         asset: wallet.asset,
         status: 'approved',
+        provider: wallet.provider ?? null,
+        external_wallet_id: wallet.externalWalletId ?? null,
       })),
       compliance_submission_status: submission?.status ?? null,
     };

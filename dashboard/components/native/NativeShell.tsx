@@ -4,6 +4,7 @@ import { Alert, Box, CircularProgress, Container, Stack } from '@mui/material';
 import type { ReactNode } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { isEvmChain } from '@/lib/wallets';
 
 import { AppsShelf } from './AppsShelf';
 import { FundsModal } from './FundsModal';
@@ -14,8 +15,9 @@ import { NativeUiProvider, useNativeUi } from './NativeUiContext';
 import { RampWidgetDialog } from './RampWidgetDialog';
 
 function ShellChrome({ children }: { children: ReactNode }) {
-  const { loading, error } = usePlatform();
+  const { loading, error, session } = usePlatform();
   const { appsOpen, closeApps } = useNativeUi();
+  const evmReady = (session?.wallets ?? []).some((wallet) => isEvmChain(wallet.chain));
 
   return (
     <>
@@ -49,7 +51,7 @@ function ShellChrome({ children }: { children: ReactNode }) {
       <NativeBottomNav />
       <FundsModal />
       <RampWidgetDialog />
-      <AppsShelf open={appsOpen} onClose={closeApps} />
+      <AppsShelf open={appsOpen} onClose={closeApps} evmReady={evmReady} />
     </>
   );
 }

@@ -104,6 +104,20 @@ export interface SessionWalletSummary {
   chain: string;
   asset: string;
   status: 'approved';
+  provider: string | null;
+  external_wallet_id: string | null;
+}
+
+export function toWalletClientPayload(wallet: UserWallet): SessionWalletSummary {
+  return {
+    id: wallet.id,
+    address: wallet.address,
+    chain: wallet.chain,
+    asset: wallet.asset,
+    status: 'approved',
+    provider: wallet.provider ?? null,
+    external_wallet_id: wallet.externalWalletId ?? null,
+  };
 }
 
 export interface SessionActiveQuoteSummary {
@@ -189,13 +203,7 @@ export function toClientSessionResponse(input: {
     account: input.account ?? null,
     kyc: input.kyc,
     named_account: input.namedAccount,
-    wallets: input.wallets.map((wallet) => ({
-      id: wallet.id,
-      address: wallet.address,
-      chain: wallet.chain,
-      asset: wallet.asset,
-      status: 'approved',
-    })),
+    wallets: input.wallets.map(toWalletClientPayload),
     active_quote: input.activeQuote ?? null,
     active_order: input.activeOrder ?? null,
   };

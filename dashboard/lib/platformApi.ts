@@ -15,6 +15,8 @@ export interface PlatformWallet {
   chain: string;
   asset: string;
   status: string;
+  provider?: string | null;
+  external_wallet_id?: string | null;
 }
 
 export interface PlatformBankLink {
@@ -163,6 +165,41 @@ export function registerPlatformWallet(token: string, address: string) {
   return clientApi<PlatformWallet>(token, '/v1/client/wallets', {
     method: 'POST',
     body: JSON.stringify({ address, chain: 'XRPL' }),
+  });
+}
+
+export function registerPlatformAccountWallet(
+  token: string,
+  accountId: string,
+  input: {
+    address: string;
+    chain: string;
+    asset?: string;
+    provider?: 'privy' | 'palisade';
+    external_wallet_id?: string;
+  },
+) {
+  return clientApi<PlatformWallet>(token, `/v1/client/accounts/${accountId}/wallets`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function recordPlatformEvmTransfer(
+  token: string,
+  accountId: string,
+  input: {
+    wallet_id: string;
+    tx_hash: string;
+    to_address: string;
+    amount: string;
+    chain: string;
+    asset?: string;
+  },
+) {
+  return clientApi<null>(token, `/v1/client/accounts/${accountId}/wallets/evm-transfers`, {
+    method: 'POST',
+    body: JSON.stringify(input),
   });
 }
 

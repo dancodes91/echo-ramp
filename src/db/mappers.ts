@@ -178,6 +178,8 @@ export function mapUserWallet(row: QueryResultRow): UserWallet {
     address: row.address,
     chain: row.chain,
     asset: row.asset,
+    provider: row.provider ?? null,
+    externalWalletId: row.external_wallet_id ?? null,
     createdAt: row.created_at,
   };
 }

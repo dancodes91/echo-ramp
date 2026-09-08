@@ -30,6 +30,7 @@ import { MoneyHero } from '@/components/native/MoneyHero';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
+import { EvmCryptoPanel } from '@/components/platform/crypto/EvmCryptoPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
   deriveWalletStepPhase,
@@ -44,6 +45,8 @@ import {
   type PlatformActivityItem,
   type PlatformWallet,
 } from '@/lib/platformApi';
+import { isPalisadeXrplEnabled, isPrivyConfigured } from '@/lib/privy';
+import { isEvmChain, preferAccountWallet } from '@/lib/wallets';
 import { isValidXrplAddress } from '@/lib/xrpl';
 import {
   checkAccountReadiness,
@@ -98,7 +101,7 @@ function readinessColor(status: AccountReadiness['status'] | undefined): 'succes
 }
 
 export default function CryptoPage() {
-  const { token, session, refresh, canMoveMoney } = usePlatform();
+  const { token, session, refresh, canMoveMoney, activeAccount } = usePlatform();
   const palisade = usePalisadeWallet();
   const xrpl = useMemo(() => {
     try {
@@ -118,7 +121,8 @@ export default function CryptoPage() {
   const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
 
   const wallets = session?.wallets ?? [];
-  const selected = wallets.find((wallet) => wallet.id === selectedId) ?? wallets[0] ?? null;
+  const selected = wallets.find((wallet) => wallet.id === selectedId) ?? preferAccountWallet(wallets);
+  const selectedIsEvm = selected ? isEvmChain(selected.chain) : false;
   const connected = palisade.wallet?.Address ?? null;
   const alreadyRegistered = connected
     ? wallets.some((wallet) => wallet.address === connected)
@@ -131,7 +135,7 @@ export default function CryptoPage() {
   const connecting = palisade.status === 'connecting';
 
   useEffect(() => {
-    if (!selected) {
+    if (!selected || isEvmChain(selected.chain)) {
       setReadiness(null);
       return;
     }
@@ -191,9 +195,9 @@ export default function CryptoPage() {
       <PendingBusinessPanel />
       <PageHeader
         title="Crypto"
-        subtitle="RLUSD on XRPL. Keys stay on your device with a passkey."
+        subtitle="USDC on Ethereum via Privy. Keys stay with you."
         actions={
-          selected ? (
+          selected && !selectedIsEvm ? (
             <>
               <Button variant="outlined" onClick={() => setReceiveOpen(true)}>
                 Receive
@@ -208,7 +212,15 @@ export default function CryptoPage() {
 
       {error ? <Alert severity="error">{error}</Alert> : null}
 
-      {selected ? (
+      <EvmCryptoPanel
+        token={token}
+        accountId={activeAccount?.account_id ?? session?.account_id ?? null}
+        wallets={wallets}
+        canMoveMoney={canMoveMoney}
+        onRegistered={refresh}
+      />
+
+      {selected && !selectedIsEvm ? (
         <Box
           sx={{
             display: 'grid',
@@ -376,7 +388,7 @@ export default function CryptoPage() {
             </Card>
           </Stack>
         </Box>
-      ) : (
+      ) : isPalisadeXrplEnabled() && !isPrivyConfigured() ? (
         <EmptyWallet
           palisadeConfigured={palisade.configured}
           phaseHint={walletStepHint(phase)}
@@ -392,7 +404,7 @@ export default function CryptoPage() {
           onRegister={(address) => void register(address)}
           palisadeError={palisade.error}
         />
-      )}
+      ) : null}
 
       <DetailSheet
         open={receiveOpen && Boolean(selected)}

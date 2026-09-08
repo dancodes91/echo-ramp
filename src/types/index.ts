@@ -374,6 +374,8 @@ export interface UserWallet {
   address: string;
   chain: string;
   asset: string;
+  provider: string | null;
+  externalWalletId: string | null;
   createdAt: Date;
 }
 

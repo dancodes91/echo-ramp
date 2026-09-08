@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { NativeShell } from '@/components/native/NativeShell';
 import { PlatformProvider } from '@/components/platform/PlatformProvider';
 import { PalisadeWalletProvider } from '@/lib/palisade';
+import { EchoPrivyProviders } from '@/lib/privy';
 import { EchoThemeProvider } from '@/theme/ThemeContext';
 
 export default function PlatformLayout({ children }: { children: ReactNode }) {
@@ -15,9 +16,11 @@ export default function PlatformLayout({ children }: { children: ReactNode }) {
       <EchoThemeProvider>
         <CssBaseline />
         <PlatformProvider>
-          <PalisadeWalletProvider>
-            <NativeShell>{children}</NativeShell>
-          </PalisadeWalletProvider>
+          <EchoPrivyProviders>
+            <PalisadeWalletProvider>
+              <NativeShell>{children}</NativeShell>
+            </PalisadeWalletProvider>
+          </EchoPrivyProviders>
         </PlatformProvider>
       </EchoThemeProvider>
     </AppRouterCacheProvider>
