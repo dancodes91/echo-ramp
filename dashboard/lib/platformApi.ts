@@ -203,6 +203,26 @@ export function recordPlatformEvmTransfer(
   });
 }
 
+export function recordPlatformWalletFunding(
+  token: string,
+  accountId: string,
+  input: {
+    wallet_id: string;
+    direction: 'on_ramp' | 'off_ramp';
+    method: 'stripe_card' | 'bridge_bank';
+    chain: string;
+    amount?: string;
+    asset?: string;
+    status?: 'started' | 'submitted' | 'confirmed' | 'requested';
+    provider_status?: string;
+  },
+) {
+  return clientApi<null>(token, `/v1/client/accounts/${accountId}/wallets/funding`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export function initiateBankLink(token: string) {
   return clientApi<{ link_id: string; link_token: string; provider: string }>(
     token,

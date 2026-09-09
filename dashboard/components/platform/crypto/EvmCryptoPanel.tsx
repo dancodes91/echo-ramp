@@ -30,6 +30,7 @@ import {
 
 import { CopyField } from '@/components/native/CopyField';
 import { MoneyHero } from '@/components/native/MoneyHero';
+import { useNativeUi } from '@/components/native/NativeUiContext';
 import {
   echoCaip2,
   echoChain,
@@ -109,6 +110,7 @@ function ConfiguredEvmCryptoPanel({
   onRegistered: () => Promise<void>;
 }) {
   const privy = useEchoPrivyWallet();
+  const { openAddMoney, openCashOut } = useNativeUi();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [usdcRaw, setUsdcRaw] = useState<bigint | null>(null);
@@ -376,6 +378,16 @@ function ConfiguredEvmCryptoPanel({
           actions={
             <>
               <Chip size="small" color={registered ? 'success' : 'warning'} label={registered ? 'Wallet ready' : 'Register pending'} />
+              {registered && canMoveMoney ? (
+                <>
+                  <Button size="small" variant="contained" onClick={() => openAddMoney()}>
+                    Add funds
+                  </Button>
+                  <Button size="small" variant="outlined" onClick={() => openCashOut()}>
+                    Cash out
+                  </Button>
+                </>
+              ) : null}
               {ethDisplay != null && Number(ethDisplay) === 0 && faucet ? (
                 <Button size="small" href={faucet} target="_blank" rel="noopener noreferrer">
                   Get Sepolia ETH

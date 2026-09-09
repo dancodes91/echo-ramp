@@ -20,3 +20,18 @@ export const recordEvmTransferSchema = z.object({
   chain: z.string().min(2).max(50),
   asset: z.string().min(2).max(10).optional(),
 });
+
+export const recordWalletFundingSchema = z.object({
+  wallet_id: z.string().uuid(),
+  direction: z.enum(['on_ramp', 'off_ramp']),
+  method: z.enum(['stripe_card', 'bridge_bank']),
+  amount: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/, 'Amount must be a positive decimal')
+    .max(78)
+    .optional(),
+  chain: z.string().min(2).max(50),
+  asset: z.string().min(2).max(10).optional(),
+  status: z.enum(['started', 'submitted', 'confirmed', 'requested']).optional(),
+  provider_status: z.string().max(100).optional(),
+});

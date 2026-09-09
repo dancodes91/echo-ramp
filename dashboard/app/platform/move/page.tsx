@@ -50,7 +50,7 @@ function isValidAmount(value: string) {
 export default function MovePage() {
   const { token, accounts, activeAccount, canMoveMoney, refresh } = usePlatform();
   const palisade = usePalisadeWallet();
-  const { openFunds, openRamp } = useNativeUi();
+  const { openFunds, openAddMoney, openCashOut } = useNativeUi();
   const [step, setStep] = useState<Step>('choose');
   const [destAccountId, setDestAccountId] = useState('');
   const [amount, setAmount] = useState('25.00');
@@ -195,17 +195,17 @@ export default function MovePage() {
           <ActionTile
             icon={<PaymentsIcon />}
             title="Add money"
-            body="Fund this account through the Echo ramp widget."
-            action="Open ramp"
-            onClick={() => openRamp('on_ramp')}
+            body="Fund this Privy USDC wallet with card or bank. Fast retail path via Stripe/Bridge — not the cheap BCB rail."
+            action="Add funds"
+            onClick={() => openAddMoney()}
           />
           <ActionTile
             icon={<SouthWestIcon />}
             title="Cash out"
-            body="Convert RLUSD to fiat via the off-ramp widget."
-            action="Open off-ramp"
+            body="Request a Bridge bank payout from USDC. Programme rail (Lydiam/BCB) is not live here."
+            action="Request cash out"
             disabled={!canMoveMoney}
-            onClick={() => openRamp('off_ramp')}
+            onClick={() => openCashOut()}
           />
         </Box>
         {!canMoveMoney ? (

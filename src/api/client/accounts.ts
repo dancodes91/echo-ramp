@@ -4,7 +4,11 @@ import { UnauthorizedError } from '../../errors/app.error.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
 import { toWalletClientPayload } from '../../lib/session-response.js';
 import { accountIdParamsSchema } from '../../schemas/accounts.schema.js';
-import { recordEvmTransferSchema, registerWalletSchema } from '../../schemas/wallets.schema.js';
+import {
+  recordEvmTransferSchema,
+  recordWalletFundingSchema,
+  registerWalletSchema,
+} from '../../schemas/wallets.schema.js';
 import { AccountAccessRole } from '../../types/index.js';
 import { accountService } from '../../services/account.service.js';
 import { walletService } from '../../services/wallet.service.js';
@@ -79,6 +83,29 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
       amount: body.amount,
       chain: body.chain,
       asset: body.asset,
+    });
+
+    return reply.status(204).send();
+  });
+
+  app.post('/:accountId/wallets/funding', async (request, reply) => {
+    if (!request.session) {
+      throw new UnauthorizedError();
+    }
+
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(recordWalletFundingSchema, request.body ?? {});
+    await walletService.recordWalletFunding({
+      userId: request.session.userId,
+      accountId,
+      walletId: body.wallet_id,
+      direction: body.direction,
+      method: body.method,
+      chain: body.chain,
+      amount: body.amount,
+      asset: body.asset,
+      status: body.status,
+      providerStatus: body.provider_status,
     });
 
     return reply.status(204).send();

@@ -2,7 +2,9 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 
-export type FundsView = 'selection' | 'receive' | 'send' | 'add-money' | 'connect-bank';
+import { isPrivyConfigured } from '@/lib/privy';
+
+export type FundsView = 'selection' | 'receive' | 'send' | 'add-money' | 'cash-out' | 'connect-bank';
 export type RampDirection = 'on_ramp' | 'off_ramp';
 
 interface NativeUiValue {
@@ -15,6 +17,8 @@ interface NativeUiValue {
   closeFunds: () => void;
   openRamp: (direction?: RampDirection) => void;
   closeRamp: () => void;
+  openAddMoney: () => void;
+  openCashOut: () => void;
   openApps: () => void;
   closeApps: () => void;
 }
@@ -53,6 +57,27 @@ export function NativeUiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const closeRamp = useCallback(() => setRampOpen(false), []);
+
+  const openAddMoney = useCallback(() => {
+    if (isPrivyConfigured()) {
+      setRampOpen(false);
+      setFundsView('add-money');
+      setFundsOpen(true);
+      return;
+    }
+    openRamp('on_ramp');
+  }, [openRamp]);
+
+  const openCashOut = useCallback(() => {
+    if (isPrivyConfigured()) {
+      setRampOpen(false);
+      setFundsView('cash-out');
+      setFundsOpen(true);
+      return;
+    }
+    openRamp('off_ramp');
+  }, [openRamp]);
+
   const openApps = useCallback(() => setAppsOpen(true), []);
   const closeApps = useCallback(() => setAppsOpen(false), []);
 
@@ -67,6 +92,8 @@ export function NativeUiProvider({ children }: { children: ReactNode }) {
       closeFunds,
       openRamp,
       closeRamp,
+      openAddMoney,
+      openCashOut,
       openApps,
       closeApps,
     }),
@@ -77,7 +104,9 @@ export function NativeUiProvider({ children }: { children: ReactNode }) {
       closeRamp,
       fundsOpen,
       fundsView,
+      openAddMoney,
       openApps,
+      openCashOut,
       openFunds,
       openRamp,
       rampDirection,

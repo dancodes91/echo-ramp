@@ -26,4 +26,4 @@ Person login currently mints a local `/v1/dev/sessions` token for `platform_ubo`
 
 Native densify: Home/Cash show stub USD balances when a named VA is active; Activity has kind filters + detail drawer; mobile uses a bottom nav.
 
-Product direction (7 Sep): `/platform` is the native hub. **Privy Phase 1** is in this app: set `NEXT_PUBLIC_PRIVY_APP_ID` (see `.env.local.example`). Without it, Crypto shows a not-configured state and does not crash. Palisade XRPL create is off unless `NEXT_PUBLIC_ENABLE_PALISADE_XRPL=true`. Bridge/Honey/generic provider connections remain **not built**. Onramper and Rain/Visa are parked.
+Product direction (8 Sep): `/platform` is the native hub. **Privy Phase 1–2** is in this app: set `NEXT_PUBLIC_PRIVY_APP_ID` (see `.env.local.example`). Without it, Crypto shows a not-configured state and Add money falls back to the XRPL demo widget. Enable Stripe onramp and Bridge deposits in the Privy Dashboard for live Add Funds. Palisade XRPL create is off unless `NEXT_PUBLIC_ENABLE_PALISADE_XRPL=true`. Honey/generic provider connections remain **not built**. Onramper and Rain/Visa are parked.

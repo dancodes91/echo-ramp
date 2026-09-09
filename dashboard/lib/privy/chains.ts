@@ -42,3 +42,25 @@ export function echoFaucetUrl(): string | null {
   }
   return 'https://cloud.google.com/application/web3/faucet/ethereum/sepolia';
 }
+
+/**
+ * Stripe card onramp does not support testnets. Even Privy sandbox credits
+ * Circle USDC on Ethereum mainnet to the same Privy address used on Sepolia.
+ */
+export const FUNDING_CHAIN_ID = 1;
+
+export function fundingCaip2(): `eip155:${number}` {
+  return `eip155:${FUNDING_CHAIN_ID}`;
+}
+
+export function fundingWalletChain(): string {
+  return `EIP155:${FUNDING_CHAIN_ID}`;
+}
+
+export function fundingUsdcAddress(): `0x${string}` {
+  return USDC_MAINNET;
+}
+
+export function fundingNetworkLabel(): string {
+  return 'Ethereum';
+}

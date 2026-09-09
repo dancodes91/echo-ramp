@@ -24,6 +24,7 @@ import { preferAccountWallet } from '@/lib/wallets';
 
 import { ConnectBankButton } from './ConnectBankButton';
 import { useNativeUi } from './NativeUiContext';
+import { PrivyFundingPanel } from './PrivyFundingPanel';
 
 const TILES = [
   { id: 'receive' as const, label: 'Receive', icon: AccountBalanceWalletIcon },
@@ -32,8 +33,17 @@ const TILES = [
   { id: 'connect-bank' as const, label: 'Connect bank', icon: AccountBalanceIcon },
 ];
 
+const FUNDS_TITLES: Record<string, string> = {
+  selection: 'Choose an action',
+  receive: 'Receive',
+  send: 'Send',
+  'add-money': 'Add money',
+  'cash-out': 'Cash out',
+  'connect-bank': 'Connect bank',
+};
+
 export function FundsModal() {
-  const { fundsOpen, fundsView, closeFunds, openFunds, openRamp } = useNativeUi();
+  const { fundsOpen, fundsView, closeFunds, openFunds, openAddMoney } = useNativeUi();
   const { session, canMoveMoney, refresh, token } = usePlatform();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
@@ -48,12 +58,10 @@ export function FundsModal() {
 
   return (
     <>
-      <Dialog open={fundsOpen} onClose={closeFunds} maxWidth="xs" fullWidth>
+      <Dialog open={fundsOpen} onClose={closeFunds} maxWidth="sm" fullWidth>
         <Box sx={{ p: 2, minHeight: 280 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
-            <Typography variant="h6">
-              {fundsView === 'selection' ? 'Choose an action' : fundsView.replace('-', ' ')}
-            </Typography>
+            <Typography variant="h6">{FUNDS_TITLES[fundsView] ?? 'Funds'}</Typography>
             <IconButton onClick={closeFunds} size="small">
               <CloseIcon />
             </IconButton>
@@ -76,7 +84,7 @@ export function FundsModal() {
                         return;
                       }
                       if (tile.id === 'add-money') {
-                        openRamp();
+                        openAddMoney();
                         return;
                       }
                       openFunds(tile.id);
@@ -168,6 +176,15 @@ export function FundsModal() {
                 Connect the bank you will use to send or receive fiat. You authorise each payment.
               </Typography>
               {token ? <ConnectBankButton token={token} onLinked={() => void refresh()} /> : null}
+              <Button variant="text" onClick={() => openFunds('selection')}>
+                Back
+              </Button>
+            </Stack>
+          ) : null}
+
+          {fundsView === 'add-money' || fundsView === 'cash-out' ? (
+            <Stack spacing={2}>
+              <PrivyFundingPanel direction={fundsView === 'cash-out' ? 'off_ramp' : 'on_ramp'} />
               <Button variant="text" onClick={() => openFunds('selection')}>
                 Back
               </Button>

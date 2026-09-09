@@ -6,6 +6,14 @@ import {
   isSupportedWalletChain,
   normalizeWalletChain,
 } from '../lib/wallet-chain.js';
+import {
+  auditActionForFunding,
+  defaultFundingStatus,
+  isFundingMethodAllowed,
+  type WalletFundingDirection,
+  type WalletFundingMethod,
+  type WalletFundingStatus,
+} from '../lib/wallet-funding.js';
 import { isValidXrplClassicAddress } from '../lib/xrpl-address.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
@@ -43,6 +51,19 @@ export interface RecordEvmTransferInput {
   amount: string;
   chain: string;
   asset?: string;
+}
+
+export interface RecordWalletFundingInput {
+  userId: string;
+  accountId: string;
+  walletId: string;
+  direction: WalletFundingDirection;
+  method: WalletFundingMethod;
+  chain: string;
+  amount?: string;
+  asset?: string;
+  status?: WalletFundingStatus;
+  providerStatus?: string;
 }
 
 export class WalletService {
@@ -163,6 +184,55 @@ export class WalletService {
         amount: input.amount,
         to_address: normalizeEvmAddress(input.toAddress),
         tx_hash: input.txHash,
+      },
+    });
+  }
+
+  async recordWalletFunding(input: RecordWalletFundingInput): Promise<void> {
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
+    await accountService.requireActiveAccount(input.accountId);
+
+    const wallet = await walletsRepo.findById(input.walletId);
+    if (!wallet || wallet.accountId !== input.accountId) {
+      throw new WalletError('wallet_not_found', 'Wallet not found on this account', 404);
+    }
+    if (!isEvmWalletChain(wallet.chain)) {
+      throw new WalletError('unsupported_chain', 'Funding audit requires an EVM wallet', 422);
+    }
+    if (!isFundingMethodAllowed(input.direction, input.method)) {
+      throw new WalletError(
+        'unsupported_funding_method',
+        `Method ${input.method} is not valid for ${input.direction}`,
+        422,
+      );
+    }
+    if (input.direction === 'off_ramp' && !input.amount) {
+      throw new WalletError('invalid_amount', 'Cash out requires an amount', 422);
+    }
+
+    const chain = normalizeWalletChain(input.chain);
+    if (!isSupportedWalletChain(chain) || !isEvmWalletChain(chain)) {
+      throw new WalletError('unsupported_chain', `Chain ${input.chain} is not a supported EVM chain`, 422);
+    }
+
+    const status = defaultFundingStatus(input.direction, input.status);
+    await auditService.record({
+      actorType: 'user',
+      actorId: input.userId,
+      action: auditActionForFunding(input.direction),
+      resourceType: 'wallet',
+      resourceId: wallet.id,
+      changes: {
+        account_id: input.accountId,
+        direction: input.direction,
+        method: input.method,
+        chain,
+        asset: input.asset ?? wallet.asset,
+        amount: input.amount ?? null,
+        status,
+        provider_status: input.providerStatus ?? null,
+        address: wallet.address,
+        fee_band: 'interim_privy_bridge_stripe',
       },
     });
   }

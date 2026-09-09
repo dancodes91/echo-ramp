@@ -23,7 +23,7 @@ const KIND_LABELS: Record<KindFilter, string> = {
 
 export default function ActivityPage() {
   const { token, activeAccount } = usePlatform();
-  const { openRamp } = useNativeUi();
+  const { openAddMoney } = useNativeUi();
   const [direction, setDirection] = useState<DirectionTab>('all');
   const [kind, setKind] = useState<KindFilter>('all');
   const [items, setItems] = useState<PlatformActivityItem[]>([]);
@@ -54,7 +54,7 @@ export default function ActivityPage() {
         title="Activity"
         subtitle="Ledger for this account — transfers, ramps, banks, and wallets"
         actions={
-          <Button variant="outlined" onClick={() => openRamp('on_ramp')}>
+          <Button variant="outlined" onClick={() => openAddMoney()}>
             Add money
           </Button>
         }
@@ -91,7 +91,7 @@ export default function ActivityPage() {
             emptyTitle="Nothing matches"
             emptyDescription="Try another filter, or add money / send to create activity."
             emptyAction={
-              <Button variant="contained" onClick={() => openRamp('on_ramp')} sx={{ mt: 1 }}>
+              <Button variant="contained" onClick={() => openAddMoney()} sx={{ mt: 1 }}>
                 Add money
               </Button>
             }

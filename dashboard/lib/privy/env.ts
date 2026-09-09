@@ -20,6 +20,18 @@ export function getEvmRpcUrl(): string | undefined {
   return value || undefined;
 }
 
+export function getPrivyFundingEnv(): 'sandbox' | 'production' {
+  const raw = process.env.NEXT_PUBLIC_PRIVY_FUNDING_ENV?.trim().toLowerCase();
+  if (raw === 'production') {
+    return 'production';
+  }
+  return 'sandbox';
+}
+
+export function getPrivyBridgeProvider(): 'bridge' | 'bridge-sandbox' {
+  return getPrivyFundingEnv() === 'production' ? 'bridge' : 'bridge-sandbox';
+}
+
 export function isPalisadeXrplEnabled(): boolean {
   return process.env.NEXT_PUBLIC_ENABLE_PALISADE_XRPL === 'true';
 }

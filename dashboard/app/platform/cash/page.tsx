@@ -28,7 +28,7 @@ import {
 
 export default function CashPage() {
   const { token, session, activeAccount, refresh } = usePlatform();
-  const { openRamp } = useNativeUi();
+  const { openAddMoney } = useNativeUi();
   const [links, setLinks] = useState<PlatformBankLink[]>([]);
   const [wireOpen, setWireOpen] = useState(false);
   const named = session?.named_account ?? null;
@@ -56,7 +56,7 @@ export default function CashPage() {
         actions={
           <Button
             variant="contained"
-            onClick={() => openRamp('on_ramp')}
+            onClick={() => openAddMoney()}
             disabled={locked || !kycOk}
           >
             Add money
@@ -100,7 +100,7 @@ export default function CashPage() {
               actionLabel={kycOk ? 'Add money' : 'Continue verification'}
               onAction={
                 kycOk
-                  ? () => openRamp('on_ramp')
+                  ? () => openAddMoney()
                   : undefined
               }
               actionHref={kycOk ? undefined : '/platform/you'}

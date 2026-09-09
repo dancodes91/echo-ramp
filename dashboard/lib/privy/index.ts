@@ -3,7 +3,9 @@ export { useEchoPrivyWallet } from './useEchoPrivyWallet';
 export {
   getEvmRpcUrl,
   getPrivyAppId,
+  getPrivyBridgeProvider,
   getPrivyChainId,
+  getPrivyFundingEnv,
   isPrivyConfigured,
   isPalisadeXrplEnabled,
 } from './env';
@@ -15,6 +17,11 @@ export {
   echoFaucetUrl,
   echoNetworkLabel,
   echoUsdcAddress,
+  fundingCaip2,
+  fundingNetworkLabel,
+  fundingUsdcAddress,
+  fundingWalletChain,
   USDC_DECIMALS,
+  USDC_MAINNET,
   USDC_SEPOLIA,
 } from './chains';

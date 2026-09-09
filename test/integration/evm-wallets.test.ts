@@ -304,4 +304,155 @@ describe('EVM / Privy account wallets', () => {
     expect(audit.rowCount).toBe(1);
     expect(audit.rows[0].changes.tx_hash).toBe(EVM_TX);
   });
+
+  it('records Stripe/Bridge funding and cash-out audit events', async () => {
+    const session = await createSession('cust_evm_funding');
+    const accountId = await personalAccountId(session.client_token);
+
+    const wallet = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/wallets`,
+      headers: {
+        authorization: `Bearer ${session.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: { address: EVM_WALLET, chain: 'EIP155:11155111', provider: 'privy' },
+    });
+    expect(wallet.statusCode).toBe(201);
+
+    const funded = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/wallets/funding`,
+      headers: {
+        authorization: `Bearer ${session.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        wallet_id: wallet.json().id,
+        direction: 'on_ramp',
+        method: 'stripe_card',
+        amount: '100.00',
+        chain: 'EIP155:1',
+        asset: 'USDC',
+        status: 'submitted',
+        provider_status: 'submitted',
+      },
+    });
+    expect(funded.statusCode).toBe(204);
+
+    const cashOut = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/wallets/funding`,
+      headers: {
+        authorization: `Bearer ${session.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        wallet_id: wallet.json().id,
+        direction: 'off_ramp',
+        method: 'bridge_bank',
+        amount: '50.00',
+        chain: 'EIP155:1',
+        asset: 'USDC',
+      },
+    });
+    expect(cashOut.statusCode).toBe(204);
+
+    const stripeCashOut = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/wallets/funding`,
+      headers: {
+        authorization: `Bearer ${session.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        wallet_id: wallet.json().id,
+        direction: 'off_ramp',
+        method: 'stripe_card',
+        amount: '50.00',
+        chain: 'EIP155:1',
+      },
+    });
+    expect(stripeCashOut.statusCode).toBe(422);
+    expect(stripeCashOut.json().error_code).toBe('unsupported_funding_method');
+
+    const missingAmount = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/wallets/funding`,
+      headers: {
+        authorization: `Bearer ${session.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        wallet_id: wallet.json().id,
+        direction: 'off_ramp',
+        method: 'bridge_bank',
+        chain: 'EIP155:1',
+      },
+    });
+    expect(missingAmount.statusCode).toBe(422);
+    expect(missingAmount.json().error_code).toBe('invalid_amount');
+
+    const pool = getPool();
+    const fundingAudit = await pool.query(
+      `SELECT action, changes FROM audit_logs WHERE action = 'wallet.funding_submitted'`,
+    );
+    expect(fundingAudit.rowCount).toBe(1);
+    expect(fundingAudit.rows[0].changes.method).toBe('stripe_card');
+    expect(fundingAudit.rows[0].changes.chain).toBe('EIP155:1');
+    expect(fundingAudit.rows[0].changes.fee_band).toBe('interim_privy_bridge_stripe');
+
+    const cashOutAudit = await pool.query(
+      `SELECT action, changes FROM audit_logs WHERE action = 'wallet.cashout_requested'`,
+    );
+    expect(cashOutAudit.rowCount).toBe(1);
+    expect(cashOutAudit.rows[0].changes.method).toBe('bridge_bank');
+    expect(cashOutAudit.rows[0].changes.status).toBe('requested');
+  });
+
+  it('blocks viewers from recording wallet funding', async () => {
+    const ownerSession = await createSession('cust_fund_owner');
+    const ownerAccountId = await personalAccountId(ownerSession.client_token);
+    const viewerSession = await createSession('cust_fund_viewer');
+    const viewer = await lookupUser('cust_fund_viewer');
+
+    const wallet = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${ownerAccountId}/wallets`,
+      headers: {
+        authorization: `Bearer ${ownerSession.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: { address: EVM_WALLET, chain: 'EIP155:1', provider: 'privy' },
+    });
+    expect(wallet.statusCode).toBe(201);
+
+    const grant = await app.inject({
+      method: 'POST',
+      url: `/v1/server/accounts/${ownerAccountId}/access`,
+      headers: {
+        'x-api-key': DEV_INTEGRATOR.apiKey,
+        'content-type': 'application/json',
+      },
+      payload: { user_id: viewer.id, role: 'viewer' },
+    });
+    expect(grant.statusCode).toBe(201);
+
+    const denied = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${ownerAccountId}/wallets/funding`,
+      headers: {
+        authorization: `Bearer ${viewerSession.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        wallet_id: wallet.json().id,
+        direction: 'on_ramp',
+        method: 'bridge_bank',
+        chain: 'EIP155:1',
+      },
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().error_code).toBe('insufficient_account_role');
+  });
 });

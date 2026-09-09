@@ -19,11 +19,11 @@ import {
   shortAddress,
   type PlatformActivityItem,
 } from '@/lib/platformApi';
-import { preferAccountWallet } from '@/lib/wallets';
+import { preferAccountWallet, isEvmChain } from '@/lib/wallets';
 
 export default function PlatformHomePage() {
   const { token, activeAccount, session, canMoveMoney } = usePlatform();
-  const { openFunds, openRamp } = useNativeUi();
+  const { openFunds, openAddMoney } = useNativeUi();
   const [activity, setActivity] = useState<PlatformActivityItem[]>([]);
   const [selected, setSelected] = useState<PlatformActivityItem | null>(null);
 
@@ -117,7 +117,7 @@ export default function PlatformHomePage() {
               <Button
                 size="small"
                 variant="contained"
-                onClick={() => openRamp('on_ramp')}
+                onClick={() => openAddMoney()}
                 disabled={moneyDisabled}
               >
                 Add money
@@ -131,12 +131,12 @@ export default function PlatformHomePage() {
         <MoneyHero
           label="Crypto"
           amount={null}
-          currency="RLUSD"
+          currency={wallet && isEvmChain(wallet.chain) ? 'USDC' : 'RLUSD'}
           icon={<AccountBalanceWalletIcon color="primary" fontSize="small" />}
           subtitle={
             wallet
-              ? `XRPL · ${shortAddress(wallet.address, 8)}`
-              : 'Create an Echo wallet to hold RLUSD'
+              ? `${isEvmChain(wallet.chain) ? 'USDC' : 'XRPL'} · ${shortAddress(wallet.address, 8)}`
+              : 'Create an Echo wallet to hold USDC'
           }
           actions={
             <>
@@ -174,7 +174,7 @@ export default function PlatformHomePage() {
         >
           Send
         </Button>
-        <Button variant="text" onClick={() => openRamp('on_ramp')} disabled={moneyDisabled}>
+        <Button variant="text" onClick={() => openAddMoney()} disabled={moneyDisabled}>
           Add money
         </Button>
       </Stack>
