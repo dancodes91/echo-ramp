@@ -38,7 +38,7 @@ export interface ProviderRef {
   readonly id: string;
 }
 
-/** CAIP-2 chain id, e.g. `eip155:8453`. The chain registry lands in Phase 0b. */
+/** CAIP-2 chain id, e.g. `eip155:8453`. Resolve against `lib/chains.ts`. */
 export type Caip2ChainId = string;
 
 export interface AssetRef {

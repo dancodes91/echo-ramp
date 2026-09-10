@@ -1,0 +1,124 @@
+/**
+ * Fail-fast configuration validation, run once at boot.
+ *
+ * The zod schema in `config/index.ts` checks that individual variables are
+ * well-formed. This checks that the *combination* makes sense — an enabled
+ * provider with no keys, a testnet chain in production, a development bypass
+ * left switched on. Every one of those would otherwise surface as a quietly
+ * degraded money path (rule 6).
+ *
+ * All problems are collected and reported together, so an operator fixes the
+ * whole set in one pass instead of restarting once per missing variable.
+ */
+import { config } from './index.js';
+import { enabledProviders, missingCredentials } from '../adapters/registry.js';
+import { ConfigurationError } from '../errors/configuration.error.js';
+import { getChain, hasRpcUrl } from '../lib/chains.js';
+import { isStubMode } from '../lib/adapter-mode.js';
+
+/** Bypasses that are useful locally and unacceptable in production. */
+const DEVELOPMENT_BYPASSES = [
+  'DEV_SKIP_HMAC',
+  'DEV_SKIP_BCB_WEBHOOK_SIG',
+  'DEV_SKIP_LYDIAM_WEBHOOK_SIG',
+  'DEV_SKIP_SUMSUB_WEBHOOK_SIG',
+  'DEV_SKIP_PLAID_WEBHOOK_SIG',
+  'RELAX_STATE_GUARDS',
+] as const;
+
+function checkChains(problems: string[]): void {
+  const isProduction = config.NODE_ENV === 'production';
+
+  if (config.ENABLED_CHAINS.length === 0) {
+    problems.push('ENABLED_CHAINS is empty; at least one chain is required');
+  }
+
+  for (const caip2 of config.ENABLED_CHAINS) {
+    const chain = getChain(caip2);
+    if (!chain) {
+      problems.push(`ENABLED_CHAINS contains unsupported chain ${caip2}`);
+      continue;
+    }
+    if (isProduction && chain.isTestnet) {
+      problems.push(`${chain.name} is a testnet and cannot be enabled in production`);
+    }
+    // Without an RPC we cannot confirm a deposit, so an enabled chain we
+    // cannot read is not a chain we can settle on.
+    if (!isStubMode() && !hasRpcUrl(caip2)) {
+      problems.push(`${chain.name} is enabled but has no RPC URL configured`);
+    }
+  }
+
+  if (!config.ENABLED_CHAINS.includes(config.PRIMARY_CHAIN)) {
+    problems.push(
+      `PRIMARY_CHAIN ${config.PRIMARY_CHAIN} is not listed in ENABLED_CHAINS`,
+    );
+  }
+}
+
+function checkProviders(problems: string[]): void {
+  if (isStubMode()) {
+    return;
+  }
+
+  for (const provider of enabledProviders()) {
+    const missing = missingCredentials(provider.id);
+    if (missing.length > 0) {
+      problems.push(
+        `${provider.displayName} is enabled but missing ${missing.join(', ')}`,
+      );
+    }
+  }
+}
+
+function checkPlatformAuth(problems: string[]): void {
+  if (isStubMode()) {
+    return;
+  }
+  // Privy logins map onto end_users, which are scoped to an integrator.
+  if (config.ENABLED_PROVIDERS.includes('privy') && !config.PLATFORM_INTEGRATOR_ID) {
+    problems.push('Privy is enabled but PLATFORM_INTEGRATOR_ID is not set');
+  }
+}
+
+function checkProductionHardening(problems: string[]): void {
+  if (config.NODE_ENV !== 'production') {
+    return;
+  }
+
+  if (isStubMode()) {
+    problems.push('ADAPTER_MODE=stub is not permitted in production');
+  }
+
+  for (const bypass of DEVELOPMENT_BYPASSES) {
+    if (config[bypass]) {
+      problems.push(`${bypass} must be false in production`);
+    }
+  }
+
+  // Falling back to HMAC_SECRET_SALT reuses one secret for two purposes.
+  if (!process.env.JWT_SECRET) {
+    problems.push('JWT_SECRET must be set explicitly in production');
+  }
+
+  if (config.XRPL_NETWORK === 'mainnet' && config.XRPL_FAUCET_ENABLED) {
+    problems.push('XRPL_FAUCET_ENABLED must be false on mainnet');
+  }
+}
+
+/** Throws a single {@link ConfigurationError} listing everything that is wrong. */
+export function runStartupChecks(): void {
+  const problems: string[] = [];
+
+  checkChains(problems);
+  checkProviders(problems);
+  checkPlatformAuth(problems);
+  checkProductionHardening(problems);
+
+  if (problems.length > 0) {
+    throw new ConfigurationError(
+      `Invalid configuration:\n${problems.map((problem) => `  - ${problem}`).join('\n')}`,
+      { problems },
+    );
+  }
+}

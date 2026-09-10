@@ -1,4 +1,10 @@
 import { config } from '../config/index.js';
+import {
+  assertProviderConfigured,
+  hasCredentials,
+  isProviderEnabled,
+} from '../adapters/registry.js';
+import type { ProviderId } from '../adapters/contracts/common.js';
 
 export type AdapterMode = 'stub' | 'sandbox' | 'live';
 
@@ -11,37 +17,61 @@ export function isStubMode(): boolean {
   return config.ADAPTER_MODE === 'stub';
 }
 
-export function useLydiamLiveHttp(): boolean {
+/**
+ * Whether to call a provider's real API.
+ *
+ * Three outcomes, and the third is the point: in stub mode we use in-process
+ * fakes; with credentials we call the provider; and a provider that is
+ * *enabled* but has no credentials throws rather than quietly falling back to
+ * a stub, because silently serving a fake money path is worse than not booting
+ * (rule 6). A provider nobody enabled is simply off.
+ */
+export function useProviderLiveHttp(provider: ProviderId): boolean {
   if (isStubMode()) {
     return false;
   }
-  return Boolean(config.LYDIAM_API_BASE_URL && config.LYDIAM_API_KEY);
+  if (hasCredentials(provider)) {
+    return true;
+  }
+  if (isProviderEnabled(provider)) {
+    assertProviderConfigured(provider);
+  }
+  return false;
+}
+
+export function useLydiamLiveHttp(): boolean {
+  return useProviderLiveHttp('lydiam');
 }
 
 export function useBcbLiveHttp(): boolean {
-  if (isStubMode()) {
-    return false;
-  }
   if (config.NODE_ENV === 'test') {
     return false;
   }
-  return Boolean(
-    config.BCB_CLIENT_ID && config.BCB_CLIENT_SECRET && config.BCB_ACCOUNT_ID,
-  );
+  return useProviderLiveHttp('bcb');
 }
 
 export function usePlaidLiveHttp(): boolean {
-  if (isStubMode()) {
-    return false;
-  }
-  return Boolean(config.PLAID_CLIENT_ID && config.PLAID_SECRET);
+  return useProviderLiveHttp('plaid_us');
 }
 
 export function useSumsubLiveHttp(): boolean {
-  if (isStubMode()) {
-    return false;
-  }
-  return Boolean(config.SUMSUB_APP_TOKEN && config.SUMSUB_SECRET_KEY);
+  return useProviderLiveHttp('sumsub');
+}
+
+export function usePrivyLiveHttp(): boolean {
+  return useProviderLiveHttp('privy');
+}
+
+export function useHoneycoinLiveHttp(): boolean {
+  return useProviderLiveHttp('honeycoin');
+}
+
+export function useAveniaLiveHttp(): boolean {
+  return useProviderLiveHttp('avenia');
+}
+
+export function useOnmetaLiveHttp(): boolean {
+  return useProviderLiveHttp('onmeta');
 }
 
 export function useXrplLiveMonitor(): boolean {

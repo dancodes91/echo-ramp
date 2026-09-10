@@ -349,7 +349,9 @@ export const devDemoRoutes: FastifyPluginAsync = async (app: FastifyInstance) =>
     const paymentAuth = order ? await paymentAuthorisationsRepo.findByOrderId(order.id) : null;
 
     let payload: Record<string, unknown>;
-    let result: unknown;
+    // Most actions push a webhook through the inbox; the XRPL transfer action
+    // only mints a hash for the operator to paste into the widget.
+    let result: { inboxId: string; queued: boolean } | { tx_hash: string };
 
     switch (action) {
       case 'kyc-approved': {

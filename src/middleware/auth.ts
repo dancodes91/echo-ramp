@@ -2,7 +2,7 @@ import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
 import { config } from '../config/index.js';
 import { hashApiKey, verifyRequestSignature } from '../lib/crypto.js';
-import { verifyClientToken } from '../lib/jwt.js';
+import { isPlatformToken, verifyClientToken, verifyPlatformToken } from '../lib/jwt.js';
 import { integratorsRepo } from '../db/repositories/integrators.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 
@@ -19,16 +19,33 @@ export interface AuthenticatedSession {
   clientTokenVersion: number;
 }
 
+/**
+ * Who is calling and which account they are acting on, however they signed in.
+ *
+ * A ramp session token (integrator-embedded flow) and a platform token
+ * (Privy login) both produce one of these, so routes can authorise against the
+ * user and account without caring which front door was used. `sessionId` is
+ * present only for the ramp flow.
+ */
+export interface AuthenticatedPrincipal {
+  userId: string;
+  integratorId: string;
+  accountId: string;
+  sessionId?: string;
+}
+
 declare module 'fastify' {
   interface FastifyRequest {
     integrator?: AuthenticatedIntegrator;
     session?: AuthenticatedSession;
+    principal?: AuthenticatedPrincipal;
   }
 }
 
 const SERVER_PREFIX = '/v1/server';
 const CLIENT_PREFIX = '/v1/client';
 const WEBHOOK_PREFIX = '/v1/webhooks';
+const AUTH_PREFIX = '/v1/auth';
 
 const TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000;
 
@@ -36,6 +53,8 @@ function isPublicRoute(url: string): boolean {
   return (
     url === '/health' ||
     url.startsWith(WEBHOOK_PREFIX) ||
+    // The login exchange authenticates itself against Privy, not an Echo token.
+    url.startsWith(AUTH_PREFIX) ||
     // Local stub-mode demo toolkit — handlers gate against production themselves.
     url.startsWith('/v1/dev')
   );
@@ -129,6 +148,10 @@ async function authenticateClientRequest(
 
   const token = authHeader.slice(7);
 
+  if (isPlatformToken(token)) {
+    return authenticatePlatformToken(token, request, reply);
+  }
+
   try {
     const payload = await verifyClientToken(token);
     const session = await sessionsRepo.findById(payload.sessionId);
@@ -151,6 +174,36 @@ async function authenticateClientRequest(
       integratorId: payload.integratorId,
       accountId: session.accountId,
       clientTokenVersion: payload.clientTokenVersion,
+    };
+    request.principal = {
+      userId: payload.userId,
+      integratorId: payload.integratorId,
+      accountId: session.accountId,
+      sessionId: payload.sessionId,
+    };
+  } catch {
+    return reply.status(401).send({
+      error: { code: 'unauthorized', message: 'Invalid session token' },
+    });
+  }
+}
+
+/**
+ * Platform tokens carry the user and their active account directly, so there is
+ * no ramp session to look up. Account access was verified when the token was
+ * issued; routes that move money re-check the role against the account.
+ */
+async function authenticatePlatformToken(
+  token: string,
+  request: FastifyRequest,
+  reply: FastifyReply,
+): Promise<void> {
+  try {
+    const payload = await verifyPlatformToken(token);
+    request.principal = {
+      userId: payload.userId,
+      integratorId: payload.integratorId,
+      accountId: payload.accountId,
     };
   } catch {
     return reply.status(401).send({

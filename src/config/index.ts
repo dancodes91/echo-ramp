@@ -1,6 +1,55 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+const CAIP2_PATTERN = /^eip155:\d+$/;
+
+const caip2 = z.string().regex(CAIP2_PATTERN, 'Must be a CAIP-2 EVM chain id, e.g. eip155:8453');
+
+function splitList(value: string): string[] {
+  return value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+const caip2List = z.string().transform((value, ctx) => {
+  const entries = splitList(value);
+  for (const entry of entries) {
+    if (!CAIP2_PATTERN.test(entry)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Invalid CAIP-2 chain id: ${entry}`,
+      });
+    }
+  }
+  return entries;
+});
+
+/** Kept in step with `ProviderId` in the adapter contracts. */
+const PROVIDER_IDS = [
+  'privy',
+  'honeycoin',
+  'avenia',
+  'onmeta',
+  'lydiam',
+  'bcb',
+  'plaid_us',
+  'sumsub',
+] as const;
+
+const providerList = z.string().transform((value, ctx) => {
+  const entries = splitList(value).map((entry) => entry.toLowerCase());
+  for (const entry of entries) {
+    if (!PROVIDER_IDS.includes(entry as (typeof PROVIDER_IDS)[number])) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Unknown provider: ${entry}. Expected one of ${PROVIDER_IDS.join(', ')}`,
+      });
+    }
+  }
+  return entries as (typeof PROVIDER_IDS)[number][];
+});
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3000),
@@ -109,6 +158,75 @@ const envSchema = z.object({
   WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(6),
   WEBHOOK_BACKOFF_BASE_MS: z.coerce.number().int().positive().default(60_000),
   WEBHOOK_DELIVERY_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
+
+  // ─── Chains ────────────────────────────────────────────────────────────────
+
+  /**
+   * CAIP-2 ids of the chains switched on here, most preferred first. Validated
+   * against the chain registry at startup rather than in this schema, which
+   * cannot import the registry without a cycle.
+   */
+  ENABLED_CHAINS: caip2List.default('eip155:8453'),
+  /** Chain used when the client expresses no preference. Must be enabled. */
+  PRIMARY_CHAIN: caip2.default('eip155:8453'),
+
+  BASE_RPC_URL: z.string().url().optional(),
+  ETHEREUM_RPC_URL: z.string().url().optional(),
+  POLYGON_RPC_URL: z.string().url().optional(),
+  BASE_SEPOLIA_RPC_URL: z.string().url().optional(),
+  ETHEREUM_SEPOLIA_RPC_URL: z.string().url().optional(),
+  POLYGON_AMOY_RPC_URL: z.string().url().optional(),
+
+  // ─── Provider enablement ───────────────────────────────────────────────────
+
+  /**
+   * Providers this deployment offers. Outside stub mode, every provider listed
+   * here must have its credentials present or the process refuses to start
+   * (rule 6) — an enabled-but-keyless provider must never fall back to a stub.
+   */
+  ENABLED_PROVIDERS: providerList.default(''),
+
+  // ─── Privy ─────────────────────────────────────────────────────────────────
+
+  PRIVY_API_BASE_URL: z.string().url().default('https://api.privy.io'),
+  PRIVY_APP_ID: z.string().min(1).optional(),
+  PRIVY_APP_SECRET: z.string().min(1).optional(),
+  /**
+   * ES256 SPKI public key from the Privy dashboard, used to verify user access
+   * tokens offline. Without it we would have to call Privy on every request.
+   */
+  PRIVY_VERIFICATION_KEY: z.string().min(1).optional(),
+  /** P-256 authorization key (`wallet-auth:` prefixed) for app-owned signing. */
+  PRIVY_AUTHORIZATION_KEY: z.string().min(1).optional(),
+  PRIVY_WEBHOOK_SECRET: z.string().min(1).optional(),
+
+  /** Integrator that owns users who log in through Privy on the Echo platform. */
+  PLATFORM_INTEGRATOR_ID: z.string().uuid().optional(),
+  PLATFORM_TOKEN_TTL_SECS: z.coerce.number().int().min(300).max(86_400).default(3_600),
+
+  // ─── Honeycoin (Africa) ────────────────────────────────────────────────────
+
+  HONEYCOIN_API_BASE_URL: z.string().url().default('https://api-v2.honeycoin.app'),
+  HONEYCOIN_CRYPTO_BASE_URL: z.string().url().default('https://crypto.honeycoin.app'),
+  HONEYCOIN_API_KEY: z.string().min(1).optional(),
+  HONEYCOIN_PUBLIC_KEY: z.string().min(1).optional(),
+  /** Honeycoin compares this as a plain string, so it is a shared secret only. */
+  HONEYCOIN_WEBHOOK_SECRET: z.string().min(1).optional(),
+
+  // ─── Avenia (LATAM) ────────────────────────────────────────────────────────
+
+  AVENIA_API_BASE_URL: z.string().url().default('https://api.sandbox.avenia.io:10952'),
+  AVENIA_API_KEY: z.string().min(1).optional(),
+  /** RSA private key used to sign request headers. */
+  AVENIA_API_PRIVATE_KEY: z.string().min(1).optional(),
+
+  // ─── OnMeta (India) ────────────────────────────────────────────────────────
+
+  ONMETA_API_BASE_URL: z.string().url().default('https://stg.api.onmeta.in'),
+  ONMETA_API_KEY: z.string().min(1).optional(),
+  /** Signs the trusted-issuance login. Must never reach the browser. */
+  ONMETA_API_SECRET: z.string().min(1).optional(),
+  ONMETA_WEBHOOK_SECRET: z.string().min(1).optional(),
 });
 
 export type Config = z.infer<typeof envSchema> & { JWT_SECRET: string };

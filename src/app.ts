@@ -4,6 +4,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 
 import { config } from './config/index.js';
+import { runStartupChecks } from './config/startup-checks.js';
 import { query } from './db/client.js';
 import { registerAuthMiddleware, registerRawBodyParser } from './middleware/auth.js';
 import { registerClientRateLimit } from './middleware/client-rate-limit.js';
@@ -17,6 +18,8 @@ import { serverSessionRoutes } from './api/server/sessions.js';
 import { serverAccountRoutes } from './api/server/accounts.js';
 import { serverUserRoutes } from './api/server/users.js';
 import { serverWebhookRoutes } from './api/server/webhooks.js';
+
+import { privyAuthRoutes } from './api/auth/privy.js';
 
 import { clientSessionRoutes } from './api/client/session.js';
 import { clientAccountRoutes } from './api/client/accounts.js';
@@ -37,6 +40,10 @@ import { devDemoRoutes } from './api/dev/demo.js';
 import { isStubMode } from './lib/adapter-mode.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
+  // Before anything binds a port: refuse to start on a configuration that
+  // would serve a degraded money path (rule 6).
+  runStartupChecks();
+
   const app = Fastify({
     logger: {
       level: config.LOG_LEVEL,
@@ -100,6 +107,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(serverAccountRoutes, { prefix: '/v1/server/accounts' });
   await app.register(serverUserRoutes, { prefix: '/v1/server/users' });
   await app.register(serverWebhookRoutes, { prefix: '/v1/server/webhooks' });
+
+  await app.register(privyAuthRoutes, { prefix: '/v1/auth' });
 
   await app.register(clientSessionRoutes, { prefix: '/v1/client/session' });
   await app.register(clientAccountRoutes, { prefix: '/v1/client/accounts' });
