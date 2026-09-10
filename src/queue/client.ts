@@ -71,7 +71,8 @@ function defaultJobOptions(queueName: QueueName): JobsOptions {
     queueName === 'inbound-sumsub' ||
     queueName === 'inbound-bank-aggregator' ||
     queueName === 'inbound-lydiam' ||
-    queueName === 'transfer-confirm'
+    queueName === 'transfer-confirm' ||
+    queueName === 'evm-confirm'
   ) {
     return {
       attempts: 8,

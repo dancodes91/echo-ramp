@@ -16,7 +16,10 @@ export const recordEvmTransferSchema = z.object({
   wallet_id: z.string().uuid(),
   tx_hash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
   to_address: z.string().min(2).max(255),
-  amount: z.string().min(1).max(78),
+  amount: z
+    .string()
+    .regex(/^(?:0|[1-9]\d*)(?:\.\d+)?$/, 'Amount must be a positive plain decimal')
+    .max(78),
   chain: z.string().min(2).max(50),
   asset: z.string().min(2).max(10).optional(),
 });
@@ -34,4 +37,8 @@ export const recordWalletFundingSchema = z.object({
   asset: z.string().min(2).max(10).optional(),
   status: z.enum(['started', 'submitted', 'confirmed', 'requested']).optional(),
   provider_status: z.string().max(100).optional(),
+});
+
+export const synchronizePrivyWalletSchema = z.object({
+  chain: z.string().regex(/^eip155:\d+$/).optional(),
 });

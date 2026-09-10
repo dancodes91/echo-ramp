@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 
 import { buildApp } from '../../src/app.js';
 import { closePool, getPool } from '../../src/db/client.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
+import { evmMonitorAdapter } from '../../src/adapters/evm-monitor.adapter.js';
+import { processEvmConfirmationJob } from '../../src/queue/processors/evm-confirm.processor.js';
+import { signPlatformToken } from '../../src/lib/jwt.js';
 
 const XRPL_WALLET = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
 const EVM_WALLET = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238';
@@ -92,6 +95,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  vi.restoreAllMocks();
   await resetDatabase();
   await seedDevIntegrator();
 });
@@ -102,6 +106,58 @@ afterAll(async () => {
 });
 
 describe('EVM / Privy account wallets', () => {
+  it('synchronizes a client-owned Privy wallet and assigns its entity', async () => {
+    const session = await createSession('cust_privy_sync');
+    const accountId = await personalAccountId(session.client_token);
+    const user = await lookupUser('cust_privy_sync');
+    const did = 'did:privy:cust_privy_sync';
+    await getPool().query(
+      `INSERT INTO privy_identities (user_id, privy_did)
+       VALUES ($1, $2)`,
+      [user.id, did],
+    );
+    const account = await getPool().query<{ integrator_id: string }>(
+      'SELECT integrator_id FROM accounts WHERE id = $1',
+      [accountId],
+    );
+    const platformToken = await signPlatformToken({
+      userId: user.id,
+      integratorId: account.rows[0]!.integrator_id,
+      accountId,
+    });
+
+    const synchronized = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/wallets/privy`,
+      headers: {
+        authorization: `Bearer ${platformToken}`,
+        'content-type': 'application/json',
+      },
+      payload: { chain: 'eip155:8453' },
+    });
+
+    expect(synchronized.statusCode).toBe(200);
+    expect(synchronized.json()).toMatchObject({
+      chain: 'eip155:8453',
+      provider: 'privy',
+      external_id: accountId,
+      entity_type: 'individual',
+      entity_id: did,
+    });
+
+    const row = await getPool().query(
+      `SELECT external_id, entity_id, entity_type, entity_assigned_at
+       FROM user_wallets WHERE account_id = $1`,
+      [accountId],
+    );
+    expect(row.rows[0]).toMatchObject({
+      external_id: accountId,
+      entity_id: did,
+      entity_type: 'individual',
+    });
+    expect(row.rows[0].entity_assigned_at).toBeInstanceOf(Date);
+  });
+
   it('registers a Sepolia Privy wallet on the active Echo account', async () => {
     const session = await createSession('cust_evm');
     const accountId = await personalAccountId(session.client_token);
@@ -303,6 +359,61 @@ describe('EVM / Privy account wallets', () => {
     );
     expect(audit.rowCount).toBe(1);
     expect(audit.rows[0].changes.tx_hash).toBe(EVM_TX);
+
+    const watched = await pool.query(
+      `SELECT chain, tx_hash, token_address, amount, decimals, confirmations, status
+       FROM chain_transactions WHERE tx_hash = $1`,
+      [EVM_TX],
+    );
+    expect(watched.rowCount).toBe(1);
+    expect(watched.rows[0]).toMatchObject({
+      chain: 'eip155:11155111',
+      tx_hash: EVM_TX,
+      amount: '1250000',
+      decimals: 6,
+      confirmations: 0,
+      status: 'pending',
+    });
+
+    vi.spyOn(evmMonitorAdapter, 'observe').mockResolvedValue({
+      state: 'confirmed',
+      confirmations: 2,
+      blockNumber: 1_234,
+      logIndex: 7,
+    });
+    const chainTransactionId = audit.rows[0].changes.chain_transaction_id as string;
+    await processEvmConfirmationJob({ chainTransactionId });
+    // A duplicate job must not duplicate the immutable ledger event.
+    await processEvmConfirmationJob({ chainTransactionId });
+
+    const confirmed = await pool.query(
+      `SELECT status, confirmations, block_number, log_index
+       FROM chain_transactions WHERE id = $1`,
+      [chainTransactionId],
+    );
+    expect(confirmed.rows[0]).toMatchObject({
+      status: 'confirmed',
+      confirmations: 2,
+      block_number: '1234',
+      log_index: 7,
+    });
+
+    const ledger = await pool.query(
+      `SELECT session_id, chain_transaction_id, amount, amount_base,
+              amount_decimals, event_type, status
+       FROM ledger_events WHERE chain_transaction_id = $1`,
+      [chainTransactionId],
+    );
+    expect(ledger.rowCount).toBe(1);
+    expect(ledger.rows[0]).toMatchObject({
+      session_id: null,
+      chain_transaction_id: chainTransactionId,
+      amount: '1.25000000',
+      amount_base: '1250000',
+      amount_decimals: 6,
+      event_type: 'crypto_withdrawal',
+      status: 'completed',
+    });
   });
 
   it('records Stripe/Bridge funding and cash-out audit events', async () => {

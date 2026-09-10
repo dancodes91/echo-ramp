@@ -1,5 +1,14 @@
 import { AppError } from '../errors/app.error.js';
+import { getPrivyWalletAdapter } from '../adapters/privy/privy-wallet.adapter.js';
+import { chainTransactionsRepo } from '../db/repositories/chain-transactions.repo.js';
+import { privyIdentitiesRepo } from '../db/repositories/privy-identities.repo.js';
+import { providerConnectionsRepo } from '../db/repositories/provider-connections.repo.js';
 import { isValidEvmAddress, normalizeEvmAddress } from '../lib/evm-address.js';
+import { isProviderEnabled } from '../adapters/registry.js';
+import { isStubMode } from '../lib/adapter-mode.js';
+import { hasRpcUrl, isChainEnabled, primaryChain, requireChain } from '../lib/chains.js';
+import { requireToken } from '../lib/tokens.js';
+import { moneyFromDecimalString } from '../domain/money.js';
 import {
   defaultAssetForChain,
   isEvmWalletChain,
@@ -20,7 +29,17 @@ import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { auditService } from './audit.service.js';
 import { accountService } from './account.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
-import { AccountAccessRole, SessionDirection, SessionState, UserWallet } from '../types/index.js';
+import { publishEvent } from '../queue/client.js';
+import { QUEUE_NAMES } from '../queue/types.js';
+import {
+  AccountAccessRole,
+  AccountType,
+  ProviderConnectionStatus,
+  SessionDirection,
+  SessionState,
+  UserWallet,
+  VerificationSubjectType,
+} from '../types/index.js';
 
 export interface RegisterWalletInput {
   userId: string;
@@ -64,6 +83,12 @@ export interface RecordWalletFundingInput {
   asset?: string;
   status?: WalletFundingStatus;
   providerStatus?: string;
+}
+
+export interface SynchronizePrivyWalletInput {
+  userId: string;
+  accountId: string;
+  chain?: string;
 }
 
 export class WalletService {
@@ -151,7 +176,107 @@ export class WalletService {
     return wallet;
   }
 
-  async recordEvmTransfer(input: RecordEvmTransferInput): Promise<void> {
+  /**
+   * Provision or persist the user's Privy embedded wallet.
+   *
+   * Echo calls Privy server-side so the write-once `external_id` can be the
+   * Echo account id. The wallet owner is the authenticated user's DID, not
+   * Echo's app key, so control stays with the user.
+   */
+  async synchronizePrivyWallet(input: SynchronizePrivyWalletInput): Promise<UserWallet> {
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
+    const account = await accountService.requireActiveAccount(input.accountId);
+
+    if (!isStubMode() && !isProviderEnabled('privy')) {
+      throw new WalletError('provider_disabled', 'Privy is not enabled for this deployment', 503);
+    }
+
+    const chain = input.chain ?? primaryChain().caip2;
+    requireChain(chain);
+    if (!isChainEnabled(chain)) {
+      throw new WalletError('unsupported_chain', `${chain} is not enabled`, 422);
+    }
+
+    const identity = await privyIdentitiesRepo.findByUserId(input.userId);
+    if (!identity) {
+      throw new WalletError('privy_identity_missing', 'Privy identity is not linked', 409);
+    }
+
+    let entityId: string;
+    let subjectType: VerificationSubjectType;
+    if (account.type === AccountType.Personal) {
+      entityId = identity.privyDid;
+      subjectType = VerificationSubjectType.Individual;
+    } else {
+      const connection = await providerConnectionsRepo.find(input.accountId, 'privy', 'kyc');
+      if (
+        !connection?.externalRef ||
+        connection.status !== ProviderConnectionStatus.Active
+      ) {
+        throw new WalletError(
+          'privy_organization_missing',
+          'Complete the Privy organization setup before creating a business wallet',
+          409,
+        );
+      }
+      entityId = connection.externalRef;
+      subjectType = VerificationSubjectType.Business;
+    }
+
+    const adapter = getPrivyWalletAdapter();
+    const providerWallet = await adapter.ensureWallet({
+      accountId: input.accountId,
+      ownerSubjectId: identity.privyDid,
+      entityId,
+      entityType: subjectType,
+      chain,
+      idempotencyKey: `wallet-${input.accountId}`,
+    });
+
+    if (providerWallet.externalId !== input.accountId) {
+      throw new WalletError(
+        'wallet_external_id_mismatch',
+        'Privy wallet external ID does not match the Echo account',
+        409,
+      );
+    }
+    if (providerWallet.ownerSubjectId && providerWallet.ownerSubjectId !== entityId) {
+      throw new WalletError(
+        'wallet_entity_mismatch',
+        'Privy wallet is assigned to a different entity and cannot be reassigned',
+        409,
+      );
+    }
+    if (!providerWallet.ownerSubjectId) {
+      await adapter.attachSubject({
+        walletRef: providerWallet.ref,
+        subject: { provider: 'privy', id: entityId },
+        subjectType,
+        idempotencyKey: `wallet-entity-${input.accountId}`,
+      });
+    }
+
+    const token = requireToken(chain, 'USDC');
+    const wallet = await walletsRepo.upsertPrivyWallet({
+      userId: input.userId,
+      accountId: input.accountId,
+      address: normalizeEvmAddress(providerWallet.address),
+      chain,
+      asset: token.symbol,
+      externalWalletId: providerWallet.ref.id,
+      externalId: input.accountId,
+      entityType: subjectType,
+      entityId,
+    });
+
+    await this.recordRegistered(input.userId, wallet, {
+      account_id: input.accountId,
+      entity_type: subjectType,
+    });
+    return wallet;
+  }
+
+  async recordEvmTransfer(input: RecordEvmTransferInput) {
     await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
     await accountService.requireActiveAccount(input.accountId);
 
@@ -171,6 +296,28 @@ export class WalletService {
       throw new WalletError('invalid_address', 'Invalid EVM destination address', 422);
     }
 
+    const canonicalChain = chain.toLowerCase();
+    if (!isStubMode() && !isChainEnabled(canonicalChain)) {
+      throw new WalletError('unsupported_chain', `${canonicalChain} is not enabled`, 422);
+    }
+    const token = requireToken(canonicalChain, input.asset ?? wallet.asset);
+    const amount = moneyFromDecimalString(input.amount, token.decimals, token.symbol);
+    if (amount.base <= 0n) {
+      throw new WalletError('invalid_amount', 'Transfer amount must be greater than zero', 422);
+    }
+    const transaction = await chainTransactionsRepo.create({
+      accountId: input.accountId,
+      initiatedBy: input.userId,
+      chain: canonicalChain,
+      txHash: input.txHash,
+      direction: 'out',
+      fromAddress: wallet.address,
+      toAddress: normalizeEvmAddress(input.toAddress),
+      tokenAddress: token.address,
+      amount,
+      requiredConfirmations: requireChain(canonicalChain).confirmations,
+    });
+
     await auditService.record({
       actorType: 'user',
       actorId: input.userId,
@@ -184,8 +331,20 @@ export class WalletService {
         amount: input.amount,
         to_address: normalizeEvmAddress(input.toAddress),
         tx_hash: input.txHash,
+        chain_transaction_id: transaction.id,
       },
     });
+
+    // Stub environments may intentionally have no chain RPC. Persist the watch
+    // but never invent a receipt; production startup already requires the RPC.
+    if (hasRpcUrl(canonicalChain)) {
+      await publishEvent(
+        QUEUE_NAMES.EVM_CONFIRM,
+        { chainTransactionId: transaction.id, attempt: 1 },
+        { jobId: `evm-confirm:${transaction.id}:1` },
+      );
+    }
+    return transaction;
   }
 
   async recordWalletFunding(input: RecordWalletFundingInput): Promise<void> {

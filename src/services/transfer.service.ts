@@ -3,6 +3,9 @@ import { transfersRepo } from '../db/repositories/transfers.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { tryResolveRlusdNetworkConfig } from '../lib/xrpl-rlusd.js';
+import { isEvmWalletChain } from '../lib/wallet-chain.js';
+import { isValidEvmAddress } from '../lib/evm-address.js';
+import { requireToken } from '../lib/tokens.js';
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
 import { ledgerService } from './ledger.service.js';
@@ -21,6 +24,7 @@ import {
 import { AppError } from '../errors/app.error.js';
 
 export interface TransferPaymentInstructions {
+  kind: 'xrpl';
   transferId: string;
   network: string;
   wsUrl: string;
@@ -33,6 +37,19 @@ export interface TransferPaymentInstructions {
   issuer: string;
   asset: string;
   faucetEnabled: boolean;
+}
+
+export interface EvmTransferPaymentInstructions {
+  kind: 'evm_erc20';
+  transferId: string;
+  chainId: string;
+  token: string;
+  sourceAddress: string;
+  to: string;
+  amount: string;
+  decimals: number;
+  asset: string;
+  memo: string | null;
 }
 
 export interface InitiateTransferInput {
@@ -94,9 +111,28 @@ export class TransferService {
       );
     }
 
-    const xrpl = getXrplMonitorAdapter();
-    if (!xrpl.validateAddress(sourceWallet.address) || !xrpl.validateAddress(destinationWallet.address)) {
-      throw new TransferError('invalid_wallet_address', 'Wallet address is not a valid XRPL address', 422);
+    const sourceIsEvm = isEvmWalletChain(sourceWallet.chain);
+    const destinationIsEvm = isEvmWalletChain(destinationWallet.chain);
+    if (sourceIsEvm !== destinationIsEvm) {
+      throw new TransferError('chain_mismatch', 'Both wallets must use the same chain family', 422);
+    }
+    if (sourceIsEvm) {
+      if (
+        sourceWallet.chain.toLowerCase() !== destinationWallet.chain.toLowerCase() ||
+        !isValidEvmAddress(sourceWallet.address) ||
+        !isValidEvmAddress(destinationWallet.address)
+      ) {
+        throw new TransferError(
+          'invalid_wallet_address',
+          'EVM wallets must be valid and use the same chain',
+          422,
+        );
+      }
+    } else {
+      const xrpl = getXrplMonitorAdapter();
+      if (!xrpl.validateAddress(sourceWallet.address) || !xrpl.validateAddress(destinationWallet.address)) {
+        throw new TransferError('invalid_wallet_address', 'Wallet address is not a valid XRPL address', 422);
+      }
     }
 
     const transfer = await transfersRepo.create({
@@ -190,7 +226,7 @@ export class TransferService {
     transferId: string,
     sessionId: string,
     userId: string,
-  ): Promise<TransferPaymentInstructions> {
+  ): Promise<TransferPaymentInstructions | EvmTransferPaymentInstructions> {
     const transfer = await transfersRepo.findByIdForSession(transferId, sessionId);
     if (!transfer) {
       throw new TransferError('transfer_not_found', 'Transfer not found', 404);
@@ -221,6 +257,29 @@ export class TransferService {
     await accountService.requireAccess(userId, sourceWallet.accountId, AccountAccessRole.Admin);
     await accountService.requireAccess(userId, destinationWallet.accountId, AccountAccessRole.Viewer);
 
+    if (isEvmWalletChain(sourceWallet.chain)) {
+      if (
+        !isEvmWalletChain(destinationWallet.chain) ||
+        sourceWallet.chain.toLowerCase() !== destinationWallet.chain.toLowerCase()
+      ) {
+        throw new TransferError('chain_mismatch', 'EVM wallets must use the same chain', 422);
+      }
+      const chain = sourceWallet.chain.toLowerCase();
+      const token = requireToken(chain, transfer.asset);
+      return {
+        kind: 'evm_erc20',
+        transferId: transfer.id,
+        chainId: chain,
+        token: token.address,
+        sourceAddress: sourceWallet.address,
+        to: destinationWallet.address,
+        amount: transfer.amount,
+        decimals: token.decimals,
+        asset: token.symbol,
+        memo: transfer.id,
+      };
+    }
+
     const resolved = tryResolveRlusdNetworkConfig();
     if (!resolved.ok) {
       throw new TransferError('xrpl_config_invalid', resolved.error, 422);
@@ -228,6 +287,7 @@ export class TransferService {
     const xrpl = resolved.config;
 
     return {
+      kind: 'xrpl',
       transferId: transfer.id,
       network: xrpl.network,
       wsUrl: xrpl.wsUrl,

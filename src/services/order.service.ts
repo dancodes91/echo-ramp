@@ -9,6 +9,8 @@ import { quotesRepo } from '../db/repositories/quotes.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { tryResolveRlusdNetworkConfig } from '../lib/xrpl-rlusd.js';
+import { isEvmWalletChain } from '../lib/wallet-chain.js';
+import { requireToken } from '../lib/tokens.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { accountService } from './account.service.js';
@@ -41,7 +43,8 @@ export interface CreateOnRampOrderInput {
   bankLinkId?: string;
 }
 
-export interface OrderPaymentInstructions {
+export interface XrplOrderPaymentInstructions {
+  kind: 'xrpl';
   orderId: string;
   network: string;
   wsUrl: string;
@@ -55,6 +58,25 @@ export interface OrderPaymentInstructions {
   asset: string;
   faucetEnabled: boolean;
 }
+
+export interface EvmOrderPaymentInstructions {
+  kind: 'evm_erc20';
+  orderId: string;
+  /** Canonical CAIP-2 id. */
+  chainId: string;
+  token: string;
+  sourceAddress: string;
+  to: string;
+  /** Human decimal string from the legacy order; token decimals are explicit. */
+  amount: string;
+  decimals: number;
+  asset: string;
+  memo: string | null;
+}
+
+export type OrderPaymentInstructions =
+  | XrplOrderPaymentInstructions
+  | EvmOrderPaymentInstructions;
 
 export class OrderService {
   async createPendingOnRampOrder(input: CreateOnRampOrderInput): Promise<{
@@ -396,6 +418,23 @@ export class OrderService {
       throw new OrderError('wallet_required', 'A registered wallet is required', 422);
     }
 
+    if (isEvmWalletChain(wallet.chain)) {
+      const chain = wallet.chain.toLowerCase();
+      const token = requireToken(chain, session.sourceAsset);
+      return {
+        kind: 'evm_erc20',
+        orderId: order.id,
+        chainId: chain,
+        token: token.address,
+        sourceAddress: wallet.address,
+        to: order.programmeDepositAddress,
+        amount: order.cryptoAmount,
+        decimals: token.decimals,
+        asset: token.symbol,
+        memo: null,
+      };
+    }
+
     const resolved = tryResolveRlusdNetworkConfig();
     if (!resolved.ok) {
       throw new OrderError('xrpl_config_invalid', resolved.error, 422);
@@ -419,6 +458,7 @@ export class OrderService {
           : null;
 
     return {
+      kind: 'xrpl',
       orderId: order.id,
       network: xrpl.network,
       wsUrl: xrpl.wsUrl,

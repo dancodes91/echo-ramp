@@ -34,7 +34,7 @@ export function isSupportedWalletChain(chain: string): boolean {
 }
 
 export function isEvmWalletChain(chain: string): boolean {
-  return chain.startsWith('EIP155:');
+  return /^eip155:\d+$/i.test(chain);
 }
 
 export function defaultAssetForChain(chain: string): string {

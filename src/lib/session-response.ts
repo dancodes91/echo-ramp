@@ -91,7 +91,7 @@ export interface SessionNamedAccountSummary {
   currency: string;
   provider: string;
   status: string;
-  /** Stub/demo balances until live BCB reporting exists. */
+  /** Fiat provider balances when that provider exposes them; never fabricated. */
   available_balance: string | null;
   pending_balance: string | null;
   /** Include when paying in so the deposit matches this VA. */
@@ -106,6 +106,9 @@ export interface SessionWalletSummary {
   status: 'approved';
   provider: string | null;
   external_wallet_id: string | null;
+  external_id: string | null;
+  entity_type: string | null;
+  entity_id: string | null;
 }
 
 export function toWalletClientPayload(wallet: UserWallet): SessionWalletSummary {
@@ -117,6 +120,9 @@ export function toWalletClientPayload(wallet: UserWallet): SessionWalletSummary 
     status: 'approved',
     provider: wallet.provider ?? null,
     external_wallet_id: wallet.externalWalletId ?? null,
+    external_id: wallet.externalId ?? null,
+    entity_type: wallet.entityType ?? null,
+    entity_id: wallet.entityId ?? null,
   };
 }
 

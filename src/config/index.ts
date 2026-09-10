@@ -176,6 +176,10 @@ const envSchema = z.object({
   BASE_SEPOLIA_RPC_URL: z.string().url().optional(),
   ETHEREUM_SEPOLIA_RPC_URL: z.string().url().optional(),
   POLYGON_AMOY_RPC_URL: z.string().url().optional(),
+  /** Short-lived because monitor/webhook events invalidate it immediately. */
+  EVM_BALANCE_CACHE_TTL_MS: z.coerce.number().int().min(1_000).max(60_000).default(10_000),
+  EVM_CONFIRMATION_POLL_DELAY_MS: z.coerce.number().int().min(1_000).max(300_000).default(12_000),
+  EVM_CONFIRMATION_MAX_POLLS: z.coerce.number().int().min(1).max(1_000).default(120),
 
   // ─── Provider enablement ───────────────────────────────────────────────────
 

@@ -9,10 +9,14 @@ export class LedgerRepository {
     const result = await query(
       `INSERT INTO ledger_events (
          session_id, user_id, integrator_id, account_id, order_id, transfer_id,
-         event_type, asset, amount, direction, counterparty,
-         reference_id, tx_hash, status, metadata
+         chain_transaction_id, event_type, asset, amount, amount_base,
+         amount_decimals, direction, counterparty, reference_id, tx_hash,
+         status, metadata
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+       VALUES (
+         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+         $11, $12, $13, $14, $15, $16, $17, $18
+       )
        RETURNING *`,
       [
         input.sessionId,
@@ -21,9 +25,12 @@ export class LedgerRepository {
         input.accountId,
         input.orderId,
         input.transferId,
+        input.chainTransactionId,
         input.eventType,
         input.asset,
         input.amount,
+        input.amountBase?.toString() ?? null,
+        input.amountDecimals,
         input.direction,
         input.counterparty,
         input.referenceId,

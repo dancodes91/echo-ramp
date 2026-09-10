@@ -51,7 +51,23 @@ export const clientTransferRoutes: FastifyPluginAsync = async (app: FastifyInsta
         request.session.userId,
       );
 
+      if (instructions.kind === 'evm_erc20') {
+        return reply.status(200).send({
+          kind: instructions.kind,
+          transfer_id: instructions.transferId,
+          chain_id: instructions.chainId,
+          token: instructions.token,
+          source_address: instructions.sourceAddress,
+          to: instructions.to,
+          amount: instructions.amount,
+          decimals: instructions.decimals,
+          asset: instructions.asset,
+          memo: instructions.memo,
+        });
+      }
+
       return reply.status(200).send({
+        kind: instructions.kind,
         transfer_id: instructions.transferId,
         network: instructions.network,
         ws_url: instructions.wsUrl,

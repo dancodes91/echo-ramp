@@ -275,15 +275,18 @@ export function mapOrder(row: QueryResultRow): EchoOrder {
 export function mapLedgerEvent(row: QueryResultRow): LedgerEvent {
   return {
     id: row.id,
-    sessionId: row.session_id,
+    sessionId: row.session_id ?? null,
     userId: row.user_id ?? null,
     integratorId: row.integrator_id ?? null,
     accountId: row.account_id ?? null,
     orderId: row.order_id ?? null,
     transferId: row.transfer_id ?? null,
+    chainTransactionId: row.chain_transaction_id ?? null,
     eventType: row.event_type,
     asset: row.asset,
     amount: row.amount,
+    amountBase: row.amount_base == null ? null : BigInt(String(row.amount_base)),
+    amountDecimals: row.amount_decimals ?? null,
     direction: row.direction ?? null,
     counterparty: row.counterparty,
     referenceId: row.reference_id,
@@ -489,6 +492,7 @@ export function mapChainTransaction(row: QueryResultRow): ChainTransaction {
   return {
     id: row.id,
     accountId: row.account_id,
+    initiatedBy: row.initiated_by ?? null,
     chain: row.chain,
     txHash: row.tx_hash,
     logIndex: row.log_index ?? null,

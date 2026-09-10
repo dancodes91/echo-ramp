@@ -7,10 +7,12 @@ export type { LedgerDirection };
 export type LedgerStatus = 'completed' | 'failed' | 'pending';
 
 export interface AppendLedgerEventInput {
-  sessionId: string;
+  sessionId?: string | null;
   eventType: LedgerEventType;
   asset: string;
   amount: string;
+  amountBase?: bigint | null;
+  amountDecimals?: number | null;
   counterparty: string;
   referenceId?: string;
   metadata?: Record<string, unknown>;
@@ -19,6 +21,7 @@ export interface AppendLedgerEventInput {
   accountId?: string | null;
   orderId?: string | null;
   transferId?: string | null;
+  chainTransactionId?: string | null;
   direction?: LedgerDirection | null;
   txHash?: string | null;
   status?: LedgerStatus;
@@ -40,15 +43,18 @@ export class LedgerService {
     }
 
     return ledgerRepo.append({
-      sessionId: input.sessionId,
+      sessionId: input.sessionId ?? null,
       userId,
       integratorId,
       accountId,
       orderId: input.orderId ?? null,
       transferId: input.transferId ?? null,
+      chainTransactionId: input.chainTransactionId ?? null,
       eventType: input.eventType,
       asset: input.asset,
       amount: input.amount,
+      amountBase: input.amountBase ?? null,
+      amountDecimals: input.amountDecimals ?? null,
       direction: input.direction ?? deriveLedgerDirection(input.eventType),
       counterparty: input.counterparty,
       referenceId: input.referenceId ?? null,

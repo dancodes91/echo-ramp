@@ -1,4 +1,4 @@
-import { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 import { UnauthorizedError } from '../../errors/app.error.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
@@ -8,20 +8,26 @@ import {
   recordEvmTransferSchema,
   recordWalletFundingSchema,
   registerWalletSchema,
+  synchronizePrivyWalletSchema,
 } from '../../schemas/wallets.schema.js';
 import { AccountAccessRole } from '../../types/index.js';
 import { accountService } from '../../services/account.service.js';
 import { walletService } from '../../services/wallet.service.js';
 import { bankLinksRepo } from '../../db/repositories/bank-links.repo.js';
 import { BankLinkStatus } from '../../types/index.js';
+import { balanceService } from '../../services/balance.service.js';
+
+function principal(request: FastifyRequest) {
+  if (!request.principal) {
+    throw new UnauthorizedError();
+  }
+  return request.principal;
+}
 
 export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.get('/', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
-    }
-
-    const accounts = await accountService.listAccessible(request.session.userId);
+    const actor = principal(request);
+    const accounts = await accountService.listAccessible(actor.userId);
     return reply.status(200).send({
       accounts: accounts.map((account) => ({
         account_id: account.id,
@@ -29,18 +35,15 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
         display_name: account.displayName,
         role: account.role,
         status: account.status,
-        active: account.id === request.session?.accountId,
+        active: account.id === actor.accountId,
       })),
     });
   });
 
   app.get('/:accountId/wallets', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
-    }
-
+    const actor = principal(request);
     const { accountId } = parseParams(accountIdParamsSchema, request.params);
-    await accountService.requireAccess(request.session.userId, accountId, AccountAccessRole.Viewer);
+    await accountService.requireAccess(actor.userId, accountId, AccountAccessRole.Viewer);
     const wallets = await walletService.listWallets(accountId);
     return reply.status(200).send({
       wallets: wallets.map(toWalletClientPayload),
@@ -48,14 +51,11 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
   });
 
   app.post('/:accountId/wallets', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
-    }
-
+    const actor = principal(request);
     const { accountId } = parseParams(accountIdParamsSchema, request.params);
     const body = parseBody(registerWalletSchema, request.body ?? {});
     const wallet = await walletService.registerWalletForAccount({
-      userId: request.session.userId,
+      userId: actor.userId,
       accountId,
       address: body.address,
       chain: body.chain ?? 'XRPL',
@@ -67,15 +67,45 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
     return reply.status(201).send(toWalletClientPayload(wallet));
   });
 
-  app.post('/:accountId/wallets/evm-transfers', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
-    }
+  app.post('/:accountId/wallets/privy', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(synchronizePrivyWalletSchema, request.body ?? {});
+    const wallet = await walletService.synchronizePrivyWallet({
+      userId: actor.userId,
+      accountId,
+      chain: body.chain,
+    });
+    return reply.status(200).send(toWalletClientPayload(wallet));
+  });
 
+  app.get('/:accountId/balances', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const balances = await balanceService.getAccountBalances({
+      userId: actor.userId,
+      accountId,
+    });
+    return reply.status(200).send({
+      balances: balances.map((balance) => ({
+        wallet_id: balance.walletId,
+        wallet_address: balance.walletAddress,
+        chain: balance.chain,
+        token: balance.tokenAddress,
+        asset: balance.amount.asset,
+        amount: balance.amount.base.toString(),
+        decimals: balance.amount.decimals,
+        observed_at: balance.observedAt.toISOString(),
+      })),
+    });
+  });
+
+  app.post('/:accountId/wallets/evm-transfers', async (request, reply) => {
+    const actor = principal(request);
     const { accountId } = parseParams(accountIdParamsSchema, request.params);
     const body = parseBody(recordEvmTransferSchema, request.body ?? {});
     await walletService.recordEvmTransfer({
-      userId: request.session.userId,
+      userId: actor.userId,
       accountId,
       walletId: body.wallet_id,
       txHash: body.tx_hash,
@@ -89,14 +119,11 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
   });
 
   app.post('/:accountId/wallets/funding', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
-    }
-
+    const actor = principal(request);
     const { accountId } = parseParams(accountIdParamsSchema, request.params);
     const body = parseBody(recordWalletFundingSchema, request.body ?? {});
     await walletService.recordWalletFunding({
-      userId: request.session.userId,
+      userId: actor.userId,
       accountId,
       walletId: body.wallet_id,
       direction: body.direction,
@@ -112,12 +139,9 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
   });
 
   app.get('/:accountId/bank-links', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
-    }
-
+    const actor = principal(request);
     const { accountId } = parseParams(accountIdParamsSchema, request.params);
-    await accountService.requireAccess(request.session.userId, accountId, AccountAccessRole.Viewer);
+    await accountService.requireAccess(actor.userId, accountId, AccountAccessRole.Viewer);
     const links = await bankLinksRepo.findByAccountId(accountId, BankLinkStatus.Linked);
     return reply.status(200).send({
       bank_links: links.map((link) => ({

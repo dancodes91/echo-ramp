@@ -345,15 +345,19 @@ export interface EchoTransfer {
 
 export interface LedgerEvent {
   id: string;
-  sessionId: string;
+  sessionId: string | null;
   userId: string | null;
   integratorId: string | null;
   accountId: string | null;
   orderId: string | null;
   transferId: string | null;
+  chainTransactionId: string | null;
   eventType: LedgerEventType;
   asset: string;
   amount: string;
+  /** Exact base units for new chain events; legacy rows leave this null. */
+  amountBase: bigint | null;
+  amountDecimals: number | null;
   direction: 'in' | 'out' | 'neutral' | null;
   counterparty: string;
   referenceId: string | null;
@@ -767,6 +771,7 @@ export type ChainTransactionDirection = 'in' | 'out';
 export interface ChainTransaction {
   id: string;
   accountId: string;
+  initiatedBy: string | null;
   /** CAIP-2 chain id. */
   chain: string;
   txHash: string;

@@ -31,8 +31,14 @@ export interface ProviderWallet {
 export interface EnsureWalletInput extends IdempotentRequest {
   /** Echo account id; becomes the provider external id so lookup is stable. */
   readonly accountId: string;
-  /** Provider's id for the authenticated user who will own the wallet. */
+  /**
+   * Provider id of the authenticated user who controls the wallet
+   * (Privy DID). Distinct from the KYC/KYB entity.
+   */
   readonly ownerSubjectId: string;
+  /** Provider id of the verified subject the wallet is for. */
+  readonly entityId: string;
+  readonly entityType: VerificationSubjectType;
   readonly chain: Caip2ChainId;
 }
 
@@ -69,7 +75,7 @@ export interface WalletProvider {
    * Bind a verified subject to the wallet. Fiat rails refuse to serve a wallet
    * with no entity attached.
    */
-  attachSubject(input: {
+  attachSubject(input: IdempotentRequest & {
     readonly walletRef: ProviderRef;
     readonly subject: ProviderRef;
     readonly subjectType: VerificationSubjectType;

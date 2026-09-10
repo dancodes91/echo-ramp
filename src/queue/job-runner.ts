@@ -43,6 +43,15 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
       await processTransferConfirmationJob(payload);
       break;
     }
+    case 'evm-confirm': {
+      const { processEvmConfirmationJob } = await import(
+        './processors/evm-confirm.processor.js'
+      );
+      await processEvmConfirmationJob(
+        payload as { chainTransactionId: string; attempt?: number },
+      );
+      break;
+    }
     default:
       throw new Error(`Unknown queue: ${queueName}`);
   }
