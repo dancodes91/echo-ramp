@@ -2,14 +2,15 @@
  * Turns a verified Privy login into an Echo platform session.
  *
  * The Privy DID is an external reference, never Echo's identifier for the
- * person (rule 4): it is stored as `end_users.integrator_user_id` and the
+ * person (rule 4): `privy_identities` owns the DID-to-user link and the
  * internal `end_users.id` stays primary throughout. Swapping Privy for another
- * IdP later changes the reference and nothing else.
+ * IdP later replaces that link table and nothing else.
  */
 import { config } from '../config/index.js';
 import { ConfigurationError } from '../errors/configuration.error.js';
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
+import { privyIdentitiesRepo } from '../db/repositories/privy-identities.repo.js';
 import { usersRepo } from '../db/repositories/users.repo.js';
 import { signPlatformToken } from '../lib/jwt.js';
 import {
@@ -65,21 +66,35 @@ export class PlatformAuthService {
   }): Promise<PlatformSession> {
     const integratorId = requirePlatformIntegratorId();
 
-    const existing = await usersRepo.findByIntegratorUserId(integratorId, input.privyDid);
-    const user = await usersRepo.upsert({
-      integratorId,
-      integratorUserId: input.privyDid,
-    });
+    const identity = await privyIdentitiesRepo.findByDid(input.privyDid);
+
+    // The integrator-scoped uniqueness on end_users doubles as a guard against
+    // two concurrent first logins creating two users for one DID.
+    const user = identity
+      ? await usersRepo.findById(identity.userId)
+      : await usersRepo.upsert({ integratorId, integratorUserId: input.privyDid });
+
+    if (!user) {
+      throw new AppError(
+        'identity_orphaned',
+        'Privy identity references a user that no longer exists',
+        500,
+      );
+    }
 
     if (user.status === EndUserStatus.Blocked) {
       throw new AppError('user_blocked', 'This account has been blocked', 403);
+    }
+
+    if (!identity) {
+      await privyIdentitiesRepo.link({ userId: user.id, privyDid: input.privyDid });
     }
 
     const personalAccount = await accountService.ensurePersonalAccount(user.id, integratorId);
     const accounts = await accountService.listAccessible(user.id);
     const activeAccountId = pickActiveAccount(accounts, personalAccount.id);
 
-    if (!existing) {
+    if (!identity) {
       await auditService.record({
         actorType: 'user',
         actorId: user.id,

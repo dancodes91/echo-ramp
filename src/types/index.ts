@@ -1,3 +1,5 @@
+import type { Money, Rate } from '../domain/money.js';
+
 // ─── Enums ───────────────────────────────────────────────────────────────────
 
 /** Canonical session phases — provider steps live in SessionSubStatus. */
@@ -457,7 +459,14 @@ export interface UserWallet {
   chain: string;
   asset: string;
   provider: string | null;
+  /** The provider's wallet id — for Privy, the `wallet_id`. */
   externalWalletId: string | null;
+  /** The id we assign, letting us address the wallet as `ext_wal_{externalId}`. */
+  externalId: string | null;
+  /** Privy entity assignment, a hard prerequisite for its fiat rails. */
+  entityType: VerificationSubjectType | null;
+  entityId: string | null;
+  entityAssignedAt: Date | null;
   createdAt: Date;
 }
 
@@ -571,6 +580,314 @@ export interface AuditLog {
   changes: Record<string, unknown>;
   ipAddress: string | null;
   createdAt: Date;
+}
+
+// ─── Rail model (provider-neutral money movement) ────────────────────────────
+
+/**
+ * Every amount below is a {@link Money}, never a `number` or a bare string.
+ * The database stores integer base units in `NUMERIC(78,0)` alongside an
+ * explicit decimals column, and the mappers fold the pair into one value, so
+ * there is no point in the stack where an amount can lose precision (rule 8).
+ */
+
+/** Status of one provider capability for one account. */
+export enum ProviderConnectionStatus {
+  Pending = 'pending',
+  Active = 'active',
+  Suspended = 'suspended',
+  Failed = 'failed',
+  Disconnected = 'disconnected',
+}
+
+export enum RailQuoteStatus {
+  Active = 'active',
+  Accepted = 'accepted',
+  Expired = 'expired',
+  /** Replaced by a newer quote before the client confirmed. */
+  Superseded = 'superseded',
+}
+
+export enum ChainTransactionStatus {
+  Pending = 'pending',
+  Confirmed = 'confirmed',
+  /** Mined, but the transfer itself reverted. */
+  Reverted = 'reverted',
+  /** Dropped or replaced by a higher-fee transaction on the same nonce. */
+  Replaced = 'replaced',
+  /** Never appeared before the window closed; needs human reconciliation. */
+  Abandoned = 'abandoned',
+}
+
+export enum FiatAccountStatus {
+  Pending = 'pending',
+  Active = 'active',
+  Failed = 'failed',
+  Closed = 'closed',
+}
+
+export enum EarnPositionStatus {
+  Active = 'active',
+  Closed = 'closed',
+}
+
+/** Wallet operations that are not a fiat corridor movement. */
+export enum WalletActionKind {
+  Transfer = 'transfer',
+  Swap = 'swap',
+  FiatPayout = 'fiat_payout',
+  EarnDeposit = 'earn_deposit',
+  EarnWithdraw = 'earn_withdraw',
+  IncentiveClaim = 'incentive_claim',
+}
+
+/** Providers permitted to write to `webhook_inbox`. */
+export enum WebhookSource {
+  Sumsub = 'sumsub',
+  Lydiam = 'lydiam',
+  Bcb = 'bcb',
+  Plaid = 'plaid',
+  Privy = 'privy',
+  Honeycoin = 'honeycoin',
+  Avenia = 'avenia',
+  Onmeta = 'onmeta',
+}
+
+export interface ProviderConnection {
+  id: string;
+  accountId: string;
+  provider: string;
+  capability: ProviderCapability;
+  /** The provider's id for this relationship. An external reference only. */
+  externalRef: string | null;
+  status: ProviderConnectionStatus;
+  verificationStatus: VerificationStatus;
+  /** The provider's own status string, kept for support and reconciliation. */
+  providerStatus: string | null;
+  feeBand: string | null;
+  failureReason: string | null;
+  metadata: Record<string, unknown>;
+  connectedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface PrivyIdentity {
+  id: string;
+  userId: string;
+  privyDid: string;
+  privyUserId: string | null;
+  kycStatus: VerificationStatus;
+  subjectType: VerificationSubjectType;
+  /** Privy's granted capabilities, which gate the UI rather than Echo doing so. */
+  capabilities: Record<string, unknown>;
+  providerSnapshot: Record<string, unknown>;
+  kycUpdatedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RailFeeComponent {
+  kind: string;
+  amount: Money;
+}
+
+export interface RailQuote {
+  id: string;
+  accountId: string;
+  userId: string;
+  provider: string;
+  direction: MovementDirection;
+  corridor: string;
+  fiat: Money;
+  crypto: Money;
+  /** Exact rational, so the quote reproduces and fees can be re-derived. */
+  rate: Rate;
+  feeTotal: Money;
+  feeBreakdown: RailFeeComponent[];
+  asset: string;
+  chain: string;
+  providerQuoteRef: string | null;
+  providerSnapshot: Record<string, unknown>;
+  status: RailQuoteStatus;
+  expiresAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RailOrder {
+  id: string;
+  accountId: string;
+  userId: string;
+  railQuoteId: string | null;
+  provider: string;
+  direction: MovementDirection;
+  corridor: string;
+  fiat: Money;
+  crypto: Money;
+  asset: string;
+  chain: string;
+  walletId: string | null;
+  providerRef: string | null;
+  /** Our reference, sent to the provider so a lost create can be resolved. */
+  externalReference: string;
+  idempotencyKey: string | null;
+  fiatDepositAccountId: string | null;
+  fiatPayoutAccountId: string | null;
+  /** The `PaymentInstruction` the user must act on. */
+  instructions: Record<string, unknown>;
+  instructionsExpireAt: Date | null;
+  status: MovementStatus;
+  providerStatus: string | null;
+  failureReason: string | null;
+  refundTxHash: string | null;
+  submittedAt: Date | null;
+  confirmedAt: Date | null;
+  failedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface RailOrderEvent {
+  id: string;
+  railOrderId: string;
+  /** Null only on the row that records creation. */
+  fromStatus: MovementStatus | null;
+  toStatus: MovementStatus;
+  /** A `MovementTransitionReason`; required on every transition (rule 27). */
+  reason: string;
+  providerStatus: string | null;
+  webhookInboxId: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: Date;
+}
+
+export type ChainTransactionDirection = 'in' | 'out';
+
+export interface ChainTransaction {
+  id: string;
+  accountId: string;
+  /** CAIP-2 chain id. */
+  chain: string;
+  txHash: string;
+  /** Null until we have matched the transfer to a specific log. */
+  logIndex: number | null;
+  direction: ChainTransactionDirection;
+  fromAddress: string;
+  toAddress: string;
+  tokenAddress: string;
+  amount: Money;
+  blockNumber: number | null;
+  confirmations: number;
+  /** Snapshotted at creation so raising the threshold cannot unsettle history. */
+  requiredConfirmations: number;
+  status: ChainTransactionStatus;
+  railOrderId: string | null;
+  failureReason: string | null;
+  firstSeenAt: Date;
+  confirmedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface FiatDepositAccount {
+  id: string;
+  accountId: string;
+  userId: string;
+  walletId: string | null;
+  provider: string;
+  providerRef: string;
+  currency: string;
+  rail: string;
+  destinationAsset: string;
+  destinationChain: string;
+  /** Masked details that are safe to render. */
+  displaySummary: Record<string, unknown>;
+  /**
+   * Full bank coordinates, still encrypted. Decryption is a deliberate act at
+   * the point of display, never a side effect of loading the row.
+   */
+  detailsEncrypted: string | null;
+  /** False for one-time payment instructions, which must not look permanent. */
+  reusable: boolean;
+  expiresAt: Date | null;
+  status: FiatAccountStatus;
+  failureReason: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface FiatPayoutAccount {
+  id: string;
+  accountId: string;
+  userId: string;
+  provider: string;
+  providerRef: string | null;
+  rail: string;
+  currency: string;
+  country: string | null;
+  holderName: string | null;
+  maskedIdentifier: string;
+  detailsEncrypted: string | null;
+  verificationStatus: VerificationStatus;
+  status: FiatAccountStatus;
+  failureReason: string | null;
+  metadata: Record<string, unknown>;
+  lastUsedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface EarnPosition {
+  id: string;
+  accountId: string;
+  userId: string;
+  walletId: string | null;
+  provider: string;
+  protocol: string;
+  vaultRef: string;
+  vaultName: string | null;
+  chain: string;
+  /** Net of withdrawals: what the user put in. */
+  principal: Money;
+  /** What the provider currently reports the position is worth. */
+  balance: Money;
+  apyBps: number | null;
+  /** An APY without an as-of time reads as a promise, so both travel together. */
+  apyObservedAt: Date | null;
+  status: EarnPositionStatus;
+  providerSnapshot: Record<string, unknown>;
+  lastSyncedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface WalletAction {
+  id: string;
+  accountId: string;
+  userId: string;
+  walletId: string | null;
+  provider: string;
+  providerActionId: string | null;
+  kind: WalletActionKind;
+  chain: string | null;
+  amount: Money | null;
+  /** Populated for swaps, where two assets are in play. */
+  targetAmount: Money | null;
+  targetChain: string | null;
+  status: MovementStatus;
+  providerStatus: string | null;
+  txHash: string | null;
+  railOrderId: string | null;
+  earnPositionId: string | null;
+  idempotencyKey: string | null;
+  failureReason: string | null;
+  metadata: Record<string, unknown>;
+  submittedAt: Date | null;
+  confirmedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 // ─── API request/response helpers ────────────────────────────────────────────
