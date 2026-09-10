@@ -262,6 +262,36 @@ export function equalsMoney(left: Money, right: Money): boolean {
   return compareMoney(left, right) === 0;
 }
 
+function fractionalDigitCount(value: string): number {
+  const dot = value.indexOf('.');
+  return dot < 0 ? 0 : value.length - dot - 1;
+}
+
+/**
+ * Exact equality of two plain decimal strings, with no floating point.
+ *
+ * `"10"`, `"10.0"` and `"10.00"` compare equal. Non-decimal input is never
+ * equal — callers that need a looser fallback compare the raw strings themselves.
+ * Used at adapter boundaries where providers send decimal strings that must
+ * match an order amount without ever becoming a `number` (rule 8).
+ */
+export function equalsDecimalString(left: string, right: string): boolean {
+  if (typeof left !== 'string' || typeof right !== 'string') {
+    return false;
+  }
+  if (!DECIMAL_PATTERN.test(left) || !DECIMAL_PATTERN.test(right)) {
+    return false;
+  }
+
+  const decimals = Math.max(fractionalDigitCount(left), fractionalDigitCount(right));
+  // Asset is irrelevant for a pure magnitude compare; a private placeholder
+  // keeps assertSameAsset happy without inventing a currency.
+  return equalsMoney(
+    moneyFromDecimalString(left, decimals, 'CMP'),
+    moneyFromDecimalString(right, decimals, 'CMP'),
+  );
+}
+
 export function isZeroMoney(value: Money): boolean {
   return value.base === 0n;
 }

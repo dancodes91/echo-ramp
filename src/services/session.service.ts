@@ -40,9 +40,10 @@ function stubNamedAccountBalances(
   }
   const available = 2_500 + (hash % 47_500);
   const pending = hash % 5 === 0 ? 250 + (hash % 750) : 0;
+  // Integer cents-free demo figures — format as fixed ".00" without Number/toFixed.
   return {
-    available_balance: available.toFixed(2),
-    pending_balance: pending.toFixed(2),
+    available_balance: `${available}.00`,
+    pending_balance: `${pending}.00`,
   };
 }
 

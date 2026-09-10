@@ -6,6 +6,7 @@ import {
   applyRate,
   compareMoney,
   divideWithRounding,
+  equalsDecimalString,
   formatMoney,
   formatRate,
   invertRate,
@@ -300,5 +301,33 @@ describe('fees', () => {
     expect(splitFeeBps(gross, 37, 'floor').fee.base).toBe(45n);
     expect(splitFeeBps(gross, 37, 'ceil').fee.base).toBe(46n);
     expect(splitFeeBps(gross, 37, 'half_up').fee.base).toBe(46n);
+  });
+});
+
+describe('equalsDecimalString', () => {
+  it('treats trailing zeros as the same magnitude', () => {
+    expect(equalsDecimalString('10', '10.0')).toBe(true);
+    expect(equalsDecimalString('10', '10.00')).toBe(true);
+    expect(equalsDecimalString('25.5', '25.50')).toBe(true);
+  });
+
+  it('rejects unequal magnitudes', () => {
+    expect(equalsDecimalString('10', '10.01')).toBe(false);
+    expect(equalsDecimalString('25.5', '25.51')).toBe(false);
+  });
+
+  it('compares values that Number() cannot hold exactly', () => {
+    // 2^53 and 2^53+1 collapse under Number; they must stay distinct here.
+    const safe = '9007199254740992';
+    const unsafe = '9007199254740993';
+    expect(Number(safe) === Number(unsafe)).toBe(true); // float trap
+    expect(equalsDecimalString(safe, safe)).toBe(true);
+    expect(equalsDecimalString(safe, unsafe)).toBe(false);
+  });
+
+  it('rejects non-decimal input rather than coercing it', () => {
+    expect(equalsDecimalString('1e2', '100')).toBe(false);
+    expect(equalsDecimalString('not-a-number', '0')).toBe(false);
+    expect(equalsDecimalString('', '0')).toBe(false);
   });
 });

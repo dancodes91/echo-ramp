@@ -71,6 +71,53 @@ describe('XrplMonitorAdapter', () => {
     expect(badAmount.reason).toBe('amount_mismatch');
   });
 
+  it('matches IOU amounts that only differ by trailing zeros', async () => {
+    const hash = submitStubXrplTransaction({
+      source,
+      destination,
+      amount: '25.50',
+      asset: 'RLUSD',
+      currency: RLUSD_CURRENCY_HEX,
+      issuer: RLUSD_ISSUER_TESTNET,
+    });
+
+    const ok = await monitor.verifyPayment({
+      txHash: hash,
+      sourceAddress: source,
+      destinationAddress: destination,
+      amount: '25.5',
+      currency: RLUSD_CURRENCY_HEX,
+      issuer: RLUSD_ISSUER_TESTNET,
+    });
+    expect(ok.valid).toBe(true);
+  });
+
+  it('rejects IOU amounts that Number() would falsely equate past 2^53', async () => {
+    const ledgerAmount = '9007199254740992';
+    const hash = submitStubXrplTransaction({
+      source,
+      destination,
+      amount: ledgerAmount,
+      asset: 'RLUSD',
+      currency: RLUSD_CURRENCY_HEX,
+      issuer: RLUSD_ISSUER_TESTNET,
+    });
+
+    // Float trap: Number(2^53) === Number(2^53+1).
+    expect(Number(ledgerAmount) === Number('9007199254740993')).toBe(true);
+
+    const mismatch = await monitor.verifyPayment({
+      txHash: hash,
+      sourceAddress: source,
+      destinationAddress: destination,
+      amount: '9007199254740993',
+      currency: RLUSD_CURRENCY_HEX,
+      issuer: RLUSD_ISSUER_TESTNET,
+    });
+    expect(mismatch.valid).toBe(false);
+    expect(mismatch.reason).toBe('amount_mismatch');
+  });
+
   it('detects address mismatch on stub ledger', async () => {
     const hash = submitStubXrplTransaction({
       source,

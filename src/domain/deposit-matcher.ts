@@ -5,6 +5,8 @@ import {
   OrderStatus,
   SessionDirection,
 } from '../types/index.js';
+import { formatMoney, moneyFromDecimalString } from './money.js';
+import { MoneyError } from '../errors/money.error.js';
 
 export interface DepositCandidate {
   session: EchoSession;
@@ -16,12 +18,24 @@ export interface DepositInput {
   currency: string;
 }
 
+/**
+ * Canonical 2-decimal fiat string for deposit matching.
+ *
+ * Legacy BCB/Lydiam amounts arrive with inconsistent trailing zeros
+ * (`"25000"` vs `"25000.00"`). Normalising through {@link Money} keeps the
+ * comparison exact and never touches a float (rule 8). Unparseable input is
+ * returned unchanged so a garbage deposit fails the string match instead of
+ * being silently coerced.
+ */
 export function normalizeFiatAmount(amount: string): string {
-  const parsed = Number(amount);
-  if (Number.isNaN(parsed)) {
-    return amount;
+  try {
+    return formatMoney(moneyFromDecimalString(amount, 2, 'FIAT', 'half_up'));
+  } catch (err) {
+    if (err instanceof MoneyError) {
+      return amount;
+    }
+    throw err;
   }
-  return parsed.toFixed(2);
 }
 
 function amountsMatch(depositAmount: string, orderAmount: string): boolean {

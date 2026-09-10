@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { config } from '../config/index.js';
+import { equalsDecimalString } from '../domain/money.js';
 import { useXrplLiveMonitor } from '../lib/adapter-mode.js';
 import { isValidXrplClassicAddress } from '../lib/xrpl-address.js';
 import { normalizeCurrencyHex } from '../lib/xrpl-currency.js';
@@ -85,7 +86,7 @@ function verifyAgainstStubLedger(
   if (tx.source !== input.sourceAddress || tx.destination !== input.destinationAddress) {
     return { valid: false, reason: 'address_mismatch' };
   }
-  if (input.amount && Number(tx.amount) !== Number(input.amount)) {
+  if (input.amount && !equalsDecimalString(tx.amount, input.amount)) {
     return { valid: false, reason: 'amount_mismatch' };
   }
   if (input.currency && tx.currency) {
@@ -254,13 +255,9 @@ export class XrplMonitorAdapter {
       const issued = amountField.value ? amountField : fallback;
 
       if (issued.value && amount) {
-        const isXrp =
-          issued.currency === 'XRP' || (!issued.currency && typeof txJson.Amount === 'string');
-        if (isXrp) {
-          if (issued.value !== amount) {
-            return { valid: false, reason: 'amount_mismatch' };
-          }
-        } else if (Number(issued.value) !== Number(amount)) {
+        // XRP drops are integer strings; issued IOUs are decimal strings.
+        // Both must compare exactly as rationals — never via Number() (rule 8).
+        if (!equalsDecimalString(issued.value, amount)) {
           return { valid: false, reason: 'amount_mismatch' };
         }
       }

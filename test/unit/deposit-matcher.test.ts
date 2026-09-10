@@ -67,9 +67,26 @@ function makeOrder(overrides: Partial<EchoOrder> = {}): EchoOrder {
 }
 
 describe('deposit-matcher', () => {
-  it('normalizes fiat amounts for comparison', () => {
+  it('normalizes fiat amounts for comparison without floats', () => {
     expect(normalizeFiatAmount('25000')).toBe('25000.00');
     expect(normalizeFiatAmount('25000.00')).toBe('25000.00');
+    expect(normalizeFiatAmount('25000.1')).toBe('25000.10');
+    // Unparseable input is returned unchanged so matching fails closed.
+    expect(normalizeFiatAmount('not-a-number')).toBe('not-a-number');
+    expect(normalizeFiatAmount('1e2')).toBe('1e2');
+  });
+
+  it('matches amounts that only differ by trailing zeros', () => {
+    const session = makeSession();
+    const order = makeOrder({ fiatAmount: '25000.00' });
+    const orders = new Map([[session.id, order]]);
+
+    const match = matchDepositToOrder([session], orders, {
+      amount: '25000',
+      currency: 'USD',
+    });
+
+    expect(match?.order.id).toBe('order-1');
   });
 
   it('matches off-ramp deposit by amount and currency', () => {
