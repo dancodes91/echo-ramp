@@ -1,3 +1,11 @@
+/**
+ * The provider-neutral contracts live in `./contracts` and are re-exported here
+ * so there is one import site for adapter types. Everything defined below this
+ * point is the older Lydiam/BCB/XRPL-shaped surface, which the rail model
+ * replaces provider by provider.
+ */
+export * from './contracts/index.js';
+
 export class AdapterError extends Error {
   constructor(
     message: string,

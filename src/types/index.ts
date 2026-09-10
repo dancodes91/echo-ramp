@@ -61,6 +61,10 @@ export enum KycLevel {
   Advanced = 'advanced',
 }
 
+/**
+ * Legacy Sumsub-shaped KYC status used by the existing compliance handoff.
+ * New provider work uses {@link VerificationStatus}.
+ */
 export enum KycStatus {
   Pending = 'pending',
   Approved = 'approved',
@@ -177,6 +181,84 @@ export enum NamedAccountStatus {
   Pending = 'pending',
   Active = 'active',
   Closed = 'closed',
+}
+
+// ─── Canonical provider-neutral status ───────────────────────────────────────
+
+/**
+ * The one status any money movement is allowed to report, whatever the rail.
+ *
+ * Provider-native statuses (Honeycoin `chargeStatus`, Avenia ticket states,
+ * OnMeta order states, Privy wallet actions) are mapped onto this in the
+ * adapter and kept only as metadata.
+ */
+export enum MovementStatus {
+  /** Recorded by Echo; nothing has been sent to the provider yet. */
+  Created = 'created',
+  /** Provider accepted the instruction; waiting on the payer or the chain. */
+  Pending = 'pending',
+  /** Funds are in flight — broadcast on-chain, or provider is paying out. */
+  Submitted = 'submitted',
+  /** Some but not all of the value was delivered. */
+  PartiallyConfirmed = 'partially_confirmed',
+  /** Fully delivered and reconciled. */
+  Confirmed = 'confirmed',
+  Failed = 'failed',
+  Cancelled = 'cancelled',
+  /** Payment window closed before funds arrived. */
+  Expired = 'expired',
+}
+
+/** Which side the value is moving, independent of provider or corridor. */
+export enum MovementDirection {
+  /** Fiat in, crypto out to the user's wallet. */
+  FiatToCrypto = 'fiat_to_crypto',
+  /** Crypto in from the user's wallet, fiat out to a bank or wallet. */
+  CryptoToFiat = 'crypto_to_fiat',
+  CryptoToCrypto = 'crypto_to_crypto',
+}
+
+/**
+ * Canonical KYC/KYB status across Privy/Bridge, Avenia, OnMeta and Sumsub.
+ * Distinct from the legacy Sumsub-shaped {@link KycStatus}.
+ */
+export enum VerificationStatus {
+  NotStarted = 'not_started',
+  /** Submitted, awaiting the provider's automated decision. */
+  Pending = 'pending',
+  /** Escalated to manual review by the provider. */
+  InReview = 'in_review',
+  Approved = 'approved',
+  Rejected = 'rejected',
+  /** Previously approved but lapsed — OnMeta re-KYCs annually. */
+  Expired = 'expired',
+}
+
+export enum VerificationSubjectType {
+  Individual = 'individual',
+  Business = 'business',
+}
+
+/**
+ * What a provider is allowed to do for a subject once verified.
+ * Mirrors Privy's capability model and is applied uniformly to every provider.
+ */
+export enum MovementCapability {
+  FiatIn = 'fiat_in',
+  FiatOut = 'fiat_out',
+  CryptoIn = 'crypto_in',
+  CryptoOut = 'crypto_out',
+}
+
+/** What a provider offers, used by the registry and the rail picker. */
+export enum ProviderCapability {
+  Wallet = 'wallet',
+  Kyc = 'kyc',
+  FiatIn = 'fiat_in',
+  FiatOut = 'fiat_out',
+  BankAccount = 'bank_account',
+  Swap = 'swap',
+  Earn = 'earn',
 }
 
 // ─── Core domain interfaces ──────────────────────────────────────────────────
