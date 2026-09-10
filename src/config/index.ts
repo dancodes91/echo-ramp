@@ -203,6 +203,15 @@ const envSchema = z.object({
   /** P-256 authorization key (`wallet-auth:` prefixed) for app-owned signing. */
   PRIVY_AUTHORIZATION_KEY: z.string().min(1).optional(),
   PRIVY_WEBHOOK_SECRET: z.string().min(1).optional(),
+  /**
+   * Bridge environment for KYC/KYB. Defaults to sandbox unless ADAPTER_MODE
+   * is live — never silently target production from local or sandbox.
+   */
+  PRIVY_BRIDGE_ENVIRONMENT: z.enum(['sandbox', 'production']).optional(),
+  /** Required to create a Privy organization for business KYB. */
+  PRIVY_DEFAULT_KEY_QUORUM_ID: z.string().min(1).optional(),
+  /** Comma-separated Bridge endorsements. `base` unlocks Base USDC rails. */
+  PRIVY_KYC_ENDORSEMENTS: z.string().min(1).default('base'),
 
   /** Integrator that owns users who log in through Privy on the Echo platform. */
   PLATFORM_INTEGRATOR_ID: z.string().uuid().optional(),

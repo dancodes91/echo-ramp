@@ -20,12 +20,19 @@ import type {
 } from '../../types/index.js';
 
 export interface StartVerificationInput extends IdempotentRequest {
-  /** Echo's id for the person or business being verified. */
+  /**
+   * Provider subject id: a Privy DID for an individual, or a Privy
+   * organization id for a business. The service maps Echo ids first.
+   */
   readonly subjectId: string;
   readonly subjectType: VerificationSubjectType;
   /** Where the provider returns the user once the hosted flow completes. */
   readonly redirectUrl?: string;
   readonly email?: string;
+  /** Legal name, required by some business (KYB) hosted flows. */
+  readonly businessName?: string;
+  /** Provider endorsements to request, e.g. Privy/Bridge `base`. */
+  readonly endorsements?: readonly string[];
   /** ISO 3166-1 alpha-3, which determines the flow some providers serve. */
   readonly countryCode?: string;
 }
@@ -59,15 +66,24 @@ export interface VerificationSnapshot {
 /** Terms the provider requires the user to accept before verification. */
 export interface TermsAcceptanceInput extends IdempotentRequest {
   readonly subjectId: string;
+  readonly subjectType: VerificationSubjectType;
   readonly acceptedAt: Date;
   readonly ipAddress: string | null;
+  readonly email?: string;
+  readonly businessName?: string;
+}
+
+export interface TermsAcceptanceResult {
+  readonly accepted: boolean;
+  readonly hostedUrl: string | null;
+  readonly providerStatus: string;
 }
 
 export interface KycProvider {
   readonly provider: ProviderId;
 
   /** Terms of service, where the provider gates verification behind them. */
-  acceptTerms?(input: TermsAcceptanceInput): Promise<{ readonly accepted: boolean }>;
+  acceptTerms?(input: TermsAcceptanceInput): Promise<TermsAcceptanceResult>;
 
   startVerification(input: StartVerificationInput): Promise<VerificationSession>;
 

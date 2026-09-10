@@ -33,6 +33,7 @@ import { clientTransferRoutes } from './api/client/transfers.js';
 import { clientActivityRoutes } from './api/client/activity.js';
 
 import { sumsubWebhookRoutes } from './api/webhooks/sumsub.js';
+import { privyWebhookRoutes } from './api/webhooks/privy.js';
 import { lydiamWebhookRoutes } from './api/webhooks/lydiam.js';
 import { bcbWebhookRoutes } from './api/webhooks/bcb.js';
 import { bankAggregatorWebhookRoutes } from './api/webhooks/bank-aggregator.js';
@@ -122,6 +123,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(clientActivityRoutes, { prefix: '/v1/client/activity' });
 
   await app.register(sumsubWebhookRoutes, { prefix: '/v1/webhooks/sumsub' });
+  await app.register(privyWebhookRoutes, { prefix: '/v1/webhooks/privy' });
   await app.register(lydiamWebhookRoutes, { prefix: '/v1/webhooks/lydiam' });
   await app.register(bcbWebhookRoutes, { prefix: '/v1/webhooks/bcb' });
   await app.register(bankAggregatorWebhookRoutes, { prefix: '/v1/webhooks/bank-aggregator' });

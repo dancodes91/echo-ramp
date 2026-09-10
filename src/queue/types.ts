@@ -3,6 +3,7 @@ export const QUEUE_NAMES = {
   BCB_DEPOSIT: 'bcb-deposit',
   ORDER_STATUS: 'order-status',
   INBOUND_SUMSUB: 'inbound-sumsub',
+  INBOUND_PRIVY: 'inbound-privy',
   INBOUND_BANK: 'inbound-bank-aggregator',
   INBOUND_LYDIAM: 'inbound-lydiam',
   TRANSFER_CONFIRM: 'transfer-confirm',

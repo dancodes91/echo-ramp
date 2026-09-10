@@ -4,6 +4,7 @@ import { UnauthorizedError } from '../../errors/app.error.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
 import { toWalletClientPayload } from '../../lib/session-response.js';
 import { accountIdParamsSchema } from '../../schemas/accounts.schema.js';
+import { verificationActionSchema } from '../../schemas/verification.schema.js';
 import {
   recordEvmTransferSchema,
   recordWalletFundingSchema,
@@ -16,12 +17,28 @@ import { walletService } from '../../services/wallet.service.js';
 import { bankLinksRepo } from '../../db/repositories/bank-links.repo.js';
 import { BankLinkStatus } from '../../types/index.js';
 import { balanceService } from '../../services/balance.service.js';
+import { verificationService } from '../../services/verification.service.js';
 
 function principal(request: FastifyRequest) {
   if (!request.principal) {
     throw new UnauthorizedError();
   }
   return request.principal;
+}
+
+function toVerificationPayload(result: Awaited<ReturnType<typeof verificationService.getVerification>>) {
+  return {
+    subject_type: result.subjectType,
+    status: result.status,
+    provider_status: result.providerStatus,
+    hosted_url: result.hostedUrl,
+    tos_accepted: result.tosAccepted,
+    tos_url: result.tosUrl,
+    capabilities: [...result.capabilities],
+    outstanding_requirements: [...result.outstandingRequirements],
+    rejection_reason: result.rejectionReason,
+    retryable: result.retryable,
+  };
 }
 
 export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
@@ -77,6 +94,45 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
       chain: body.chain,
     });
     return reply.status(200).send(toWalletClientPayload(wallet));
+  });
+
+  app.post('/:accountId/verification/tos', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(verificationActionSchema, request.body ?? {});
+    const result = await verificationService.initiateTerms({
+      userId: actor.userId,
+      accountId,
+      email: body.email,
+      businessName: body.business_name,
+      ipAddress: request.ip,
+    });
+    return reply.status(200).send(toVerificationPayload(result));
+  });
+
+  app.post('/:accountId/verification', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(verificationActionSchema, request.body ?? {});
+    const result = await verificationService.startVerification({
+      userId: actor.userId,
+      accountId,
+      email: body.email,
+      businessName: body.business_name,
+      redirectUrl: body.redirect_uri,
+      endorsements: body.endorsements,
+    });
+    return reply.status(200).send(toVerificationPayload(result));
+  });
+
+  app.get('/:accountId/verification', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const result = await verificationService.getVerification({
+      userId: actor.userId,
+      accountId,
+    });
+    return reply.status(200).send(toVerificationPayload(result));
   });
 
   app.get('/:accountId/balances', async (request, reply) => {

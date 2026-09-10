@@ -19,6 +19,11 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
       await processSumsubInbox((payload as { inboxId: string }).inboxId);
       break;
     }
+    case 'inbound-privy': {
+      const { processPrivyInbox } = await import('../services/privy-webhook.service.js');
+      await processPrivyInbox((payload as { inboxId: string }).inboxId);
+      break;
+    }
     case 'inbound-bank-aggregator': {
       const { processBankAggregatorInbox } = await import(
         '../services/bank-aggregator-webhook.service.js'

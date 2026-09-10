@@ -105,3 +105,88 @@ export function permitsMovement(
 ): boolean {
   return status === VerificationStatus.Approved && granted.includes(required);
 }
+
+export interface VerificationStep {
+  readonly status: VerificationStatus;
+  readonly reason: VerificationTransitionReason;
+}
+
+function reasonFor(
+  from: VerificationStatus,
+  to: VerificationStatus,
+): VerificationTransitionReason {
+  if (to === VerificationStatus.Approved) {
+    return 'provider_approved';
+  }
+  if (to === VerificationStatus.Rejected) {
+    return 'provider_rejected';
+  }
+  if (to === VerificationStatus.Expired) {
+    return 'provider_expired';
+  }
+  if (to === VerificationStatus.InReview) {
+    return from === VerificationStatus.Approved ? 'periodic_review' : 'provider_escalated';
+  }
+  if (to === VerificationStatus.Pending) {
+    return from === VerificationStatus.NotStarted ? 'submitted' : 'user_retry';
+  }
+  return 'reconciliation';
+}
+
+/**
+ * Walk the provider's reported status onto the canonical table.
+ *
+ * Webhooks can jump (e.g. `not_started` → `approved`) because we never saw
+ * the intermediate events. Those jumps are applied as an explicit sequence
+ * rather than written as an illegal transition.
+ */
+export function planVerificationReconciliation(
+  from: VerificationStatus,
+  to: VerificationStatus,
+): readonly VerificationStep[] {
+  if (isRedundantVerificationTransition(from, to)) {
+    return [];
+  }
+  if (canTransitionVerification(from, to)) {
+    return [{ status: to, reason: reasonFor(from, to) }];
+  }
+  if (to === VerificationStatus.NotStarted) {
+    return [];
+  }
+  if (
+    from === VerificationStatus.NotStarted &&
+    (to === VerificationStatus.Approved ||
+      to === VerificationStatus.Rejected ||
+      to === VerificationStatus.Expired)
+  ) {
+    return [
+      { status: VerificationStatus.Pending, reason: 'submitted' },
+      { status: to, reason: reasonFor(VerificationStatus.Pending, to) },
+    ];
+  }
+  if (
+    (from === VerificationStatus.Rejected || from === VerificationStatus.Expired) &&
+    to === VerificationStatus.Approved
+  ) {
+    return [
+      { status: VerificationStatus.Pending, reason: 'user_retry' },
+      { status: VerificationStatus.Approved, reason: 'provider_approved' },
+    ];
+  }
+  if (from === VerificationStatus.Approved && to === VerificationStatus.Rejected) {
+    return [
+      { status: VerificationStatus.InReview, reason: 'periodic_review' },
+      { status: VerificationStatus.Rejected, reason: 'provider_rejected' },
+    ];
+  }
+  if (from === VerificationStatus.Approved && to === VerificationStatus.Pending) {
+    return [{ status: VerificationStatus.InReview, reason: 'periodic_review' }];
+  }
+  if (from === VerificationStatus.InReview && to === VerificationStatus.Pending) {
+    return [];
+  }
+  throw new VerificationStateError(
+    `Verification cannot reconcile from ${from} to ${to}`,
+    { from, to, reason: 'reconciliation' },
+  );
+}

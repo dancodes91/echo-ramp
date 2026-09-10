@@ -69,6 +69,7 @@ function defaultJobOptions(queueName: QueueName): JobsOptions {
   if (
     queueName === 'bcb-deposit' ||
     queueName === 'inbound-sumsub' ||
+    queueName === 'inbound-privy' ||
     queueName === 'inbound-bank-aggregator' ||
     queueName === 'inbound-lydiam' ||
     queueName === 'transfer-confirm' ||

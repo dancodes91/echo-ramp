@@ -7,6 +7,7 @@ import {
   isRedundantVerificationTransition,
   isVerificationDecided,
   permitsMovement,
+  planVerificationReconciliation,
   requiresSubjectAction,
 } from '../../src/domain/verification-state.js';
 import { VerificationStateError } from '../../src/errors/state-transition.error.js';
@@ -140,5 +141,31 @@ describe('permitsMovement', () => {
 
   it('blocks when the provider granted nothing', () => {
     expect(permitsMovement(VerificationStatus.Approved, [], MovementCapability.FiatIn)).toBe(false);
+  });
+});
+
+describe('planVerificationReconciliation', () => {
+  it('is a no-op when the provider redelivers the same status', () => {
+    expect(
+      planVerificationReconciliation(VerificationStatus.Approved, VerificationStatus.Approved),
+    ).toEqual([]);
+  });
+
+  it('walks not_started to approved through pending', () => {
+    expect(
+      planVerificationReconciliation(VerificationStatus.NotStarted, VerificationStatus.Approved),
+    ).toEqual([
+      { status: VerificationStatus.Pending, reason: 'submitted' },
+      { status: VerificationStatus.Approved, reason: 'provider_approved' },
+    ]);
+  });
+
+  it('revokes an approval as review then rejection', () => {
+    expect(
+      planVerificationReconciliation(VerificationStatus.Approved, VerificationStatus.Rejected),
+    ).toEqual([
+      { status: VerificationStatus.InReview, reason: 'periodic_review' },
+      { status: VerificationStatus.Rejected, reason: 'provider_rejected' },
+    ]);
   });
 });
