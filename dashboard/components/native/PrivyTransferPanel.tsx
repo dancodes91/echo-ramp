@@ -4,6 +4,11 @@ import { Alert, Button, CircularProgress, MenuItem, Stack, TextField, Typography
 import { useState } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { AmountField } from '@/components/system/AmountField';
+import { NotConfiguredState } from '@/components/system/NotConfiguredState';
+import { ReceiptCard } from '@/components/system/ReceiptCard';
+import { explorerTxUrl } from '@/lib/explorer';
+import { isValidAmount } from '@/lib/forms/amount';
 import { isPrivyConfigured, useEchoPrivyWallet } from '@/lib/privy';
 import {
   executePlatformWalletTransfer,
@@ -19,10 +24,6 @@ const CHAINS = [
   { id: 'eip155:137', label: 'Polygon' },
 ] as const;
 
-function isValidAmount(value: string) {
-  return /^\d+(\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0;
-}
-
 export function PrivyTransferPanel() {
   const privy = useEchoPrivyWallet();
   const { token, activeAccount, canMoveMoney } = usePlatform();
@@ -32,10 +33,15 @@ export function PrivyTransferPanel() {
   const [quote, setQuote] = useState<PlatformWalletAction | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<PlatformWalletAction | null>(null);
 
   if (!isPrivyConfigured()) {
-    return <Alert severity="info">Set NEXT_PUBLIC_PRIVY_APP_ID to send from this wallet.</Alert>;
+    return (
+      <NotConfiguredState
+        title="Privy is not configured"
+        description="Set NEXT_PUBLIC_PRIVY_APP_ID to send from this wallet."
+      />
+    );
   }
 
   const onQuote = async () => {
@@ -84,7 +90,7 @@ export function PrivyTransferPanel() {
           ? { quote_id: quote.id }
           : { amount: amount.trim(), asset: 'USDC', to_address: toAddress.trim() }),
       });
-      setDone(`Transfer ${action.status}.`);
+      setDone(action);
       setQuote(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Transfer failed');
@@ -101,7 +107,7 @@ export function PrivyTransferPanel() {
       </Typography>
       <TextField label="Destination address" value={toAddress} onChange={(event) => setToAddress(event.target.value)} />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-        <TextField label="Amount (USDC)" value={amount} onChange={(event) => setAmount(event.target.value)} />
+      <AmountField label="Amount (USDC)" value={amount} onChange={setAmount} />
         <TextField
           select
           label="Destination chain"
@@ -120,7 +126,18 @@ export function PrivyTransferPanel() {
         </Alert>
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
-      {done ? <Alert severity="success">{done}</Alert> : null}
+      {done ? (
+        <ReceiptCard
+          title="Transfer submitted"
+          status={done.status}
+          rows={[
+            { label: 'Amount', value: `${done.amount ?? ''} ${done.asset ?? 'USDC'}` },
+            { label: 'Destination chain', value: done.target_chain ?? destinationChain },
+            { label: 'Tx hash', value: done.tx_hash ?? '', copy: true },
+          ]}
+          explorerUrl={explorerTxUrl(done.target_chain ?? done.chain ?? destinationChain, done.tx_hash)}
+        />
+      ) : null}
       <Stack direction="row" spacing={1}>
         <Button
           variant="outlined"

@@ -32,6 +32,8 @@ import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
 import { EvmCryptoPanel } from '@/components/platform/crypto/EvmCryptoPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { QueryState } from '@/components/system/QueryState';
+import { formatBaseUnits, formatDecimalDisplay } from '@/lib/forms/amount';
 import {
   deriveWalletStepPhase,
   isPalisadeConfigured,
@@ -39,12 +41,12 @@ import {
   walletStepHint,
 } from '@/lib/palisade';
 import {
-  listPlatformActivity,
   registerPlatformWallet,
   shortAddress,
   type PlatformActivityItem,
   type PlatformWallet,
 } from '@/lib/platformApi';
+import { usePlatformActivity, usePlatformBalances } from '@/lib/query/hooks';
 import { isPalisadeXrplEnabled, isPrivyConfigured } from '@/lib/privy';
 import { isEvmChain, preferAccountWallet } from '@/lib/wallets';
 import { isValidXrplAddress } from '@/lib/xrpl';
@@ -55,14 +57,7 @@ import {
 } from '@/lib/xrpl-payment';
 
 function formatBalance(value: string | null | undefined) {
-  if (value == null || value === '') {
-    return '—';
-  }
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) {
-    return value;
-  }
-  return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+  return formatDecimalDisplay(value);
 }
 
 function explorerUrl(network: string, address: string) {
@@ -116,9 +111,13 @@ export default function CryptoPage() {
   const [copied, setCopied] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [readiness, setReadiness] = useState<AccountReadiness | null>(null);
-  const [activity, setActivity] = useState<PlatformActivityItem[]>([]);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
+  const balancesQuery = usePlatformBalances();
+  const activityQuery = usePlatformActivity();
+  const activity = (activityQuery.data?.items ?? [])
+    .filter((item) => item.kind === 'wallet' || item.kind === 'transfer')
+    .slice(0, 6);
 
   const wallets = session?.wallets ?? [];
   const selected = wallets.find((wallet) => wallet.id === selectedId) ?? preferAccountWallet(wallets);
@@ -155,17 +154,6 @@ export default function CryptoPage() {
       cancelled = true;
     };
   }, [selected, xrpl.currency, xrpl.issuer, xrpl.wsUrl]);
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    void listPlatformActivity(token).then((result) => {
-      setActivity(
-        result.items.filter((item) => item.kind === 'wallet' || item.kind === 'transfer').slice(0, 6),
-      );
-    });
-  }, [token, session?.wallets.length]);
 
   const register = async (address: string) => {
     if (!token) {
@@ -211,6 +199,38 @@ export default function CryptoPage() {
       />
 
       {error ? <Alert severity="error">{error}</Alert> : null}
+
+      <Card>
+        <CardContent>
+          <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Assets across chains</Typography>
+          <QueryState
+            isPending={balancesQuery.isPending}
+            isError={balancesQuery.isError}
+            error={balancesQuery.error}
+            onRetry={() => void balancesQuery.refetch()}
+            isEmpty={(balancesQuery.data?.balances ?? []).length === 0}
+            emptyTitle="No observed balances yet"
+            emptyDescription="Create or register a Privy wallet, then balances appear as integer base units from the server."
+          >
+            <Stack spacing={1}>
+              {(balancesQuery.data?.balances ?? []).map((row) => (
+                <Stack
+                  key={`${row.wallet_id}:${row.chain}:${row.token}`}
+                  direction="row"
+                  justifyContent="space-between"
+                >
+                  <Typography sx={{ fontSize: '0.9rem' }}>
+                    {row.asset} · {row.chain}
+                  </Typography>
+                  <Typography sx={{ fontFamily: 'ui-monospace, monospace', fontWeight: 700 }}>
+                    {formatBaseUnits(row.amount, row.decimals)}
+                  </Typography>
+                </Stack>
+              ))}
+            </Stack>
+          </QueryState>
+        </CardContent>
+      </Card>
 
       <EvmCryptoPanel
         token={token}

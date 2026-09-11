@@ -560,6 +560,56 @@ export function initiateKyc(token: string, level = 'basic') {
   });
 }
 
+export interface PlatformAccountVerification {
+  subject_type: string;
+  status: string;
+  provider_status: string;
+  hosted_url: string | null;
+  tos_accepted: boolean;
+  tos_url: string | null;
+  capabilities: string[];
+  outstanding_requirements: string[];
+  rejection_reason: string | null;
+  retryable: boolean;
+}
+
+export function getPlatformAccountVerification(token: string, accountId: string) {
+  return clientApi<PlatformAccountVerification>(
+    token,
+    `/v1/client/accounts/${accountId}/verification`,
+  );
+}
+
+export function acceptPlatformVerificationTos(
+  token: string,
+  accountId: string,
+  input: { email?: string; business_name?: string } = {},
+) {
+  return clientApi<PlatformAccountVerification>(
+    token,
+    `/v1/client/accounts/${accountId}/verification/tos`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function startPlatformAccountVerification(
+  token: string,
+  accountId: string,
+  input: { email?: string; business_name?: string; redirect_uri?: string } = {},
+) {
+  return clientApi<PlatformAccountVerification>(
+    token,
+    `/v1/client/accounts/${accountId}/verification`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+}
+
 export function canMoveMoney(role: string | undefined | null, status?: string | null): boolean {
   if (status && status !== 'active') {
     return false;

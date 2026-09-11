@@ -79,13 +79,19 @@ export default function YouPage() {
             </Row>
             <Row label="Level" value={kyc?.level ?? session?.kyc.level ?? 'basic'} />
             <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-              Wallet passkeys are managed on <Link href="/platform/crypto">Crypto</Link> — not as a
-              separate Echo login yet.
+              Wallet passkeys are managed on <Link href="/platform/crypto">Crypto</Link>. Per-provider
+              KYC (Privy, Avenia, OnMeta) lives on{' '}
+              <Link href="/platform/verification">Verification</Link>.
             </Typography>
             {status !== 'approved' ? (
-              <Button variant="contained" disabled={busy} onClick={() => void start()}>
-                Continue verification
-              </Button>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Button variant="contained" disabled={busy} onClick={() => void start()}>
+                  Continue Echo KYC
+                </Button>
+                <Button variant="outlined" component={Link} href="/platform/verification">
+                  All providers
+                </Button>
+              </Stack>
             ) : (
               <Alert severity="success">
                 Identity verified. You can open cash and business accounts.

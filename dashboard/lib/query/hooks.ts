@@ -4,13 +4,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
+  getAveniaKyc,
+  getKycStatus,
+  getOnmetaKyc,
+  getPlatformAccountVerification,
   getUnifiedRailOrder,
   listPlatformActivity,
   listPlatformBalances,
+  listPlatformBankLinks,
   listPlatformConnections,
   listPlatformEarnPositions,
   listPlatformEarnVaults,
+  listPlatformRailOrders,
   listPlatformRails,
+  listPlatformWallets,
   openPlatformConnection,
   type PlatformActivityItem,
 } from '@/lib/platformApi';
@@ -113,6 +120,80 @@ export function useRailOrder(orderId: string | null) {
     queryKey: queryKeys.railOrder(accountId, orderId),
     queryFn: () => getUnifiedRailOrder(token!, accountId!, orderId!),
     enabled: Boolean(token && accountId && orderId),
+    refetchInterval: (query) => livePollInterval(query.state.data ? [query.state.data.status] : []),
+  });
+}
+
+export function usePlatformWallets(accountId?: string | null) {
+  const { token, activeAccount } = usePlatform();
+  const resolved = accountId === undefined ? (activeAccount?.account_id ?? null) : accountId;
+  return useQuery({
+    queryKey: queryKeys.wallets(resolved),
+    queryFn: () => listPlatformWallets(token!, resolved!),
+    enabled: Boolean(token && resolved),
+  });
+}
+
+export function usePlatformBankLinks() {
+  const { token, activeAccount } = usePlatform();
+  const accountId = activeAccount?.account_id ?? null;
+  return useQuery({
+    queryKey: queryKeys.bankLinks(accountId),
+    queryFn: () => listPlatformBankLinks(token!, accountId!),
+    enabled: Boolean(token && accountId),
+  });
+}
+
+export function usePlatformRailOrders() {
+  const { token, activeAccount } = usePlatform();
+  const accountId = activeAccount?.account_id ?? null;
+  return useQuery({
+    queryKey: queryKeys.railOrders(accountId),
+    queryFn: () => listPlatformRailOrders(token!, accountId!),
+    enabled: Boolean(token && accountId),
+    refetchInterval: (query) =>
+      livePollInterval((query.state.data?.orders ?? []).map((row) => row.status)),
+  });
+}
+
+export function useAccountVerification() {
+  const { token, activeAccount } = usePlatform();
+  const accountId = activeAccount?.account_id ?? null;
+  return useQuery({
+    queryKey: queryKeys.accountVerification(accountId),
+    queryFn: () => getPlatformAccountVerification(token!, accountId!),
+    enabled: Boolean(token && accountId),
+    refetchInterval: (query) => livePollInterval(query.state.data ? [query.state.data.status] : []),
+  });
+}
+
+export function useSumsubKyc() {
+  const { token } = usePlatform();
+  return useQuery({
+    queryKey: queryKeys.sumsubKyc,
+    queryFn: () => getKycStatus(token!),
+    enabled: Boolean(token),
+  });
+}
+
+export function useAveniaKyc() {
+  const { token, activeAccount } = usePlatform();
+  const accountId = activeAccount?.account_id ?? null;
+  return useQuery({
+    queryKey: queryKeys.aveniaKyc(accountId),
+    queryFn: () => getAveniaKyc(token!, accountId!),
+    enabled: Boolean(token && accountId),
+    refetchInterval: (query) => livePollInterval(query.state.data ? [query.state.data.status] : []),
+  });
+}
+
+export function useOnmetaKyc() {
+  const { token, activeAccount } = usePlatform();
+  const accountId = activeAccount?.account_id ?? null;
+  return useQuery({
+    queryKey: queryKeys.onmetaKyc(accountId),
+    queryFn: () => getOnmetaKyc(token!, accountId!),
+    enabled: Boolean(token && accountId),
     refetchInterval: (query) => livePollInterval(query.state.data ? [query.state.data.status] : []),
   });
 }

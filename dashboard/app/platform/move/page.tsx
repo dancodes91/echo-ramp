@@ -13,7 +13,6 @@ import {
   CardContent,
   Chip,
   Stack,
-  TextField,
   Typography,
 } from '@mui/material';
 import NextLink from 'next/link';
@@ -25,28 +24,27 @@ import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { PrivyTransferPanel } from '@/components/native/PrivyTransferPanel';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
+import { ReceiptCard } from '@/components/system/ReceiptCard';
+import { QueryState } from '@/components/system/QueryState';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { AmountField } from '@/components/system/AmountField';
+import { isValidAmount } from '@/lib/forms/amount';
 import { isPalisadeConfigured, usePalisadeWallet } from '@/lib/palisade';
 import {
   confirmPlatformTransfer,
   getTransferPaymentInstructions,
   initiatePlatformTransfer,
-  listPlatformActivity,
-  listPlatformWallets,
   shortAddress,
   type PlatformAccount,
   type PlatformActivityItem,
   type PlatformWallet,
 } from '@/lib/platformApi';
+import { usePlatformActivity, usePlatformWallets } from '@/lib/query/hooks';
 import { buildRlusdPayment, prepareEncodedTransaction } from '@/lib/xrpl-payment';
 
 type Step = 'choose' | 'send' | 'review';
 
 const QUICK_AMOUNTS = ['25.00', '50.00', '100.00', '250.00'];
-
-function isValidAmount(value: string) {
-  return /^\d+(\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0;
-}
 
 export default function MovePage() {
   const { token, accounts, activeAccount, canMoveMoney, refresh } = usePlatform();
@@ -55,53 +53,32 @@ export default function MovePage() {
   const [step, setStep] = useState<Step>('choose');
   const [destAccountId, setDestAccountId] = useState('');
   const [amount, setAmount] = useState('25.00');
-  const [sourceWallets, setSourceWallets] = useState<PlatformWallet[]>([]);
-  const [destWallets, setDestWallets] = useState<PlatformWallet[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [lastTxHash, setLastTxHash] = useState<string | null>(null);
-  const [activity, setActivity] = useState<PlatformActivityItem[]>([]);
   const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
+  const sourceQuery = usePlatformWallets();
+  const destQuery = usePlatformWallets(destAccountId || null);
+  const activityQuery = usePlatformActivity();
 
   const others = accounts.filter((account) => account.account_id !== activeAccount?.account_id);
   const destAccount = others.find((account) => account.account_id === destAccountId) ?? others[0] ?? null;
+  const sourceWallets = sourceQuery.data?.wallets ?? [];
+  const destWallets = destQuery.data?.wallets ?? [];
   const sourceWallet = sourceWallets[0] ?? null;
   const destWallet = destWallets[0] ?? null;
   const amountOk = isValidAmount(amount);
   const canContinue = Boolean(canMoveMoney && destAccount && sourceWallet && destWallet && amountOk);
+  const activity = (activityQuery.data?.items ?? []).filter(
+    (item) => item.kind === 'transfer' || item.kind === 'order' || item.kind === 'rail_order',
+  ).slice(0, 6);
 
   useEffect(() => {
     if (!destAccountId && others[0]) {
       setDestAccountId(others[0].account_id);
     }
   }, [destAccountId, others]);
-
-  useEffect(() => {
-    if (!token || !activeAccount) {
-      return;
-    }
-    void listPlatformWallets(token, activeAccount.account_id).then((result) =>
-      setSourceWallets(result.wallets),
-    );
-  }, [token, activeAccount?.account_id]);
-
-  useEffect(() => {
-    if (!token || !destAccountId) {
-      setDestWallets([]);
-      return;
-    }
-    void listPlatformWallets(token, destAccountId).then((result) => setDestWallets(result.wallets));
-  }, [token, destAccountId]);
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    void listPlatformActivity(token).then((result) => {
-      setActivity(result.items.filter((item) => item.kind === 'transfer' || item.kind === 'order').slice(0, 6));
-    });
-  }, [token, activeAccount?.account_id, success]);
 
   const send = async () => {
     if (!token || !canMoveMoney || !sourceWallet || !destWallet) {
@@ -226,12 +203,17 @@ export default function MovePage() {
                 View all
               </Button>
             </Stack>
-            <ActivityList
-              items={activity}
+            <QueryState
+              isPending={activityQuery.isPending}
+              isError={activityQuery.isError}
+              error={activityQuery.error}
+              onRetry={() => void activityQuery.refetch()}
+              isEmpty={activity.length === 0}
               emptyTitle="No sends or adds yet"
               emptyDescription="Intergroup transfers and ramp orders for this account appear here."
-              onSelect={setSelectedActivity}
-            />
+            >
+              <ActivityList items={activity} onSelect={setSelectedActivity} />
+            </QueryState>
           </CardContent>
         </Card>
         <StatusDrawer
@@ -249,40 +231,35 @@ export default function MovePage() {
         <Button startIcon={<ArrowBackIcon />} onClick={reset} sx={{ alignSelf: 'flex-start' }}>
           Back to Move
         </Button>
-        <Card>
-          <CardContent>
-            <Chip size="small" color="success" label={success} sx={{ mb: 2 }} />
-            <Typography variant="h6">Transfer submitted</Typography>
-            <Typography color="text.secondary" sx={{ mt: 0.75, mb: 3 }}>
-              {amount.trim()} RLUSD from {activeAccount?.display_name} to {destAccount?.display_name}.
-            </Typography>
-            <Stack spacing={1.5} sx={{ mb: 3 }}>
-              <ReceiptRow label="You sent" value={`${amount.trim()} RLUSD`} />
-              <ReceiptRow label="Network fee" value="0.00 RLUSD (XRP paid at signing)" />
-              <ReceiptRow label="Net" value={`${amount.trim()} RLUSD`} />
-              <ReceiptRow label="From" value={activeAccount?.display_name ?? '—'} />
-              <ReceiptRow label="To" value={destAccount?.display_name ?? '—'} />
-              <ReceiptRow label="Network" value="XRPL · RLUSD" />
-              {lastTxHash ? <ReceiptRow label="Tx hash" value={shortAddress(lastTxHash, 10)} /> : null}
-            </Stack>
-            <Stack direction="row" spacing={1}>
-              <Button
-                variant="contained"
-                onClick={() => {
-                  setSuccess(null);
-                  setLastTxHash(null);
-                  setError(null);
-                  setStep('send');
-                }}
-              >
-                Send another
-              </Button>
-              <Button variant="outlined" component={NextLink} href="/platform/activity">
-                View activity
-              </Button>
-            </Stack>
-          </CardContent>
-        </Card>
+        <ReceiptCard
+          title="Transfer submitted"
+          status={success}
+          rows={[
+            { label: 'You sent', value: `${amount.trim()} RLUSD` },
+            { label: 'Network fee', value: '0.00 RLUSD (XRP paid at signing)' },
+            { label: 'Net', value: `${amount.trim()} RLUSD` },
+            { label: 'From', value: activeAccount?.display_name ?? '—' },
+            { label: 'To', value: destAccount?.display_name ?? '—' },
+            { label: 'Network', value: 'XRPL · RLUSD' },
+            { label: 'Tx hash', value: lastTxHash ?? '', copy: true },
+          ]}
+        />
+        <Stack direction="row" spacing={1}>
+          <Button
+            variant="contained"
+            onClick={() => {
+              setSuccess(null);
+              setLastTxHash(null);
+              setError(null);
+              setStep('send');
+            }}
+          >
+            Send another
+          </Button>
+          <Button variant="outlined" component={NextLink} href="/platform/activity">
+            View activity
+          </Button>
+        </Stack>
       </Stack>
     );
   }
@@ -361,28 +338,12 @@ export default function MovePage() {
               <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mb: 1 }}>
                 Amount
               </Typography>
-              <TextField
-                fullWidth
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                error={amount.length > 0 && !amountOk}
-                helperText={amount.length > 0 && !amountOk ? 'Enter an amount greater than 0.' : ' '}
-                InputProps={{
-                  endAdornment: (
-                    <Typography sx={{ fontWeight: 700, color: 'text.secondary' }}>RLUSD</Typography>
-                  ),
-                  sx: {
-                    fontSize: '1.75rem',
-                    fontWeight: 650,
-                    fontVariantNumeric: 'tabular-nums',
-                  },
-                }}
-              />
+              <AmountField label="Amount (RLUSD)" value={amount} onChange={setAmount} />
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                 {QUICK_AMOUNTS.map((value) => (
                   <Chip
                     key={value}
-                    label={`${Number(value).toFixed(0)} RLUSD`}
+                    label={`${value} RLUSD`}
                     onClick={() => setAmount(value)}
                     variant={amount === value ? 'filled' : 'outlined'}
                     color={amount === value ? 'primary' : 'default'}

@@ -4,6 +4,11 @@ import { Alert, Button, CircularProgress, MenuItem, Stack, TextField, Typography
 import { useState } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { AmountField } from '@/components/system/AmountField';
+import { NotConfiguredState } from '@/components/system/NotConfiguredState';
+import { ReceiptCard } from '@/components/system/ReceiptCard';
+import { isValidAmount } from '@/lib/forms/amount';
+import { explorerTxUrl } from '@/lib/explorer';
 import { isPrivyConfigured, useEchoPrivyWallet } from '@/lib/privy';
 import {
   executePlatformSwap,
@@ -13,10 +18,6 @@ import {
 } from '@/lib/platformApi';
 
 const ASSETS = ['USDC', 'USDT', 'ETH'] as const;
-
-function isValidAmount(value: string) {
-  return /^\d+(\.\d{1,18})?$/.test(value.trim()) && Number(value) > 0;
-}
 
 export function PrivySwapPanel() {
   const privy = useEchoPrivyWallet();
@@ -28,14 +29,23 @@ export function PrivySwapPanel() {
   const [quote, setQuote] = useState<PlatformWalletAction | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<PlatformWalletAction | null>(null);
 
   if (!isPrivyConfigured()) {
-    return <Alert severity="info">Set NEXT_PUBLIC_PRIVY_APP_ID to swap from this wallet.</Alert>;
+    return (
+      <NotConfiguredState
+        title="Privy is not configured"
+        description="Set NEXT_PUBLIC_PRIVY_APP_ID to swap from this wallet."
+      />
+    );
   }
 
   const onQuote = async () => {
     if (!token || !activeAccount || fromAsset === toAsset || !isValidAmount(amount)) {
+      return;
+    }
+    if (!/^\d+$/.test(slippageBps.trim())) {
+      setError('Slippage must be an integer number of basis points');
       return;
     }
     setBusy(true);
@@ -47,7 +57,7 @@ export function PrivySwapPanel() {
         from_asset: fromAsset,
         to_asset: toAsset,
         amount: amount.trim(),
-        slippage_bps: Number(slippageBps),
+        slippage_bps: Number.parseInt(slippageBps.trim(), 10),
       });
       setQuote(next);
     } catch (err) {
@@ -73,7 +83,7 @@ export function PrivySwapPanel() {
         user_token: userToken,
         idempotency_key: crypto.randomUUID(),
       });
-      setDone(`Swap ${action.status}. ${action.target_amount ?? ''} ${action.target_asset ?? ''}`.trim());
+      setDone(action);
       setQuote(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Swap failed');
@@ -99,12 +109,12 @@ export function PrivySwapPanel() {
             <MenuItem key={asset} value={asset}>{asset}</MenuItem>
           ))}
         </TextField>
-        <TextField label="Amount" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        <AmountField label="Amount" value={amount} onChange={setAmount} />
         <TextField
           label="Slippage (bps)"
           value={slippageBps}
           onChange={(event) => setSlippageBps(event.target.value)}
-          helperText="50 = 0.5%"
+          helperText="Integer basis points. 50 = 0.5%"
         />
       </Stack>
       {quote ? (
@@ -114,7 +124,19 @@ export function PrivySwapPanel() {
         </Alert>
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
-      {done ? <Alert severity="success">{done}</Alert> : null}
+      {done ? (
+        <ReceiptCard
+          title="Swap submitted"
+          status={done.status}
+          rows={[
+            { label: 'From', value: `${done.amount ?? ''} ${done.asset ?? ''}` },
+            { label: 'To', value: `${done.target_amount ?? ''} ${done.target_asset ?? ''}` },
+            { label: 'Chain', value: done.chain ?? '' },
+            { label: 'Tx hash', value: done.tx_hash ?? '', copy: true },
+          ]}
+          explorerUrl={explorerTxUrl(done.chain, done.tx_hash)}
+        />
+      ) : null}
       <Stack direction="row" spacing={1}>
         <Button variant="outlined" onClick={() => void onQuote()} disabled={busy || !canMoveMoney || fromAsset === toAsset}>
           {busy ? <CircularProgress size={18} /> : 'Get quote'}

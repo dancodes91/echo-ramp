@@ -21,12 +21,12 @@ export default function AccessPage() {
   return (
     <Stack spacing={3}>
       <PageHeader
-        title="Access"
+        title="Accounts"
         subtitle="Personal and business accounts you can open. Switch anytime from the top bar."
         actions={
           <Button
             component={Link}
-            href={kycOk ? '/platform/business/apply' : '/platform/you'}
+            href={kycOk ? '/platform/business/apply' : '/platform/verification'}
             variant="contained"
           >
             Apply for Business

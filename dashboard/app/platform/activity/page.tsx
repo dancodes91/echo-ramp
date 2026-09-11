@@ -12,6 +12,7 @@ import { useNativeUi } from '@/components/native/NativeUiContext';
 import { EchoDataGrid } from '@/components/system/EchoDataGrid';
 import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import { QueryState } from '@/components/system/QueryState';
+import { downloadActivityCsv } from '@/lib/activityCsv';
 import type { PlatformActivityItem } from '@/lib/platformApi';
 import { usePlatformActivity } from '@/lib/query/hooks';
 
@@ -76,9 +77,18 @@ export default function ActivityPage() {
         title="Activity"
         subtitle="Ledger for this account — transfers, ramps, banks, and wallets. In-flight rows refresh automatically."
         actions={
-          <Button variant="outlined" onClick={() => openAddMoney()}>
-            Add money
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Button
+              variant="outlined"
+              onClick={() => downloadActivityCsv(filtered, 'echo-activity.csv')}
+              disabled={filtered.length === 0}
+            >
+              Export CSV
+            </Button>
+            <Button variant="outlined" onClick={() => openAddMoney()}>
+              Add money
+            </Button>
+          </Stack>
         }
       />
 

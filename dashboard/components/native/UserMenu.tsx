@@ -4,7 +4,9 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import LogoutIcon from '@mui/icons-material/Logout';
 import ManageAccountsIcon from '@mui/icons-material/ManageAccounts';
 import PersonIcon from '@mui/icons-material/Person';
+import SettingsIcon from '@mui/icons-material/Settings';
 import TerminalIcon from '@mui/icons-material/Terminal';
+import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import { Avatar, Box, Divider, Menu, MenuItem, ListItemIcon, Typography } from '@mui/material';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -58,7 +60,19 @@ export function UserMenu() {
           <ListItemIcon>
             <ManageAccountsIcon fontSize="small" />
           </ListItemIcon>
-          Access
+          Accounts
+        </MenuItem>
+        <MenuItem component={Link} href="/platform/verification" onClick={() => setAnchorEl(null)} sx={{ mx: 1, my: 0.25, borderRadius: 1.5 }}>
+          <ListItemIcon>
+            <VerifiedUserIcon fontSize="small" />
+          </ListItemIcon>
+          Verification
+        </MenuItem>
+        <MenuItem component={Link} href="/platform/settings" onClick={() => setAnchorEl(null)} sx={{ mx: 1, my: 0.25, borderRadius: 1.5 }}>
+          <ListItemIcon>
+            <SettingsIcon fontSize="small" />
+          </ListItemIcon>
+          Settings
         </MenuItem>
         <MenuItem component={Link} href="/console" onClick={() => setAnchorEl(null)} sx={{ mx: 1, my: 0.25, borderRadius: 1.5 }}>
           <ListItemIcon>

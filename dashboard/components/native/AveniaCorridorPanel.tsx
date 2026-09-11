@@ -12,7 +12,10 @@ import {
 } from '@mui/material';
 import { useEffect, useState } from 'react';
 
+import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { AmountField } from '@/components/system/AmountField';
+import { isValidAmount } from '@/lib/forms/amount';
 import {
   createAveniaOrder,
   getAveniaKyc,
@@ -33,17 +36,19 @@ const STUB_PERMIT = {
   nonce: 0,
 };
 
-function isValidAmount(value: string) {
-  return /^\d+(\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0;
-}
-
 function secondsLeft(expiresAt: string) {
   return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
 }
 
-export function AveniaCorridorPanel() {
+export function AveniaCorridorPanel({
+  fixedDirection,
+  onOrder,
+}: {
+  fixedDirection?: 'onramp' | 'offramp';
+  onOrder?: (order: PlatformRailOrder) => void;
+} = {}) {
   const { token, activeAccount, canMoveMoney } = usePlatform();
-  const [direction, setDirection] = useState<'onramp' | 'offramp'>('onramp');
+  const [direction, setDirection] = useState<'onramp' | 'offramp'>(fixedDirection ?? 'onramp');
   const [amount, setAmount] = useState('110');
   const [pixKey, setPixKey] = useState('');
   const [importToken, setImportToken] = useState('');
@@ -152,20 +157,20 @@ export function AveniaCorridorPanel() {
     setError(null);
     try {
       const deadline = quote.permit?.deadline ?? Math.floor(Date.now() / 1000) + 600;
-      setOrder(
-        await createAveniaOrder(token, accountId, {
-          quote_id: quote.id,
-          idempotency_key: crypto.randomUUID(),
-          pix_key: direction === 'offramp' ? pixKey.trim() : undefined,
-          permit:
-            direction === 'offramp'
-              ? {
-                  ...STUB_PERMIT,
-                  deadline,
-                }
-              : undefined,
-        }),
-      );
+      const next = await createAveniaOrder(token, accountId, {
+        quote_id: quote.id,
+        idempotency_key: crypto.randomUUID(),
+        pix_key: direction === 'offramp' ? pixKey.trim() : undefined,
+        permit:
+          direction === 'offramp'
+            ? {
+                ...STUB_PERMIT,
+                deadline,
+              }
+            : undefined,
+      });
+      setOrder(next);
+      onOrder?.(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Create failed');
     } finally {
@@ -207,27 +212,28 @@ export function AveniaCorridorPanel() {
         Import Sumsub token
       </Button>
 
-      <ToggleButtonGroup
-        exclusive
-        value={direction}
-        onChange={(_, value: 'onramp' | 'offramp' | null) => {
-          if (value) {
-            setDirection(value);
-            setQuote(null);
-            setOrder(null);
-            setAmount(value === 'onramp' ? '110' : '20');
-          }
-        }}
-      >
-        <ToggleButton value="onramp">Add money</ToggleButton>
-        <ToggleButton value="offramp">Cash out</ToggleButton>
-      </ToggleButtonGroup>
+      {!fixedDirection ? (
+        <ToggleButtonGroup
+          exclusive
+          value={direction}
+          onChange={(_, value: 'onramp' | 'offramp' | null) => {
+            if (value) {
+              setDirection(value);
+              setQuote(null);
+              setOrder(null);
+              setAmount(value === 'onramp' ? '110' : '20');
+            }
+          }}
+        >
+          <ToggleButton value="onramp">Add money</ToggleButton>
+          <ToggleButton value="offramp">Cash out</ToggleButton>
+        </ToggleButtonGroup>
+      ) : null}
 
-      <TextField
+      <AmountField
         label={direction === 'onramp' ? 'BRL amount' : 'USDC amount'}
         value={amount}
-        onChange={(event) => setAmount(event.target.value)}
-        error={!isValidAmount(amount)}
+        onChange={setAmount}
       />
 
       {direction === 'offramp' ? (
@@ -259,21 +265,7 @@ export function AveniaCorridorPanel() {
           {quoteExpired ? 'Quote expired — request a new one.' : `Expires in ${remaining ?? 15}s.`}
         </Alert>
       ) : null}
-      {order ? (
-        <Stack spacing={1}>
-          <Typography sx={{ fontWeight: 700 }}>Order {order.status}</Typography>
-          {typeof order.instruction.br_code === 'string' ? (
-            <Typography sx={{ fontSize: '0.9rem', wordBreak: 'break-all' }}>
-              <strong>PIX brCode.</strong> {order.instruction.br_code}
-            </Typography>
-          ) : null}
-          {typeof order.instruction.spender === 'string' ? (
-            <Typography sx={{ fontSize: '0.9rem' }}>
-              <strong>Permit spender.</strong> {order.instruction.spender}
-            </Typography>
-          ) : null}
-        </Stack>
-      ) : null}
+      {order ? <RailOrderReceipt order={order} /> : null}
 
       <Stack direction="row" spacing={1}>
         <Button variant="outlined" onClick={() => void onQuote()} disabled={busy || locked || !isValidAmount(amount)}>

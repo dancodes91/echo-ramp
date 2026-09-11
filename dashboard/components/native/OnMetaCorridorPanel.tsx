@@ -12,7 +12,10 @@ import {
 } from '@mui/material';
 import { useEffect, useState } from 'react';
 
+import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { AmountField } from '@/components/system/AmountField';
+import { isValidAmount } from '@/lib/forms/amount';
 import {
   createOnmetaOrder,
   getOnmetaKyc,
@@ -29,17 +32,19 @@ import {
   type PlatformRailQuote,
 } from '@/lib/platformApi';
 
-function isValidAmount(value: string) {
-  return /^\d+(\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0;
-}
-
 function secondsLeft(expiresAt: string) {
   return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
 }
 
-export function OnMetaCorridorPanel() {
+export function OnMetaCorridorPanel({
+  fixedDirection,
+  onOrder,
+}: {
+  fixedDirection?: 'onramp' | 'offramp';
+  onOrder?: (order: PlatformRailOrder) => void;
+} = {}) {
   const { token, activeAccount, canMoveMoney } = usePlatform();
-  const [direction, setDirection] = useState<'onramp' | 'offramp'>('onramp');
+  const [direction, setDirection] = useState<'onramp' | 'offramp'>(fixedDirection ?? 'onramp');
   const [method, setMethod] = useState<'INR_UPI' | 'INR_IMPS'>('INR_UPI');
   const [amount, setAmount] = useState('500');
   const [email, setEmail] = useState('');
@@ -131,18 +136,18 @@ export function OnMetaCorridorPanel() {
     setBusy(true);
     setError(null);
     try {
-      setOrder(
-        await createOnmetaOrder(token, accountId, {
-          quote_id: quote.id,
-          idempotency_key: crypto.randomUUID(),
-          payment_mode: direction === 'onramp' ? method : undefined,
-          bank_details:
-            accountNumber.trim() && ifsc.trim()
-              ? { account_number: accountNumber.trim(), ifsc: ifsc.trim() }
-              : undefined,
-          upi: upiId.trim() ? { upi_id: upiId.trim() } : undefined,
-        }),
-      );
+      const next = await createOnmetaOrder(token, accountId, {
+        quote_id: quote.id,
+        idempotency_key: crypto.randomUUID(),
+        payment_mode: direction === 'onramp' ? method : undefined,
+        bank_details:
+          accountNumber.trim() && ifsc.trim()
+            ? { account_number: accountNumber.trim(), ifsc: ifsc.trim() }
+            : undefined,
+        upi: upiId.trim() ? { upi_id: upiId.trim() } : undefined,
+      });
+      setOrder(next);
+      onOrder?.(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Create failed');
     } finally {
@@ -249,21 +254,23 @@ export function OnMetaCorridorPanel() {
         Start KYC
       </Button>
 
-      <ToggleButtonGroup
-        exclusive
-        value={direction}
-        onChange={(_, value: 'onramp' | 'offramp' | null) => {
-          if (value) {
-            setDirection(value);
-            setQuote(null);
-            setOrder(null);
-            setAmount(value === 'onramp' ? '500' : '10');
-          }
-        }}
-      >
-        <ToggleButton value="onramp">Add money</ToggleButton>
-        <ToggleButton value="offramp">Cash out</ToggleButton>
-      </ToggleButtonGroup>
+      {!fixedDirection ? (
+        <ToggleButtonGroup
+          exclusive
+          value={direction}
+          onChange={(_, value: 'onramp' | 'offramp' | null) => {
+            if (value) {
+              setDirection(value);
+              setQuote(null);
+              setOrder(null);
+              setAmount(value === 'onramp' ? '500' : '10');
+            }
+          }}
+        >
+          <ToggleButton value="onramp">Add money</ToggleButton>
+          <ToggleButton value="offramp">Cash out</ToggleButton>
+        </ToggleButtonGroup>
+      ) : null}
 
       {direction === 'onramp' ? (
         <ToggleButtonGroup
@@ -281,11 +288,10 @@ export function OnMetaCorridorPanel() {
         </ToggleButtonGroup>
       ) : null}
 
-      <TextField
+      <AmountField
         label={direction === 'onramp' ? 'INR amount' : 'USDC amount'}
         value={amount}
-        onChange={(event) => setAmount(event.target.value)}
-        error={!isValidAmount(amount)}
+        onChange={setAmount}
       />
 
       <TextField
@@ -325,48 +331,45 @@ export function OnMetaCorridorPanel() {
         </Alert>
       ) : null}
       {order ? (
-        <Stack spacing={1}>
-          <Typography sx={{ fontWeight: 700 }}>Order {order.status}</Typography>
-          {typeof order.instruction.upi_code === 'string' ? (
-            <Typography sx={{ fontSize: '0.9rem', wordBreak: 'break-all' }}>
-              <strong>Pay UPI.</strong> {order.instruction.upi_code}
-            </Typography>
-          ) : null}
-          {typeof order.instruction.account_number === 'string' ? (
-            <Typography sx={{ fontSize: '0.9rem' }}>
-              <strong>IMPS collection.</strong> {order.instruction.account_number} · {String(order.instruction.ifsc ?? '')}
-            </Typography>
-          ) : null}
-          {typeof order.instruction.to === 'string' ? (
-            <Typography sx={{ fontSize: '0.9rem', wordBreak: 'break-all' }}>
-              <strong>Send exact USDC to.</strong> {order.instruction.to}
-            </Typography>
-          ) : null}
-          {order.instruction.requires_utr ? (
-            <>
-              <TextField label="UTR after payment" value={utr} onChange={(event) => setUtr(event.target.value)} />
-              <Button variant="outlined" onClick={() => void onSubmitUtr()} disabled={busy || locked || !utr.trim()}>
-                Submit UTR
-              </Button>
-            </>
-          ) : null}
-          {order.instruction.requires_tx_hash ? (
-            <>
-              <TextField
-                label="Transaction hash after send"
-                value={txHash}
-                onChange={(event) => setTxHash(event.target.value)}
-              />
-              <Button
-                variant="outlined"
-                onClick={() => void onSubmitTxHash()}
-                disabled={busy || locked || !txHash.trim()}
-              >
-                Submit tx hash
-              </Button>
-            </>
-          ) : null}
-        </Stack>
+        <RailOrderReceipt
+          order={order}
+          extra={
+            <Stack spacing={1}>
+              {order.instruction.requires_utr ? (
+                <>
+                  <TextField
+                    label="UTR after payment"
+                    value={utr}
+                    onChange={(event) => setUtr(event.target.value)}
+                  />
+                  <Button
+                    variant="outlined"
+                    onClick={() => void onSubmitUtr()}
+                    disabled={busy || locked || !utr.trim()}
+                  >
+                    Submit UTR
+                  </Button>
+                </>
+              ) : null}
+              {order.instruction.requires_tx_hash ? (
+                <>
+                  <TextField
+                    label="Transaction hash after send"
+                    value={txHash}
+                    onChange={(event) => setTxHash(event.target.value)}
+                  />
+                  <Button
+                    variant="outlined"
+                    onClick={() => void onSubmitTxHash()}
+                    disabled={busy || locked || !txHash.trim()}
+                  >
+                    Submit tx hash
+                  </Button>
+                </>
+              ) : null}
+            </Stack>
+          }
+        />
       ) : null}
 
       <Stack direction="row" spacing={1}>

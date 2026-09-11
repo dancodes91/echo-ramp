@@ -24,13 +24,12 @@ import { preferAccountWallet } from '@/lib/wallets';
 
 import { ConnectBankButton } from './ConnectBankButton';
 import { useNativeUi } from './NativeUiContext';
-import { PrivyFundingPanel } from './PrivyFundingPanel';
-import { RailPicker } from './RailPicker';
 
 const TILES = [
   { id: 'receive' as const, label: 'Receive', icon: AccountBalanceWalletIcon },
   { id: 'send' as const, label: 'Send', icon: SendIcon },
   { id: 'add-money' as const, label: 'Add money', icon: PaymentsIcon },
+  { id: 'cash-out' as const, label: 'Cash out', icon: PaymentsIcon },
   { id: 'connect-bank' as const, label: 'Connect bank', icon: AccountBalanceIcon },
 ];
 
@@ -44,7 +43,7 @@ const FUNDS_TITLES: Record<string, string> = {
 };
 
 export function FundsModal() {
-  const { fundsOpen, fundsView, closeFunds, openFunds, openAddMoney } = useNativeUi();
+  const { fundsOpen, fundsView, closeFunds, openFunds, openAddMoney, openCashOut } = useNativeUi();
   const { session, canMoveMoney, refresh, token } = usePlatform();
   const router = useRouter();
   const [copied, setCopied] = useState(false);
@@ -85,7 +84,13 @@ export function FundsModal() {
                         return;
                       }
                       if (tile.id === 'add-money') {
+                        closeFunds();
                         openAddMoney();
+                        return;
+                      }
+                      if (tile.id === 'cash-out') {
+                        closeFunds();
+                        openCashOut();
                         return;
                       }
                       openFunds(tile.id);
@@ -149,7 +154,7 @@ export function FundsModal() {
               {wallet ? (
                 <Box sx={{ textAlign: 'center' }}>
                   <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mb: 1 }}>
-                    Crypto receive · RLUSD on XRPL
+                    Crypto receive · USDC on your registered wallet
                   </Typography>
                   <QRCodeSVG value={wallet.address} size={140} includeMargin />
                   <Typography sx={{ mt: 1, fontFamily: 'ui-monospace, monospace' }}>
@@ -185,8 +190,23 @@ export function FundsModal() {
 
           {fundsView === 'add-money' || fundsView === 'cash-out' ? (
             <Stack spacing={2}>
-              <RailPicker direction={fundsView === 'cash-out' ? 'offramp' : 'onramp'} />
-              <PrivyFundingPanel direction={fundsView === 'cash-out' ? 'off_ramp' : 'on_ramp'} />
+              <Typography color="text.secondary">
+                Continue on the dedicated {fundsView === 'cash-out' ? 'cash out' : 'add money'} page
+                so you can pick a rail, follow instructions, and keep a receipt.
+              </Typography>
+              <Button
+                variant="contained"
+                onClick={() => {
+                  closeFunds();
+                  if (fundsView === 'cash-out') {
+                    openCashOut();
+                  } else {
+                    openAddMoney();
+                  }
+                }}
+              >
+                Continue
+              </Button>
               <Button variant="text" onClick={() => openFunds('selection')}>
                 Back
               </Button>

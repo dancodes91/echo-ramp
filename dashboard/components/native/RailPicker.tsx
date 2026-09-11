@@ -7,9 +7,16 @@ import { useState } from 'react';
 import { AmountField } from '@/components/system/AmountField';
 import { QueryState } from '@/components/system/QueryState';
 import { isValidAmount } from '@/lib/forms/amount';
+import type { PlatformRailOption } from '@/lib/platformApi';
 import { usePlatformRails } from '@/lib/query/hooks';
 
-export function RailPicker({ direction }: { direction: 'onramp' | 'offramp' }) {
+export function RailPicker({
+  direction,
+  onChoose,
+}: {
+  direction: 'onramp' | 'offramp';
+  onChoose?: (rail: PlatformRailOption) => void;
+}) {
   const [amount, setAmount] = useState(direction === 'onramp' ? '500' : '10');
   const [currency, setCurrency] = useState('');
   const [compare, setCompare] = useState(false);
@@ -91,14 +98,24 @@ export function RailPicker({ direction }: { direction: 'onramp' | 'offramp' }) {
                   </Typography>
                 ) : null}
                 {rail.quote_error ? <Alert severity="warning">{rail.quote_error}</Alert> : null}
-                <Button
-                  size="small"
-                  variant={rail.selectable ? 'contained' : 'outlined'}
-                  component={Link}
-                  href={rail.href}
-                >
-                  {rail.selectable ? 'Use this rail' : 'View'}
-                </Button>
+                {onChoose ? (
+                  <Button
+                    size="small"
+                    variant={rail.selectable ? 'contained' : 'outlined'}
+                    onClick={() => onChoose(rail)}
+                  >
+                    {rail.selectable ? 'Use this rail' : 'View'}
+                  </Button>
+                ) : (
+                  <Button
+                    size="small"
+                    variant={rail.selectable ? 'contained' : 'outlined'}
+                    component={Link}
+                    href={rail.href}
+                  >
+                    {rail.selectable ? 'Use this rail' : 'View'}
+                  </Button>
+                )}
               </Stack>
             </CardContent>
           </Card>

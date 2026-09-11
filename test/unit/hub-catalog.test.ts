@@ -26,6 +26,19 @@ describe('hub catalog', () => {
     expect(quoteFiatForOffering(onmeta, 'BRL', supports)).toBe('INR');
   });
 
+  it('points live money rails at dedicated Add money / Cash out screens', () => {
+    const fiatIn = hubOfferingsForCapability(ProviderCapability.FiatIn);
+    expect(fiatIn.find((row) => row.provider === 'privy')?.href).toContain('/platform/add-money');
+    expect(fiatIn.find((row) => row.provider === 'honeycoin')?.href).toContain('rail=honeycoin');
+    const fiatOut = hubOfferingsForCapability(ProviderCapability.FiatOut);
+    expect(fiatOut.find((row) => row.provider === 'avenia')?.href).toContain('/platform/cash-out');
+    expect(
+      HUB_OFFERINGS.find(
+        (row) => row.provider === 'privy' && row.capability === ProviderCapability.Kyc,
+      )?.href,
+    ).toBe('/platform/verification');
+  });
+
   it('labels activity by provider region instead of hardcoding Africa', () => {
     expect(railActivityLabel('avenia', 'BR', 'BRL')).toContain('Avenia');
     expect(railActivityLabel('avenia', 'BR', 'BRL')).toContain('BRL');

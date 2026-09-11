@@ -21,14 +21,15 @@ import {
   shortAddress,
   type PlatformActivityItem,
 } from '@/lib/platformApi';
-import { usePlatformActivity, usePlatformBalances } from '@/lib/query/hooks';
+import { usePlatformActivity, usePlatformBalances, useEarnPositions } from '@/lib/query/hooks';
 import { preferAccountWallet, isEvmChain } from '@/lib/wallets';
 
 export default function PlatformHomePage() {
   const { activeAccount, session, canMoveMoney } = usePlatform();
-  const { openFunds, openAddMoney } = useNativeUi();
+  const { openFunds, openAddMoney, openCashOut } = useNativeUi();
   const activityQuery = usePlatformActivity();
   const balancesQuery = usePlatformBalances();
+  const earnQuery = useEarnPositions();
   const [selected, setSelected] = useState<PlatformActivityItem | null>(null);
 
   const activity = activityQuery.data?.items ?? [];
@@ -78,7 +79,7 @@ export default function PlatformHomePage() {
         <Alert
           severity="warning"
           action={
-            <Button component={Link} href="/platform/you" color="inherit" size="small">
+            <Button component={Link} href="/platform/verification" color="inherit" size="small">
               Continue
             </Button>
           }
@@ -179,7 +180,31 @@ export default function PlatformHomePage() {
         <Button variant="text" onClick={() => openAddMoney()} disabled={moneyDisabled}>
           Add money
         </Button>
+        <Button variant="text" onClick={() => openCashOut()} disabled={sendDisabled}>
+          Cash out
+        </Button>
       </Stack>
+
+      {earnQuery.data?.positions?.length ? (
+        <Card>
+          <CardContent>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Box>
+                <Typography variant="h6">Earn</Typography>
+                <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+                  {earnQuery.data.positions
+                    .slice(0, 2)
+                    .map((row) => `${row.balance} ${row.asset} in ${row.vault_name ?? row.protocol}`)
+                    .join(' · ')}
+                </Typography>
+              </Box>
+              <Button component={Link} href="/platform/earn" size="small">
+                View
+              </Button>
+            </Stack>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardContent>

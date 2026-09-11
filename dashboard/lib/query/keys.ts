@@ -15,4 +15,14 @@ export const queryKeys = {
     ['platform', 'earn', 'positions', accountId] as const,
   railOrder: (accountId: string | null, orderId: string | null) =>
     ['platform', 'rail-order', accountId, orderId] as const,
+  wallets: (accountId: string | null) => ['platform', 'wallets', accountId] as const,
+  bankLinks: (accountId: string | null) => ['platform', 'bank-links', accountId] as const,
+  railOrders: (accountId: string | null) => ['platform', 'rail-orders', accountId] as const,
+  accountVerification: (accountId: string | null) =>
+    ['platform', 'verification', 'privy', accountId] as const,
+  sumsubKyc: ['platform', 'verification', 'sumsub'] as const,
+  aveniaKyc: (accountId: string | null) =>
+    ['platform', 'verification', 'avenia', accountId] as const,
+  onmetaKyc: (accountId: string | null) =>
+    ['platform', 'verification', 'onmeta', accountId] as const,
 };

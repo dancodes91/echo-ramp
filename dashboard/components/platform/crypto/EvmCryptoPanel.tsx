@@ -22,7 +22,6 @@ import {
   createPublicClient,
   encodeFunctionData,
   erc20Abi,
-  formatUnits,
   http,
   isAddress,
   parseUnits,
@@ -44,6 +43,7 @@ import {
   USDC_DECIMALS,
   useEchoPrivyWallet,
 } from '@/lib/privy';
+import { formatBaseUnits, formatDecimalDisplay } from '@/lib/forms/amount';
 import {
   recordPlatformEvmTransfer,
   registerPlatformAccountWallet,
@@ -56,11 +56,7 @@ function formatToken(value: string | null | undefined) {
   if (value == null || value === '') {
     return '—';
   }
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) {
-    return value;
-  }
-  return amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+  return formatDecimalDisplay(value);
 }
 
 export function EvmCryptoPanel({
@@ -136,8 +132,8 @@ function ConfiguredEvmCryptoPanel({
   const usdc = echoUsdcAddress();
   const network = echoNetworkLabel();
   const faucet = echoFaucetUrl();
-  const usdcDisplay = usdcRaw == null ? null : formatUnits(usdcRaw, USDC_DECIMALS);
-  const ethDisplay = ethRaw == null ? null : formatUnits(ethRaw, 18);
+  const usdcDisplay = usdcRaw == null ? null : formatBaseUnits(usdcRaw.toString(), USDC_DECIMALS);
+  const ethDisplay = ethRaw == null ? null : formatBaseUnits(ethRaw.toString(), 18);
 
   useEffect(() => {
     if (!privy.address || !isAddress(privy.address)) {

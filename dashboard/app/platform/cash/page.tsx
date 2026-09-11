@@ -11,7 +11,7 @@ import {
   Typography,
 } from '@mui/material';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { ConnectBankButton } from '@/components/native/ConnectBankButton';
 import { RailPicker } from '@/components/native/RailPicker';
@@ -21,33 +21,19 @@ import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { usePlatform } from '@/components/platform/PlatformProvider';
-import {
-  isPendingBusinessAccount,
-  listPlatformBankLinks,
-  type PlatformBankLink,
-} from '@/lib/platformApi';
+import { QueryState } from '@/components/system/QueryState';
+import { isPendingBusinessAccount } from '@/lib/platformApi';
+import { usePlatformBankLinks } from '@/lib/query/hooks';
 
 export default function CashPage() {
   const { token, session, activeAccount, refresh } = usePlatform();
-  const { openAddMoney } = useNativeUi();
-  const [links, setLinks] = useState<PlatformBankLink[]>([]);
+  const { openAddMoney, openCashOut } = useNativeUi();
   const [wireOpen, setWireOpen] = useState(false);
   const named = session?.named_account ?? null;
   const kycOk = session?.kyc.status === 'approved';
   const locked = isPendingBusinessAccount(activeAccount);
-
-  const loadLinks = async () => {
-    if (!token || !activeAccount) {
-      return;
-    }
-    const result = await listPlatformBankLinks(token, activeAccount.account_id);
-    setLinks(result.bank_links);
-  };
-
-  useEffect(() => {
-    void loadLinks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, activeAccount?.account_id]);
+  const bankQuery = usePlatformBankLinks();
+  const links = bankQuery.data?.bank_links ?? [];
 
   return (
     <Stack spacing={3}>
@@ -55,13 +41,22 @@ export default function CashPage() {
         title="Cash"
         subtitle="Echo USD account, deposit details, and payout banks"
         actions={
-          <Button
-            variant="contained"
-            onClick={() => openAddMoney()}
-            disabled={locked || !kycOk}
-          >
-            Add money
-          </Button>
+          <>
+            <Button
+              variant="contained"
+              onClick={() => openAddMoney()}
+              disabled={locked || !kycOk}
+            >
+              Add money
+            </Button>
+            <Button
+              variant="outlined"
+              onClick={() => openCashOut()}
+              disabled={locked || !kycOk}
+            >
+              Cash out
+            </Button>
+          </>
         }
       />
 
@@ -85,7 +80,7 @@ export default function CashPage() {
                 Honeycoin mobile money and bank rails into USDC on Base
               </Typography>
             </Box>
-            <Button size="small" variant="outlined" component={Link} href="/platform/corridors">
+            <Button size="small" variant="outlined" component={Link} href="/platform/corridors?region=africa">
               Open corridor
             </Button>
           </Stack>
@@ -101,7 +96,7 @@ export default function CashPage() {
                 Avenia PIX in Brazil to USDC on Base. Quotes last 15 seconds.
               </Typography>
             </Box>
-            <Button size="small" variant="outlined" component={Link} href="/platform/corridors">
+            <Button size="small" variant="outlined" component={Link} href="/platform/corridors?region=brazil">
               Open corridor
             </Button>
           </Stack>
@@ -117,7 +112,7 @@ export default function CashPage() {
                 OnMeta UPI/IMPS to USDC on Base. UTR required after pay. Basic KYC limits apply.
               </Typography>
             </Box>
-            <Button size="small" variant="outlined" component={Link} href="/platform/corridors">
+            <Button size="small" variant="outlined" component={Link} href="/platform/corridors?region=india">
               Open corridor
             </Button>
           </Stack>
@@ -130,7 +125,7 @@ export default function CashPage() {
           amount={named.available_balance}
           currency={named.currency}
           subtitle={
-            named.pending_balance && Number(named.pending_balance) > 0
+            named.pending_balance && named.pending_balance !== '0' && named.pending_balance !== '0.00'
               ? `${named.pending_balance} ${named.currency} pending · ${named.status}`
               : `Status · ${named.status}`
           }
@@ -161,7 +156,7 @@ export default function CashPage() {
                   ? () => openAddMoney()
                   : undefined
               }
-              actionHref={kycOk ? undefined : '/platform/you'}
+              actionHref={kycOk ? undefined : '/platform/verification'}
             />
           </CardContent>
         </Card>
@@ -213,17 +208,20 @@ export default function CashPage() {
                 token={token}
                 onLinked={() => {
                   void refresh();
-                  void loadLinks();
+                  void bankQuery.refetch();
                 }}
               />
             ) : null}
           </Stack>
-          {links.length === 0 ? (
-            <EmptyState
-              title="No bank connected"
-              description="You can still receive on your Echo account details. Connect a bank when you are ready to cash out."
-            />
-          ) : (
+          <QueryState
+            isPending={bankQuery.isPending}
+            isError={bankQuery.isError}
+            error={bankQuery.error}
+            onRetry={() => void bankQuery.refetch()}
+            isEmpty={links.length === 0}
+            emptyTitle="No bank connected"
+            emptyDescription="You can still receive on your Echo account details. Connect a bank when you are ready to cash out."
+          >
             <Stack spacing={1.5}>
               {links.map((link) => (
                 <Box
@@ -250,7 +248,7 @@ export default function CashPage() {
                 </Box>
               ))}
             </Stack>
-          )}
+          </QueryState>
         </CardContent>
       </Card>
 

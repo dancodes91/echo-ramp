@@ -13,7 +13,10 @@ import {
 } from '@mui/material';
 import { useEffect, useState } from 'react';
 
+import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { AmountField } from '@/components/system/AmountField';
+import { isValidAmount } from '@/lib/forms/amount';
 import {
   createPlatformOfframpOrder,
   createPlatformOnrampOrder,
@@ -36,46 +39,15 @@ const COUNTRY: Record<(typeof FIATS)[number], string> = {
   GHS: 'GH',
 };
 
-function isValidAmount(value: string) {
-  return /^\d+(\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0;
-}
-
-function instructionLines(order: PlatformRailOrder): Array<{ label: string; value: string }> {
-  const instruction = order.instruction;
-  const kind = typeof instruction.kind === 'string' ? instruction.kind : '';
-  if (kind === 'mobile_money') {
-    return [
-      { label: 'Action', value: 'Approve the mobile money prompt on the handset' },
-      { label: 'Phone', value: String(instruction.phone_number ?? '') },
-      { label: 'Operator', value: String(instruction.operator ?? '') },
-    ];
-  }
-  if (kind === 'bank_transfer') {
-    return [
-      { label: 'Action', value: 'Pay this one-time account. Do not save it as a standing account.' },
-      { label: 'Account name', value: String(instruction.account_name ?? '') },
-      { label: 'Account number', value: String(instruction.account_number ?? '') },
-      { label: 'Bank', value: String(instruction.bank_name ?? '') },
-      { label: 'Expires', value: String(instruction.expires_at ?? 'soon') },
-    ];
-  }
-  if (kind === 'hosted') {
-    return [{ label: 'Continue at', value: String(instruction.url ?? '') }];
-  }
-  if (kind === 'evm_erc20') {
-    return [
-      { label: 'Action', value: 'Send this exact USDC amount from your Privy wallet on Base' },
-      { label: 'To', value: String(instruction.to ?? '') },
-      { label: 'Amount', value: `${String(instruction.amount ?? '')} USDC` },
-      { label: 'Expires', value: String(instruction.expires_at ?? order.expires_at ?? '') },
-    ];
-  }
-  return [];
-}
-
-export function HoneycoinCorridorPanel() {
+export function HoneycoinCorridorPanel({
+  fixedDirection,
+  onOrder,
+}: {
+  fixedDirection?: 'onramp' | 'offramp';
+  onOrder?: (order: PlatformRailOrder) => void;
+} = {}) {
   const { token, activeAccount, canMoveMoney } = usePlatform();
-  const [direction, setDirection] = useState<'onramp' | 'offramp'>('onramp');
+  const [direction, setDirection] = useState<'onramp' | 'offramp'>(fixedDirection ?? 'onramp');
   const [currency, setCurrency] = useState<(typeof FIATS)[number]>('KES');
   const [method, setMethod] = useState('momo');
   const [amount, setAmount] = useState('5000');
@@ -176,6 +148,7 @@ export function HoneycoinCorridorPanel() {
               },
             });
       setOrder(next);
+      onOrder?.(next);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Create failed');
     } finally {
@@ -195,22 +168,24 @@ export function HoneycoinCorridorPanel() {
         </Typography>
       ) : null}
 
-      <ToggleButtonGroup
-        exclusive
-        value={direction}
-        onChange={(_, value: 'onramp' | 'offramp' | null) => {
-          if (value) {
-            setDirection(value);
-            setQuote(null);
-            setOrder(null);
-            setMethod('momo');
-            setAmount(value === 'onramp' ? '5000' : '50');
-          }
-        }}
-      >
-        <ToggleButton value="onramp">Add money</ToggleButton>
-        <ToggleButton value="offramp">Cash out</ToggleButton>
-      </ToggleButtonGroup>
+      {!fixedDirection ? (
+        <ToggleButtonGroup
+          exclusive
+          value={direction}
+          onChange={(_, value: 'onramp' | 'offramp' | null) => {
+            if (value) {
+              setDirection(value);
+              setQuote(null);
+              setOrder(null);
+              setMethod('momo');
+              setAmount(value === 'onramp' ? '5000' : '50');
+            }
+          }}
+        >
+          <ToggleButton value="onramp">Add money</ToggleButton>
+          <ToggleButton value="offramp">Cash out</ToggleButton>
+        </ToggleButtonGroup>
+      ) : null}
 
       <TextField select label="Currency" value={currency} onChange={(event) => setCurrency(event.target.value as (typeof FIATS)[number])}>
         {FIATS.map((item) => (
@@ -231,11 +206,10 @@ export function HoneycoinCorridorPanel() {
           </MenuItem>
         ))}
       </TextField>
-      <TextField
+      <AmountField
         label={direction === 'onramp' ? `${currency} amount` : 'USDC amount'}
         value={amount}
-        onChange={(event) => setAmount(event.target.value)}
-        error={!isValidAmount(amount)}
+        onChange={setAmount}
       />
 
       {direction === 'onramp' && method === 'momo' ? (
@@ -312,16 +286,7 @@ export function HoneycoinCorridorPanel() {
           {new Date(quote.expires_at).toLocaleTimeString()}.
         </Alert>
       ) : null}
-      {order ? (
-        <Stack spacing={1}>
-          <Typography sx={{ fontWeight: 700 }}>Order {order.status}</Typography>
-          {instructionLines(order).map((row) => (
-            <Typography key={row.label} sx={{ fontSize: '0.9rem' }}>
-              <strong>{row.label}.</strong> {row.value}
-            </Typography>
-          ))}
-        </Stack>
-      ) : null}
+      {order ? <RailOrderReceipt order={order} /> : null}
 
       <Stack direction="row" spacing={1}>
         <Button variant="outlined" onClick={() => void onQuote()} disabled={busy || locked || !isValidAmount(amount)}>
