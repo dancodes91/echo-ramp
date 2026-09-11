@@ -7,7 +7,7 @@ import { echoChain } from './chains';
 import { getPrivyChainId } from './env';
 
 export function useEchoPrivyWallet() {
-  const { ready, authenticated, user, login, logout } = usePrivy();
+  const { ready, authenticated, user, login, logout, getAccessToken } = usePrivy();
   const { wallets } = useWallets();
   const { createWallet } = useCreateWallet();
   const { sendTransaction } = useSendTransaction();
@@ -48,6 +48,7 @@ export function useEchoPrivyWallet() {
     chainId,
     chain,
     sendTransaction,
+    getAccessToken,
     ensureWallet,
     externalWalletId: embedded?.address ?? user?.id ?? null,
   };

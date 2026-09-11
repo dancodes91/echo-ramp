@@ -168,6 +168,130 @@ export function registerPlatformWallet(token: string, address: string) {
   });
 }
 
+export interface PlatformDepositAccount {
+  id: string;
+  currency: string;
+  rail: string;
+  status: string;
+  reusable: boolean;
+  destination: { asset: string; chain: string };
+  display: Record<string, unknown>;
+  instruction: {
+    kind: 'bank_transfer';
+    reusable: boolean;
+    account_name: string | null;
+    account_number: string | null;
+    bank_name: string | null;
+    routing_number: string | null;
+    iban: string | null;
+    bic: string | null;
+    reference: string | null;
+    expires_at: string | null;
+  } | null;
+}
+
+export interface PlatformPayoutAccount {
+  id: string;
+  currency: string;
+  rail: string;
+  country: string | null;
+  holder_name: string | null;
+  masked_identifier: string;
+  status: string;
+  verification_status: string;
+}
+
+export interface PlatformWalletAction {
+  id: string;
+  kind: string;
+  status: string;
+  provider_status: string | null;
+  amount: string | null;
+  asset: string | null;
+  decimals: number | null;
+  tx_hash: string | null;
+  failure_reason: string | null;
+  retryable: boolean;
+  created_at: string;
+  confirmed_at: string | null;
+}
+
+export interface PlatformCardOnramp {
+  destination: { chain: string; asset: string; address: string };
+  source: { assets: string[] };
+  environment: 'sandbox' | 'production';
+}
+
+export function synchronizePlatformPrivyWallet(token: string, accountId: string, chain?: string) {
+  return clientApi<PlatformWallet>(token, `/v1/client/accounts/${accountId}/wallets/privy`, {
+    method: 'POST',
+    body: JSON.stringify(chain ? { chain } : {}),
+  });
+}
+
+export function ensurePlatformDepositAccount(
+  token: string,
+  accountId: string,
+  currency?: string,
+) {
+  return clientApi<PlatformDepositAccount>(
+    token,
+    `/v1/client/accounts/${accountId}/fiat/deposit-accounts`,
+    {
+      method: 'POST',
+      body: JSON.stringify(currency ? { currency } : {}),
+    },
+  );
+}
+
+export function getPlatformCardOnramp(token: string, accountId: string) {
+  return clientApi<PlatformCardOnramp>(token, `/v1/client/accounts/${accountId}/fiat/card-onramp`);
+}
+
+export function listPlatformPayoutAccounts(token: string, accountId: string) {
+  return clientApi<{ payout_accounts: PlatformPayoutAccount[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/fiat/payout-accounts`,
+  );
+}
+
+export function registerPlatformPayoutAccount(
+  token: string,
+  accountId: string,
+  input: {
+    rail: 'us_ach' | 'us_wire' | 'sepa' | 'gbp_faster_payments' | 'swift' | 'pix';
+    currency: string;
+    country: string;
+    account_holder_name: string;
+    bank_name?: string;
+    details: Record<string, string>;
+    address?: Record<string, string>;
+  },
+) {
+  return clientApi<PlatformPayoutAccount>(
+    token,
+    `/v1/client/accounts/${accountId}/fiat/payout-accounts`,
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function createPlatformPayout(
+  token: string,
+  accountId: string,
+  input: {
+    payout_account_id: string;
+    amount: string;
+    user_token: string;
+    idempotency_key: string;
+    asset?: string;
+  },
+) {
+  return clientApi<PlatformWalletAction>(token, `/v1/client/accounts/${accountId}/fiat/payouts`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export function registerPlatformAccountWallet(
   token: string,
   accountId: string,

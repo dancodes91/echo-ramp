@@ -57,6 +57,15 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
       );
       break;
     }
+    case 'privy-action-poll': {
+      const { processPrivyActionPoll } = await import(
+        './processors/privy-action-poll.processor.js'
+      );
+      await processPrivyActionPoll(
+        payload as { walletActionId: string; attempt?: number },
+      );
+      break;
+    }
     default:
       throw new Error(`Unknown queue: ${queueName}`);
   }

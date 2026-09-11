@@ -73,7 +73,8 @@ function defaultJobOptions(queueName: QueueName): JobsOptions {
     queueName === 'inbound-bank-aggregator' ||
     queueName === 'inbound-lydiam' ||
     queueName === 'transfer-confirm' ||
-    queueName === 'evm-confirm'
+    queueName === 'evm-confirm' ||
+    queueName === 'privy-action-poll'
   ) {
     return {
       attempts: 8,

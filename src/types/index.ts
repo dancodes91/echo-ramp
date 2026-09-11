@@ -352,6 +352,7 @@ export interface LedgerEvent {
   orderId: string | null;
   transferId: string | null;
   chainTransactionId: string | null;
+  walletActionId?: string | null;
   eventType: LedgerEventType;
   asset: string;
   amount: string;
@@ -640,6 +641,8 @@ export enum WalletActionKind {
   Transfer = 'transfer',
   Swap = 'swap',
   FiatPayout = 'fiat_payout',
+  /** Inbound VBAN / named-account deposit; amount arrives via webhook. */
+  FiatDeposit = 'fiat_deposit',
   EarnDeposit = 'earn_deposit',
   EarnWithdraw = 'earn_withdraw',
   IncentiveClaim = 'incentive_claim',
@@ -886,6 +889,8 @@ export interface WalletAction {
   txHash: string | null;
   railOrderId: string | null;
   earnPositionId: string | null;
+  fiatDepositAccountId?: string | null;
+  fiatPayoutAccountId?: string | null;
   idempotencyKey: string | null;
   failureReason: string | null;
   metadata: Record<string, unknown>;

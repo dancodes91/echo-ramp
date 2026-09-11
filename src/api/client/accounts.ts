@@ -18,12 +18,76 @@ import { bankLinksRepo } from '../../db/repositories/bank-links.repo.js';
 import { BankLinkStatus } from '../../types/index.js';
 import { balanceService } from '../../services/balance.service.js';
 import { verificationService } from '../../services/verification.service.js';
+import { fiatService } from '../../services/fiat.service.js';
+import {
+  createPayoutSchema,
+  ensureDepositAccountSchema,
+  payoutActionParamsSchema,
+  registerPayoutAccountSchema,
+} from '../../schemas/fiat.schema.js';
 
 function principal(request: FastifyRequest) {
   if (!request.principal) {
     throw new UnauthorizedError();
   }
   return request.principal;
+}
+
+function toDepositAccountPayload(account: Awaited<ReturnType<typeof fiatService.ensureDepositAccount>>) {
+  const instruction = account.instruction;
+  return {
+    id: account.id,
+    currency: account.currency,
+    rail: account.rail,
+    status: account.status,
+    reusable: account.reusable,
+    destination: account.destination,
+    display: account.display,
+    instruction: instruction
+      ? {
+          kind: instruction.kind,
+          reusable: instruction.reusable,
+          account_name: instruction.accountName,
+          account_number: instruction.accountNumber,
+          bank_name: instruction.bankName,
+          routing_number: instruction.routingNumber,
+          iban: instruction.iban,
+          bic: instruction.bic,
+          reference: instruction.reference,
+          expires_at: instruction.expiresAt?.toISOString() ?? null,
+        }
+      : null,
+  };
+}
+
+function toPayoutAccountPayload(account: Awaited<ReturnType<typeof fiatService.registerPayoutAccount>>) {
+  return {
+    id: account.id,
+    currency: account.currency,
+    rail: account.rail,
+    country: account.country,
+    holder_name: account.holderName,
+    masked_identifier: account.maskedIdentifier,
+    status: account.status,
+    verification_status: account.verificationStatus,
+  };
+}
+
+function toWalletActionPayload(action: Awaited<ReturnType<typeof fiatService.createPayout>>) {
+  return {
+    id: action.id,
+    kind: action.kind,
+    status: action.status,
+    provider_status: action.providerStatus,
+    amount: action.amount,
+    asset: action.asset,
+    decimals: action.decimals,
+    tx_hash: action.txHash,
+    failure_reason: action.failureReason,
+    retryable: action.retryable,
+    created_at: action.createdAt.toISOString(),
+    confirmed_at: action.confirmedAt?.toISOString() ?? null,
+  };
 }
 
 function toVerificationPayload(result: Awaited<ReturnType<typeof verificationService.getVerification>>) {
@@ -192,6 +256,114 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
     });
 
     return reply.status(204).send();
+  });
+
+  app.post('/:accountId/fiat/deposit-accounts', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(ensureDepositAccountSchema, request.body ?? {});
+    const account = await fiatService.ensureDepositAccount({
+      userId: actor.userId,
+      accountId,
+      currency: body.currency,
+    });
+    return reply.status(200).send(toDepositAccountPayload(account));
+  });
+
+  app.get('/:accountId/fiat/deposit-accounts', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const accounts = await fiatService.listDepositAccounts({
+      userId: actor.userId,
+      accountId,
+    });
+    return reply.status(200).send({
+      deposit_accounts: accounts.map(toDepositAccountPayload),
+    });
+  });
+
+  app.get('/:accountId/fiat/card-onramp', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const destination = await fiatService.cardOnrampDestination({
+      userId: actor.userId,
+      accountId,
+    });
+    return reply.status(200).send({
+      destination: destination.destination,
+      source: destination.source,
+      environment: destination.environment,
+    });
+  });
+
+  app.post('/:accountId/fiat/payout-accounts', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(registerPayoutAccountSchema, request.body ?? {});
+    const account = await fiatService.registerPayoutAccount({
+      userId: actor.userId,
+      accountId,
+      rail: body.rail,
+      currency: body.currency,
+      countryCode: body.country,
+      accountHolderName: body.account_holder_name,
+      bankName: body.bank_name,
+      details: body.details,
+      address: body.address,
+      idempotencyKey: body.idempotency_key,
+    });
+    return reply.status(201).send(toPayoutAccountPayload(account));
+  });
+
+  app.get('/:accountId/fiat/payout-accounts', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const accounts = await fiatService.listPayoutAccounts({
+      userId: actor.userId,
+      accountId,
+    });
+    return reply.status(200).send({
+      payout_accounts: accounts.map(toPayoutAccountPayload),
+    });
+  });
+
+  app.post('/:accountId/fiat/payouts', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(createPayoutSchema, request.body ?? {});
+    const action = await fiatService.createPayout({
+      userId: actor.userId,
+      accountId,
+      payoutAccountId: body.payout_account_id,
+      amount: body.amount,
+      asset: body.asset,
+      userToken: body.user_token,
+      idempotencyKey: body.idempotency_key,
+    });
+    return reply.status(201).send(toWalletActionPayload(action));
+  });
+
+  app.get('/:accountId/fiat/payouts', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const payouts = await fiatService.listPayouts({
+      userId: actor.userId,
+      accountId,
+    });
+    return reply.status(200).send({
+      payouts: payouts.map(toWalletActionPayload),
+    });
+  });
+
+  app.get('/:accountId/fiat/payouts/:actionId', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, actionId } = parseParams(payoutActionParamsSchema, request.params);
+    const action = await fiatService.getPayout({
+      userId: actor.userId,
+      accountId,
+      actionId,
+    });
+    return reply.status(200).send(toWalletActionPayload(action));
   });
 
   app.get('/:accountId/bank-links', async (request, reply) => {

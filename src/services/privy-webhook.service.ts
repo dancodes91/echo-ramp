@@ -1,4 +1,5 @@
 import { getPrivyKycAdapter } from '../adapters/privy/privy-kyc.adapter.js';
+import { getPrivyFiatAdapter } from '../adapters/privy/privy-fiat.adapter.js';
 import { extractPrivyEventId } from '../adapters/privy/privy-webhook.js';
 import { webhooksRepo } from '../db/repositories/webhooks.repo.js';
 import { WebhookSource } from '../types/index.js';
@@ -6,6 +7,7 @@ import { isQueueProcessingEnabled, publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
 import { withClaimedInbox } from './webhook-inbox.js';
 import { verificationService } from './verification.service.js';
+import { fiatService } from './fiat.service.js';
 import { auditService } from './audit.service.js';
 
 export class PrivyWebhookError extends Error {
@@ -32,8 +34,12 @@ export async function processPrivyInbox(inboxId: string): Promise<boolean> {
       return;
     }
 
-    // Deposit, payout and wallet-action events are stored and acknowledged
-    // here so Phase 2b/2c can poll or replay. They must not move money.
+    const fiatEvent = getPrivyFiatAdapter().parseWebhook(inbox.payload);
+    if (fiatEvent) {
+      await fiatService.applyPrivyEvent(fiatEvent);
+      return;
+    }
+
     await auditService.record({
       actorType: 'webhook',
       action: 'privy.webhook_recorded',

@@ -9,15 +9,11 @@ import {
   Typography,
 } from '@mui/material';
 import NextLink from 'next/link';
-import { useState } from 'react';
-import { useFiatOnramp, useFundWalletWithBankDeposit } from '@privy-io/react-auth';
+import { useEffect, useState } from 'react';
+import { useFiatOnramp } from '@privy-io/react-auth';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
-  fundingCaip2,
-  fundingNetworkLabel,
-  fundingUsdcAddress,
-  fundingWalletChain,
   getPrivyBridgeProvider,
   getPrivyFundingEnv,
   isPalisadeXrplEnabled,
@@ -25,11 +21,16 @@ import {
   useEchoPrivyWallet,
 } from '@/lib/privy';
 import {
-  recordPlatformWalletFunding,
-  registerPlatformAccountWallet,
+  createPlatformPayout,
+  ensurePlatformDepositAccount,
+  getPlatformCardOnramp,
+  listPlatformPayoutAccounts,
+  registerPlatformPayoutAccount,
+  synchronizePlatformPrivyWallet,
+  type PlatformDepositAccount,
+  type PlatformPayoutAccount,
   shortAddress,
 } from '@/lib/platformApi';
-import { findEvmWallet } from '@/lib/wallets';
 
 import { useNativeUi } from './NativeUiContext';
 
@@ -72,21 +73,35 @@ function LegacyRampFallback({ direction }: { direction: 'on_ramp' | 'off_ramp' }
 function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'off_ramp' }) {
   const privy = useEchoPrivyWallet();
   const { fund: fundCard } = useFiatOnramp();
-  const { fund: fundBank } = useFundWalletWithBankDeposit();
   const { token, session, activeAccount, canMoveMoney, refresh } = usePlatform();
   const { openRamp } = useNativeUi();
   const [amount, setAmount] = useState('100.00');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [deposit, setDeposit] = useState<PlatformDepositAccount | null>(null);
+  const [payoutAccounts, setPayoutAccounts] = useState<PlatformPayoutAccount[]>([]);
+  const [selectedPayoutId, setSelectedPayoutId] = useState<string>('');
+  const [holderName, setHolderName] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [routingNumber, setRoutingNumber] = useState('');
 
   const accountId = activeAccount?.account_id ?? session?.account_id ?? null;
-  const wallets = session?.wallets ?? [];
-  const fundingChain = fundingWalletChain();
-  const registered = findEvmWallet(wallets, privy.address, fundingChain);
   const amountOk = amount.trim() === '' || isValidAmount(amount);
   const cashOutAmountOk = isValidAmount(amount);
   const locked = !canMoveMoney;
+
+  useEffect(() => {
+    if (!token || !accountId || direction !== 'off_ramp') {
+      return;
+    }
+    void listPlatformPayoutAccounts(token, accountId)
+      .then((result) => {
+        setPayoutAccounts(result.payout_accounts);
+        setSelectedPayoutId((current) => current || result.payout_accounts[0]?.id || '');
+      })
+      .catch(() => undefined);
+  }, [token, accountId, direction]);
 
   const ensureFundingWallet = async () => {
     if (!token || !accountId) {
@@ -96,40 +111,9 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     if (!address) {
       throw new Error('Create a Privy wallet first.');
     }
-    const existing = findEvmWallet(wallets, address, fundingChain);
-    if (existing?.chain.toUpperCase() === fundingChain) {
-      return existing;
-    }
-    const created = await registerPlatformAccountWallet(token, accountId, {
-      address,
-      chain: fundingChain,
-      asset: 'USDC',
-      provider: 'privy',
-      external_wallet_id: privy.externalWalletId ?? address,
-    });
+    const created = await synchronizePlatformPrivyWallet(token, accountId);
     await refresh();
     return created;
-  };
-
-  const record = async (input: {
-    walletId: string;
-    method: 'stripe_card' | 'bridge_bank';
-    status: 'started' | 'submitted' | 'confirmed' | 'requested';
-    providerStatus?: string;
-  }) => {
-    if (!token || !accountId) {
-      return;
-    }
-    await recordPlatformWalletFunding(token, accountId, {
-      wallet_id: input.walletId,
-      direction,
-      method: input.method,
-      chain: fundingChain,
-      asset: 'USDC',
-      amount: isValidAmount(amount) ? amount.trim() : undefined,
-      status: input.status,
-      provider_status: input.providerStatus,
-    });
   };
 
   const onCard = async () => {
@@ -137,28 +121,21 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     setError(null);
     setDone(null);
     try {
-      const wallet = await ensureFundingWallet();
-      await record({ walletId: wallet.id, method: 'stripe_card', status: 'started' });
+      if (!token || !accountId) {
+        throw new Error('Sign in to an Echo account first.');
+      }
+      await ensureFundingWallet();
+      const onramp = await getPlatformCardOnramp(token, accountId);
       const result = await fundCard({
-        source: { assets: ['usd'], defaultAsset: 'usd' },
-        destination: {
-          asset: fundingUsdcAddress(),
-          chain: fundingCaip2(),
-          address: wallet.address,
-        },
-        environment: getPrivyFundingEnv(),
+        source: { assets: [...onramp.source.assets], defaultAsset: 'usd' },
+        destination: onramp.destination,
+        environment: onramp.environment,
         defaultAmount: isValidAmount(amount) ? amount.trim() : undefined,
-      });
-      await record({
-        walletId: wallet.id,
-        method: 'stripe_card',
-        status: result.status === 'confirmed' ? 'confirmed' : 'submitted',
-        providerStatus: result.status,
       });
       setDone(
         result.status === 'confirmed'
-          ? 'Card onramp confirmed. USDC should arrive on Ethereum mainnet.'
-          : 'Card onramp submitted. USDC credits Ethereum mainnet when Stripe settles.',
+          ? 'Card onramp confirmed. USDC should arrive on Base.'
+          : 'Card onramp submitted. USDC credits Base when the provider settles.',
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Card funding failed');
@@ -172,26 +149,55 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     setError(null);
     setDone(null);
     try {
-      const wallet = await ensureFundingWallet();
-      await record({ walletId: wallet.id, method: 'bridge_bank', status: 'started' });
-      await fundBank({
-        source: { assets: ['usd'], defaultAsset: 'usd' },
-        destination: {
-          asset: 'usdc',
-          chain: fundingCaip2(),
-          address: wallet.address,
-        },
-        provider: getPrivyBridgeProvider(),
-      });
-      await record({
-        walletId: wallet.id,
-        method: 'bridge_bank',
-        status: 'submitted',
-        providerStatus: 'submitted',
-      });
-      setDone('Bank deposit flow submitted. USDC credits Ethereum mainnet after Bridge converts.');
+      if (!token || !accountId) {
+        throw new Error('Sign in to an Echo account first.');
+      }
+      await ensureFundingWallet();
+      const account = await ensurePlatformDepositAccount(token, accountId, 'USD');
+      setDeposit(account);
+      setDone('Standing bank details are ready. Send a transfer — no memo is required.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Bank funding failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onRegisterPayoutAccount = async () => {
+    if (!token || !accountId) {
+      setError('Sign in to an Echo account first.');
+      return;
+    }
+    if (!holderName.trim() || !accountNumber.trim() || !routingNumber.trim()) {
+      setError('Enter the account holder, account number, and routing number.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await registerPlatformPayoutAccount(token, accountId, {
+        rail: 'us_ach',
+        currency: 'USD',
+        country: 'USA',
+        account_holder_name: holderName.trim(),
+        details: {
+          account_number: accountNumber.trim(),
+          routing_number: routingNumber.trim(),
+          checking_or_savings: 'checking',
+        },
+        address: {
+          street_line_1: 'Address on file',
+          city: 'New York',
+          state: 'NY',
+          postal_code: '10001',
+          country: 'USA',
+        },
+      });
+      setPayoutAccounts((current) => [created, ...current.filter((item) => item.id !== created.id)]);
+      setSelectedPayoutId(created.id);
+      setDone(`Bank destination ${created.masked_identifier} is ready.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not register the bank account');
     } finally {
       setBusy(false);
     }
@@ -202,19 +208,32 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       setError('Enter an amount greater than 0.');
       return;
     }
+    if (!selectedPayoutId) {
+      setError('Register or select a bank destination first.');
+      return;
+    }
     setBusy(true);
     setError(null);
     setDone(null);
     try {
-      const wallet = await ensureFundingWallet();
-      await record({
-        walletId: wallet.id,
-        method: 'bridge_bank',
-        status: 'requested',
-        providerStatus: 'requested',
+      if (!token || !accountId) {
+        throw new Error('Sign in to an Echo account first.');
+      }
+      await ensureFundingWallet();
+      const userToken = await privy.getAccessToken();
+      if (!userToken) {
+        throw new Error('Privy could not issue a user token to authorise this payout.');
+      }
+      const action = await createPlatformPayout(token, accountId, {
+        payout_account_id: selectedPayoutId,
+        amount: amount.trim(),
+        user_token: userToken,
+        idempotency_key: `payout-${accountId}-${selectedPayoutId}-${Date.now()}`,
       });
       setDone(
-        `${amount.trim()} USDC cash-out requested. Enable Bridge payouts in the Privy Dashboard to settle to a bank. Echo does not hold the funds or send the on-chain transfer.`,
+        action.status === 'confirmed'
+          ? `${action.amount} USDC payout settled to the bank.`
+          : `${action.amount} USDC payout ${action.status}. Echo will track it until the bank settles.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cash out request failed');
@@ -236,7 +255,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       <Stack spacing={2}>
         <FeeBandNotice />
         <Typography color="text.secondary">
-          Sign in with Privy, then fund or cash out USDC on Ethereum mainnet.
+          Sign in with Privy, then fund or cash out USDC on Base.
         </Typography>
         <Button variant="contained" onClick={() => void privy.login()}>
           Continue with Privy
@@ -249,13 +268,12 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     <Stack spacing={2}>
       <FeeBandNotice />
       <Alert severity="info">
-        Card and bank funding credit <strong>USDC on {fundingNetworkLabel()} mainnet</strong>. Stripe
-        does not support testnets. Sepolia remains the send-proof network on this env — same Privy
-        address, different chain.
+        Card and bank funding credit <strong>USDC on Base</strong>. Stripe does not support testnets.
+        Standing bank details are dedicated to this wallet — no memo required.
       </Alert>
       {privy.address ? (
         <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-          Destination · {shortAddress(privy.address, 6)} · {fundingNetworkLabel()} USDC
+          Destination · {shortAddress(privy.address, 6)} · Base USDC
         </Typography>
       ) : (
         <Alert
@@ -269,9 +287,9 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
           Create an embedded Privy wallet before funding.
         </Alert>
       )}
-      {!registered && privy.address && canMoveMoney ? (
+      {privy.address && canMoveMoney ? (
         <Alert severity="info">
-          This address will be registered on {fundingWalletChain()} when you continue.
+          Continue provisions the Echo-linked Privy wallet on Base if it is missing.
         </Alert>
       ) : null}
       {locked ? (
@@ -285,7 +303,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
         helperText={
           direction === 'off_ramp'
             ? 'Requested USDC to convert via Bridge. Not a quote.'
-            : 'Hint for Stripe. Bank deposits use Bridge instructions after KYC.'
+            : 'Hint for card checkout. Bank deposits reuse standing details after KYC.'
         }
         disabled={busy || locked}
       />
@@ -295,8 +313,21 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
             {busy ? 'Opening…' : 'Add funds with card'}
           </Button>
           <Button variant="outlined" disabled={busy || locked || !privy.address} onClick={() => void onBank()}>
-            Add funds by bank (Bridge)
+            Show standing bank details
           </Button>
+          {deposit?.instruction ? (
+            <Alert severity="success">
+              <Typography sx={{ fontWeight: 600 }}>{deposit.instruction.bank_name}</Typography>
+              <Typography sx={{ fontSize: '0.85rem' }}>
+                Account {deposit.instruction.account_number} · Routing {deposit.instruction.routing_number}
+              </Typography>
+              {deposit.instruction.iban ? (
+                <Typography sx={{ fontSize: '0.85rem' }}>
+                  IBAN {deposit.instruction.iban} · BIC {deposit.instruction.bic}
+                </Typography>
+              ) : null}
+            </Alert>
+          ) : null}
           <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
             Enable Stripe onramp and Bridge deposits in the Privy Dashboard for this app ID. Funding
             env: {getPrivyFundingEnv()} ({getPrivyBridgeProvider()}).
@@ -305,16 +336,52 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       ) : (
         <Stack spacing={1}>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            Bridge payouts convert USDC in your Privy wallet to a bank. There is no Stripe card cash
-            out. Completing a live payout still needs Bridge KYC, a registered bank, and a send of
-            USDC to Bridge’s deposit address — Echo only records this request.
+            Payouts convert USDC in your wallet to a registered bank. You authorise the move; Echo
+            cannot send it without your Privy session.
           </Typography>
+          {payoutAccounts.length > 0 ? (
+            <TextField
+              select
+              SelectProps={{ native: true }}
+              label="Bank destination"
+              value={selectedPayoutId}
+              onChange={(event) => setSelectedPayoutId(event.target.value)}
+              disabled={busy || locked}
+            >
+              {payoutAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.holder_name ?? 'Account'} · {account.masked_identifier}
+                </option>
+              ))}
+            </TextField>
+          ) : null}
+          <TextField
+            label="Account holder"
+            value={holderName}
+            onChange={(event) => setHolderName(event.target.value)}
+            disabled={busy || locked}
+          />
+          <TextField
+            label="Account number"
+            value={accountNumber}
+            onChange={(event) => setAccountNumber(event.target.value)}
+            disabled={busy || locked}
+          />
+          <TextField
+            label="Routing number"
+            value={routingNumber}
+            onChange={(event) => setRoutingNumber(event.target.value)}
+            disabled={busy || locked}
+          />
+          <Button variant="outlined" disabled={busy || locked} onClick={() => void onRegisterPayoutAccount()}>
+            Save US bank destination
+          </Button>
           <Button
             variant="contained"
-            disabled={busy || locked || !privy.address || !cashOutAmountOk}
+            disabled={busy || locked || !privy.address || !cashOutAmountOk || !selectedPayoutId}
             onClick={() => void onCashOut()}
           >
-            {busy ? 'Recording…' : 'Request Bridge cash out'}
+            {busy ? 'Sending…' : 'Pay out to bank'}
           </Button>
         </Stack>
       )}

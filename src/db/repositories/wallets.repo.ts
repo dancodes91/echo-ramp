@@ -96,6 +96,14 @@ export class WalletsRepository {
     return mapUserWallet(result.rows[0]);
   }
 
+  async findByExternalWalletId(externalWalletId: string): Promise<UserWallet | null> {
+    const result = await query(
+      'SELECT * FROM user_wallets WHERE external_wallet_id = $1',
+      [externalWalletId],
+    );
+    return result.rowCount === 0 ? null : mapUserWallet(result.rows[0]);
+  }
+
   async findByExternalId(externalId: string): Promise<UserWallet | null> {
     const result = await query(
       'SELECT * FROM user_wallets WHERE external_id = $1',

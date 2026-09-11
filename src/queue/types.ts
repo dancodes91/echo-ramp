@@ -8,6 +8,7 @@ export const QUEUE_NAMES = {
   INBOUND_LYDIAM: 'inbound-lydiam',
   TRANSFER_CONFIRM: 'transfer-confirm',
   EVM_CONFIRM: 'evm-confirm',
+  PRIVY_ACTION_POLL: 'privy-action-poll',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -40,10 +41,16 @@ export interface EvmConfirmJob {
   attempt?: number;
 }
 
+export interface PrivyActionPollJob {
+  walletActionId: string;
+  attempt?: number;
+}
+
 export type QueueJobPayload =
   | WebhookDeliveryJob
   | InboxJob
   | BcbDepositJob
   | OrderStatusJob
   | TransferConfirmJob
-  | EvmConfirmJob;
+  | EvmConfirmJob
+  | PrivyActionPollJob;

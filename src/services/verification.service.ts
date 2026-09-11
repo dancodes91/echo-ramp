@@ -285,6 +285,23 @@ export class VerificationService {
     return permitsMovement(status, granted, required);
   }
 
+  async assertCapability(input: {
+    readonly userId: string;
+    readonly accountId: string;
+    readonly capability: MovementCapability;
+  }): Promise<AccountVerificationView> {
+    const view = await this.getVerification(input);
+    if (!permitsMovement(view.status, view.capabilities, input.capability)) {
+      throw new VerificationError(
+        'capability_denied',
+        'This account is not permitted to move funds on this rail yet',
+        403,
+        { capability: input.capability, status: view.status },
+      );
+    }
+    return view;
+  }
+
   private assertProviderReady(): void {
     if (!isStubMode() && !isProviderEnabled('privy')) {
       throw new VerificationError('provider_disabled', 'Privy is not enabled for this deployment', 503);

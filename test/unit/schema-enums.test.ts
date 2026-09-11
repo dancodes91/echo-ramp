@@ -58,11 +58,12 @@ function sqlEnumValues(typeName: string): string[] {
   return [...match[1].matchAll(/'([^']+)'/g)].map((entry) => entry[1]);
 }
 
-/** Values of a `CHECK (<column> IN (...))` constraint. */
+/** Values of a `CHECK (<column> IN (...))` constraint. Later migrations win. */
 function sqlCheckValues(column: string): string[] {
   const sql = allMigrationSql();
-  const constraint = new RegExp(`CHECK\\s*\\(\\s*${column} IN \\(([^)]*)\\)`, 'i');
-  const match = constraint.exec(sql);
+  const constraint = new RegExp(`CHECK\\s*\\(\\s*${column} IN \\(([^)]*)\\)`, 'gi');
+  const matches = [...sql.matchAll(constraint)];
+  const match = matches.at(-1);
   if (!match) {
     throw new Error(`No CHECK ... IN constraint found for ${column}`);
   }
