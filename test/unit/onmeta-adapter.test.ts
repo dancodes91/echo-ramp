@@ -61,6 +61,7 @@ describe('OnMeta adapter (stub)', () => {
 
   it('creates an on-ramp with a UPI instruction that requires a UTR', async () => {
     const adapter = getOnmetaAdapter();
+    await adapter.linkUpi('user@example.com', { upiId: 'user@okaxis' });
     const quote = await adapter.quote({
       direction: MovementDirection.FiatToCrypto,
       fiatCurrency: 'INR',
@@ -87,6 +88,10 @@ describe('OnMeta adapter (stub)', () => {
 
   it('creates an off-ramp with an evm send instruction', async () => {
     const adapter = getOnmetaAdapter();
+    await adapter.linkBank('user@example.com', {
+      accountNumber: '123456789012',
+      ifsc: 'HDFC0001234',
+    });
     const quote = await adapter.quote({
       direction: MovementDirection.CryptoToFiat,
       fiatCurrency: 'INR',
@@ -109,5 +114,59 @@ describe('OnMeta adapter (stub)', () => {
       expect(movement.instruction.to.startsWith('0x')).toBe(true);
       expect(movement.instruction.amount.asset).toBe('USDC');
     }
+  });
+
+  it('refuses on-ramp create until a SUCCESS UPI exists', async () => {
+    const adapter = getOnmetaAdapter();
+    const quote = await adapter.quote({
+      direction: MovementDirection.FiatToCrypto,
+      fiatCurrency: 'INR',
+      crypto: { asset: 'USDC', decimals: 6, chain: CHAIN_BASE },
+      fiatAmount: moneyFromDecimalString('500', 2, 'INR'),
+      subject: { provider: 'onmeta', id: 'user@example.com' },
+      method: 'INR_UPI',
+    });
+    await expect(
+      adapter.createMovement({
+        quote,
+        direction: MovementDirection.FiatToCrypto,
+        subject: { provider: 'onmeta', id: 'user@example.com' },
+        destinationAddress: '0x1111111111111111111111111111111111111111',
+        externalReference: 'echo_om_on_bare',
+        idempotencyKey: '33333333-3333-3333-3333-333333333333',
+      }),
+    ).rejects.toThrow(/penny-drop SUCCESS/);
+  });
+
+  it('does not re-POST a UTR once OnMeta has already accepted it', async () => {
+    const adapter = getOnmetaAdapter();
+    await adapter.linkUpi('user@example.com', { upiId: 'user@okaxis' });
+    const quote = await adapter.quote({
+      direction: MovementDirection.FiatToCrypto,
+      fiatCurrency: 'INR',
+      crypto: { asset: 'USDC', decimals: 6, chain: CHAIN_BASE },
+      fiatAmount: moneyFromDecimalString('500', 2, 'INR'),
+      subject: { provider: 'onmeta', id: 'user@example.com' },
+      method: 'INR_UPI',
+    });
+    const movement = await adapter.createMovement({
+      quote,
+      direction: MovementDirection.FiatToCrypto,
+      subject: { provider: 'onmeta', id: 'user@example.com' },
+      destinationAddress: '0x1111111111111111111111111111111111111111',
+      externalReference: 'echo_om_utr_once',
+      idempotencyKey: '44444444-4444-4444-4444-444444444444',
+    });
+    const first = await adapter.attachUserPayment({
+      ref: movement.ref,
+      paymentReference: 'UTR123456',
+    });
+    const second = await adapter.attachUserPayment({
+      ref: movement.ref,
+      paymentReference: 'UTR999999',
+    });
+    expect(first.providerStatus).toBe('fiatReceived');
+    expect(second.providerStatus).toBe('fiatReceived');
+    expect(second.status).toBe(first.status);
   });
 });

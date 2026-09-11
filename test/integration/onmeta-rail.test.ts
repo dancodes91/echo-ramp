@@ -167,6 +167,15 @@ describe('OnMeta INR corridor', () => {
     expect(started.json().email).toBe('user@example.com');
     expect(started.json().hosted_url).toContain('userEmail=user%40example.com');
 
+    const linked = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/corridors/onmeta/upi`,
+      headers: { authorization: `Bearer ${platformToken}`, 'content-type': 'application/json' },
+      payload: { upi_id: 'user@okaxis' },
+    });
+    expect(linked.statusCode).toBe(201);
+    expect(linked.json().status).toBe('SUCCESS');
+
     const quoted = await app.inject({
       method: 'POST',
       url: `/v1/client/accounts/${accountId}/corridors/onmeta/quote`,

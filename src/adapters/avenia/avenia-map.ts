@@ -129,8 +129,30 @@ export function moneyFromAveniaDecimal(
   if (value === null || value === undefined || value === '') {
     return null;
   }
-  const decimal = typeof value === 'number' ? String(value) : value.trim();
+  const decimal = typeof value === 'number' ? jsonNumberToDecimal(value) : value.trim();
   return moneyFromDecimalString(decimal, decimals, asset, 'trunc');
+}
+
+function jsonNumberToDecimal(value: number): string {
+  if (!Number.isFinite(value)) {
+    throw new AdapterError('Avenia returned a non-finite number', PROVIDER, 'schema_mismatch', 502);
+  }
+  const text = value.toString();
+  if (!text.includes('e') && !text.includes('E')) {
+    return text;
+  }
+  const [mantissa = '0', exponentPart = '0'] = text.toLowerCase().split('e');
+  const exponent = Number(exponentPart);
+  const [whole = '0', fraction = ''] = mantissa.replace('-', '').split('.');
+  const digits = `${whole}${fraction}`;
+  const point = whole.length + exponent;
+  if (point <= 0) {
+    return `0.${'0'.repeat(-point)}${digits}`;
+  }
+  if (point >= digits.length) {
+    return `${digits}${'0'.repeat(point - digits.length)}`;
+  }
+  return `${digits.slice(0, point)}.${digits.slice(point)}`;
 }
 
 export function stubRate(from: string, to: string): Rate {
@@ -262,6 +284,8 @@ export function usdcPermitTypedData(input: {
   deadline: number;
   tokenAddress: string;
   chainId: number;
+  name: string;
+  version: string;
 }): Record<string, unknown> {
   return {
     types: {
@@ -281,8 +305,8 @@ export function usdcPermitTypedData(input: {
     },
     primaryType: 'Permit',
     domain: {
-      name: 'USD Coin',
-      version: '2',
+      name: input.name,
+      version: input.version,
       chainId: input.chainId,
       verifyingContract: input.tokenAddress,
     },

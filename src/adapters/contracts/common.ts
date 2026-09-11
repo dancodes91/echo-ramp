@@ -191,6 +191,8 @@ export interface VerificationEvent {
   readonly status: VerificationStatus;
   readonly reason: VerificationTransitionReason;
   readonly capabilities: readonly MovementCapability[];
+  /** Provider's own status string (e.g. Bridge `active`), not the Echo enum. */
+  readonly providerStatus?: string;
 }
 
 /** Recognised but not actionable — recorded in the inbox and dropped. */

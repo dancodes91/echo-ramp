@@ -168,7 +168,8 @@ function quoteBody(input: TransferQuoteInput): Record<string, unknown> {
       422,
     );
   }
-  const fee = developerFeeConfiguration();
+  const crossChain = input.to.chain !== input.from.chain;
+  const fee = crossChain ? developerFeeConfiguration() : null;
   return {
     amount: toPrivyDecimalAmount(input.amount),
     amount_type: input.amountType,
@@ -178,7 +179,7 @@ function quoteBody(input: TransferQuoteInput): Record<string, unknown> {
     },
     destination: {
       address: input.destinationAddress,
-      ...(input.to.chain !== input.from.chain ? { chain: toTransferChainCode(input.to.chain) } : {}),
+      ...(crossChain ? { chain: toTransferChainCode(input.to.chain) } : {}),
       ...(input.to.symbol !== input.from.symbol && input.to.namedAsset
         ? { asset: input.to.namedAsset }
         : {}),

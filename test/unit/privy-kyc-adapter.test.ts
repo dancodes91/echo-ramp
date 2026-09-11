@@ -130,6 +130,49 @@ describe('PrivyKycAdapter in live mode', () => {
       subject: { provider: 'privy', id: DID },
       status: VerificationStatus.Approved,
       capabilities: [MovementCapability.FiatIn],
+      providerStatus: 'approved',
     });
+  });
+
+  it('requires email for live business KYB TOS', async () => {
+    const client = new PrivyClient('app', 'secret', undefined, 'https://api.privy.io');
+    const adapter = new PrivyKycAdapter(client, false);
+    await expect(
+      adapter.acceptTerms({
+        subjectId: 'org_1',
+        subjectType: VerificationSubjectType.Business,
+        acceptedAt: new Date(),
+        ipAddress: '127.0.0.1',
+        idempotencyKey: 'tos-biz',
+      }),
+    ).rejects.toThrow(/email/);
+  });
+
+  it('picks the Bridge status that matches the configured environment', async () => {
+    const client = new PrivyClient('app', 'secret', undefined, 'https://api.privy.io');
+    vi.spyOn(client, 'request').mockResolvedValue({
+      kyc_statuses: [
+        {
+          provider: 'bridge',
+          environment: 'production',
+          status: 'incomplete',
+          kyc: { status: 'rejected', rejection_reasons: ['bad'] },
+          capabilities: {},
+        },
+        {
+          provider: 'bridge',
+          environment: 'sandbox',
+          status: 'active',
+          kyc: { status: 'approved', rejection_reasons: [] },
+          endorsements: [{ name: 'base', status: 'approved', missing: null }],
+          capabilities: { payin_fiat: 'active', payin_crypto: 'active' },
+        },
+      ],
+      next_cursor: null,
+    });
+    const adapter = new PrivyKycAdapter(client, false);
+    const snapshot = await adapter.getVerification({ provider: 'privy', id: DID });
+    expect(snapshot.status).toBe(VerificationStatus.Approved);
+    expect(snapshot.providerStatus).toBe('approved');
   });
 });

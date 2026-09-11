@@ -23,6 +23,7 @@ export type RailBlocker =
   | 'wallet_missing'
   | 'kyc_required'
   | 'connection_pending'
+  | 'connection_failed'
   | 'quote_failed'
   | null;
 
@@ -88,15 +89,12 @@ function blockerFor(
   }
   if (connection.provider === 'avenia' || connection.provider === 'onmeta') {
     const verification = kyc?.verification_status ?? connection.verification_status;
-    if (verification === VerificationStatus.NotStarted || kyc?.status === 'not_started' || !kyc) {
-      return 'kyc_required';
-    }
-    if (verification === VerificationStatus.Rejected || verification === VerificationStatus.Expired) {
+    if (!kyc || verification !== VerificationStatus.Approved) {
       return 'kyc_required';
     }
   }
   if (connection.status === 'failed' || connection.status === 'suspended') {
-    return 'connection_pending';
+    return 'connection_failed';
   }
   return null;
 }
@@ -212,12 +210,13 @@ export class RailPickerService {
         blocker = blocker ?? 'quote_failed';
       }
       const extraValue = extra?.status === 'fulfilled' ? extra.value : { uptime: null, limits: null };
+      const selectable = option.selectable && blocker !== 'quote_failed';
       return {
         provider: option.offering.provider,
         display_name: option.offering.displayName,
         region: option.offering.region,
         capability: option.offering.capability,
-        selectable: option.selectable,
+        selectable,
         blocker,
         fee_band: option.connection?.fee_band ?? option.offering.feeBand,
         settlement_hint: option.offering.settlementHint,

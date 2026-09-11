@@ -83,8 +83,19 @@ function snapshotCapabilities(snapshot: VerificationSnapshot): Record<string, un
 }
 
 export class VerificationService {
+  private requireBusinessEmail(subjectType: VerificationSubjectType, email?: string): void {
+    if (subjectType === VerificationSubjectType.Business && !email) {
+      throw new VerificationError(
+        'email_required',
+        'Business KYB requires an email so Bridge can send information requests',
+        422,
+      );
+    }
+  }
+
   async initiateTerms(input: VerificationActionInput): Promise<AccountVerificationView> {
     const { account, subjectId, subjectType } = await this.requireSubject(input);
+    this.requireBusinessEmail(subjectType, input.email);
     this.assertProviderReady();
     const adapter = getPrivyKycAdapter();
     const tos = await adapter.acceptTerms({
@@ -135,6 +146,7 @@ export class VerificationService {
 
   async startVerification(input: VerificationActionInput): Promise<AccountVerificationView> {
     const { account, subjectId, subjectType } = await this.requireSubject(input);
+    this.requireBusinessEmail(subjectType, input.email);
     this.assertProviderReady();
     const adapter = getPrivyKycAdapter();
     const session = await adapter.startVerification({
@@ -235,7 +247,7 @@ export class VerificationService {
         subjectType: event.subjectType,
         next: event.status,
         capabilities: event.capabilities,
-        providerStatus: event.status,
+        providerStatus: event.providerStatus ?? event.status,
         snapshot: { granted: [...event.capabilities] },
       });
       const connections = await providerConnectionsRepo.findByExternalRef(
@@ -251,7 +263,7 @@ export class VerificationService {
           subjectType: event.subjectType,
           next: event.status,
           capabilities: event.capabilities,
-          providerStatus: event.status,
+          providerStatus: event.providerStatus ?? event.status,
           snapshot: { granted: [...event.capabilities] },
         });
       }
@@ -274,7 +286,7 @@ export class VerificationService {
         subjectType: event.subjectType,
         next: event.status,
         capabilities: event.capabilities,
-        providerStatus: event.status,
+        providerStatus: event.providerStatus ?? event.status,
         snapshot: { granted: [...event.capabilities] },
       });
     }

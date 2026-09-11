@@ -100,12 +100,14 @@ export function HoneycoinCorridorPanel({
       const next =
         direction === 'onramp'
           ? await quotePlatformOnramp(token, accountId, {
+              provider: 'honeycoin',
               fiat_currency: currency,
               amount: amount.trim(),
               method: method as 'momo' | 'bank' | 'opay',
               country_code: COUNTRY[currency],
             })
           : await quotePlatformOfframp(token, accountId, {
+              provider: 'honeycoin',
               fiat_currency: currency,
               amount: amount.trim(),
               method: method as 'momo' | 'bank' | 'paybill' | 'till',

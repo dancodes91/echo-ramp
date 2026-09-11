@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  assertTimeLimitedVirtualAccount,
   mapHoneycoinStatus,
   moneyFromHoneycoinJson,
   parseHoneycoinWebhook,
@@ -126,5 +127,11 @@ describe('honeycoin mapping', () => {
       amount: '50.000000',
       to: '0x318aa0c46120bb214f7da0d53183d0b1c9be7047',
     });
+  });
+
+  it('rejects a permanent Honeycoin virtual account', () => {
+    expect(() => assertTimeLimitedVirtualAccount(true)).toThrow(/permanent virtual account/);
+    expect(() => assertTimeLimitedVirtualAccount(false)).not.toThrow();
+    expect(() => assertTimeLimitedVirtualAccount(undefined)).not.toThrow();
   });
 });

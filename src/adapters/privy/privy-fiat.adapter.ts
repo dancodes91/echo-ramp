@@ -508,6 +508,7 @@ export class PrivyFiatAdapter {
       method: 'POST',
       path: `/wallets/${encodePath(input.walletId)}/deposit_accounts/fiat`,
       idempotencyKey: input.idempotencyKey,
+      idempotencyHeader: 'Idempotency-Key',
       body: {
         provider: PRIVY_FIAT_PROVIDER,
         environment: bridgeEnvironment(),

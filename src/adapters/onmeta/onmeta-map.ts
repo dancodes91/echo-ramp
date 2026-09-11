@@ -233,6 +233,27 @@ export function mapOnmetaStatus(raw: string | null | undefined, direction?: Move
   return mapOnmetaOrderStatus(raw);
 }
 
+/** UTR POST is only needed while OnMeta is still waiting for the INR pay. */
+export function onmetaUtrAlreadyAccepted(providerStatus: string | null | undefined): boolean {
+  const status = (providerStatus ?? '').trim();
+  return (
+    status === 'fiatReceived' ||
+    status === 'orderReceived' ||
+    status === 'transferred' ||
+    status === 'completed'
+  );
+}
+
+/** Tx-hash POST is only needed at the initial off-ramp wait (`cryptoInit`). */
+export function onmetaTxHashAlreadyAccepted(providerStatus: string | null | undefined): boolean {
+  const status = (providerStatus ?? '').trim();
+  return status.length > 0 && status !== 'cryptoInit';
+}
+
+export function isOnmetaInstrumentVerified(status: string | null | undefined): boolean {
+  return (status ?? '').trim().toUpperCase() === 'SUCCESS';
+}
+
 export function mapOnmetaKyc(eventName?: string | null, verified?: string | boolean | null): {
   status: VerificationStatus;
   reason: VerificationTransitionReason;

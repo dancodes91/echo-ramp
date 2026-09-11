@@ -889,6 +889,7 @@ export function quotePlatformOnramp(
     amount: string;
     method?: 'momo' | 'bank' | 'opay';
     country_code?: string;
+    provider?: 'honeycoin' | 'avenia' | 'onmeta';
   },
 ) {
   return clientApi<PlatformRailQuote>(token, `/v1/client/accounts/${accountId}/onramp/quote`, {
@@ -924,6 +925,7 @@ export function quotePlatformOfframp(
     amount: string;
     method?: 'momo' | 'bank' | 'paybill' | 'till';
     country_code?: string;
+    provider?: 'honeycoin' | 'avenia' | 'onmeta';
   },
 ) {
   return clientApi<PlatformRailQuote>(token, `/v1/client/accounts/${accountId}/offramp/quote`, {

@@ -268,6 +268,10 @@ const envSchema = z.object({
    * still accept a client-supplied permit if this is unset.
    */
   AVENIA_PERMIT_SPENDER: z.string().regex(/^0x[a-fA-F0-9]{40}$/).optional(),
+  /** USDC EIP-712 domain name. Unset until Avenia documents it — do not invent. */
+  AVENIA_PERMIT_DOMAIN_NAME: z.string().min(1).optional(),
+  /** USDC EIP-712 domain version. Unset until Avenia documents it — do not invent. */
+  AVENIA_PERMIT_DOMAIN_VERSION: z.string().min(1).optional(),
 
   // ─── OnMeta (India) ────────────────────────────────────────────────────────
 

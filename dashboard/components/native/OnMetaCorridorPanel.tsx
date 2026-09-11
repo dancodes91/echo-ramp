@@ -225,7 +225,8 @@ export function OnMetaCorridorPanel({
       <Alert severity="warning">
         OnMeta is the India INR corridor. Settlement is USDC on Base. Buy quotes last 60 seconds;
         sell quotes last 30 seconds. Orders expire in 3 hours if the UTR is not submitted. Basic
-        KYC is typically ₹100,000 per transaction and ₹20,000 per day.
+        KYC is typically ₹100,000 per transaction and ₹20,000 per day. Link a bank or UPI and wait
+        for penny-drop SUCCESS before creating an order.
       </Alert>
 
       {limits ? (

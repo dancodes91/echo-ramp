@@ -180,6 +180,7 @@ describe('Phase 4 hub', () => {
     const rails = picker.json().rails as Array<{
       provider: string;
       selectable: boolean;
+      blocker: string | null;
       quote: { provider?: string; fiat_currency?: string } | null;
       quote_error: string | null;
       uptime: { overall_status?: string } | null;
@@ -189,9 +190,9 @@ describe('Phase 4 hub', () => {
     expect(rails.find((row) => row.provider === 'lydiam')?.selectable).toBe(false);
     expect(rails.find((row) => row.provider === 'bcb')?.selectable).toBe(false);
     const avenia = rails.find((row) => row.provider === 'avenia');
-    expect(avenia?.selectable).toBe(true);
-    expect(avenia?.quote?.provider).toBe('avenia');
-    expect(avenia?.quote?.fiat_currency).toBe('BRL');
+    expect(avenia?.selectable).toBe(false);
+    expect(avenia?.quote).toBeNull();
+    expect(avenia?.blocker).toBe('kyc_required');
     const honeycoin = rails.find((row) => row.provider === 'honeycoin');
     expect(honeycoin).toBeDefined();
     expect(honeycoin?.uptime?.overall_status).toBe('healthy');

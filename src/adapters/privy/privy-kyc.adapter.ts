@@ -146,11 +146,15 @@ function encodeSubject(id: string): string {
 
 function pickStatusEntry(payload: z.infer<typeof statusListSchema>, business: boolean): StatusEntry {
   const list = business ? payload.kyb_statuses : payload.kyc_statuses;
-  const entry = list?.[0];
-  if (!entry) {
+  if (!list || list.length === 0) {
     throw new AdapterError('Privy returned no verification status', PROVIDER, 'kyc_status_missing', 502);
   }
-  return entry;
+  const env = bridgeEnvironment();
+  return (
+    list.find((row) => row.environment === env) ??
+    list.find((row) => row.environment === undefined) ??
+    list[0]!
+  );
 }
 
 function snapshotFromEntry(
@@ -219,6 +223,14 @@ export class PrivyKycAdapter implements KycProvider {
     }
 
     const business = input.subjectType === VerificationSubjectType.Business;
+    if (business && !input.email) {
+      throw new AdapterError(
+        'Bridge KYB TOS requires an email so the business can receive information requests',
+        PROVIDER,
+        'email_required',
+        422,
+      );
+    }
     const path = business
       ? `/organizations/${encodeSubject(input.subjectId)}/kyb/tos`
       : `/users/${encodeSubject(input.subjectId)}/kyc/tos`;
@@ -266,6 +278,14 @@ export class PrivyKycAdapter implements KycProvider {
     }
 
     const business = input.subjectType === VerificationSubjectType.Business;
+    if (business && !input.email) {
+      throw new AdapterError(
+        'Bridge KYB links require an email so the business can receive information requests',
+        PROVIDER,
+        'email_required',
+        422,
+      );
+    }
     const path = business
       ? `/organizations/${encodeSubject(input.subjectId)}/kyb/links`
       : `/users/${encodeSubject(input.subjectId)}/kyc/links`;
@@ -442,6 +462,7 @@ export class PrivyKycAdapter implements KycProvider {
                 ? 'provider_escalated'
                 : 'submitted',
       capabilities: snapshot.capabilities,
+      providerStatus: snapshot.providerStatus,
     };
   }
 

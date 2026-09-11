@@ -148,7 +148,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const quote = await railService.quote({
       userId: actor.userId,
       accountId,
-      provider: body.provider,
+      provider: body.provider ?? 'honeycoin',
       direction: MovementDirection.FiatToCrypto,
       fiatCurrency: body.fiat_currency,
       amount: body.amount,
@@ -206,7 +206,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const quote = await railService.quote({
       userId: actor.userId,
       accountId,
-      provider: body.provider,
+      provider: body.provider ?? 'honeycoin',
       direction: MovementDirection.CryptoToFiat,
       fiatCurrency: body.fiat_currency,
       amount: body.amount,

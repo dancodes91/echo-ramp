@@ -56,6 +56,9 @@ import {
   mapOnmetaStatus,
   moneyFromOnmetaJson,
   onmetaApprovedCapabilities,
+  onmetaTxHashAlreadyAccepted,
+  onmetaUtrAlreadyAccepted,
+  isOnmetaInstrumentVerified,
   parseOnmetaWebhook,
   quoteDirection,
   rateFromOnmetaJson,
@@ -299,6 +302,8 @@ interface QuoteTokenPayload {
   readonly method: OnmetaPaymentMode;
 }
 
+const HISTORY_PAGE_CAP = 5;
+
 const stubQuotes = new Map<string, ProviderQuote>();
 const stubMovements = new Map<string, RampMovement>();
 const stubKyc = new Map<string, { verified: boolean; partial: boolean }>();
@@ -478,6 +483,7 @@ export class OnmetaAdapter implements RampProvider, KycProvider {
     if (existing) {
       return existing;
     }
+    await this.ensureVerifiedInstrument(input);
     return quoteDirection(input.direction) === 'onramp'
       ? this.createOnramp(input)
       : this.createOfframp(input);
@@ -527,20 +533,25 @@ export class OnmetaAdapter implements RampProvider, KycProvider {
     if (!email) {
       return null;
     }
-    const raw = await this.client.request({
-      method: 'GET',
-      path: '/v1/orders/0',
-      email,
-      schema: historySchema,
-    });
-    const match = raw.data.find((row) => {
-      const meta = row.metaData ?? {};
-      return meta.echo_external_ref === externalReference;
-    });
-    if (!match) {
-      return null;
+    for (let skip = 0; skip < HISTORY_PAGE_CAP; skip += 1) {
+      const raw = await this.client.request({
+        method: 'GET',
+        path: `/v1/orders/${skip}`,
+        email,
+        schema: historySchema,
+      });
+      const match = raw.data.find((row) => {
+        const meta = row.metaData ?? {};
+        return meta.echo_external_ref === externalReference;
+      });
+      if (match) {
+        return this.getMovement({ provider: PROVIDER, id: match.orderId }, email);
+      }
+      if (raw.data.length === 0) {
+        break;
+      }
     }
-    return this.getMovement({ provider: PROVIDER, id: match.orderId }, email);
+    return null;
   }
 
   async attachUserPayment(input: {
@@ -553,6 +564,12 @@ export class OnmetaAdapter implements RampProvider, KycProvider {
       if (!existing) {
         throw new AdapterError('OnMeta order was not found', PROVIDER, 'not_found', 404);
       }
+      if (input.paymentReference && onmetaUtrAlreadyAccepted(existing.providerStatus)) {
+        return existing;
+      }
+      if (input.txHash && onmetaTxHashAlreadyAccepted(existing.providerStatus)) {
+        return existing;
+      }
       const next: RampMovement = {
         ...existing,
         status: MovementStatus.Submitted,
@@ -562,23 +579,45 @@ export class OnmetaAdapter implements RampProvider, KycProvider {
       stubMovements.set(input.ref.id, next);
       return next;
     }
-    if (input.paymentReference) {
-      await this.client.request({
-        method: 'POST',
-        path: '/v1/orders/utr',
-        email: this.emailFromCache(input.ref.id),
-        body: { orderId: input.ref.id, utr: input.paymentReference },
-        schema: okSchema,
-      });
+
+    const current = await this.getMovement(input.ref);
+    const skipUtr = Boolean(input.paymentReference) && onmetaUtrAlreadyAccepted(current.providerStatus);
+    const skipHash = Boolean(input.txHash) && onmetaTxHashAlreadyAccepted(current.providerStatus);
+    if (skipUtr && (!input.txHash || skipHash)) {
+      return current;
     }
-    if (input.txHash) {
-      await this.client.request({
-        method: 'POST',
-        path: '/v1/offramp/orders/txnhash',
-        email: this.emailFromCache(input.ref.id),
-        body: { orderId: input.ref.id, txnHash: input.txHash },
-        schema: okSchema,
-      });
+    if (skipHash && !input.paymentReference) {
+      return current;
+    }
+
+    try {
+      if (input.paymentReference && !skipUtr) {
+        await this.client.request({
+          method: 'POST',
+          path: '/v1/orders/utr',
+          email: this.emailFromCache(input.ref.id),
+          body: { orderId: input.ref.id, utr: input.paymentReference },
+          schema: okSchema,
+        });
+      }
+      if (input.txHash && !skipHash) {
+        await this.client.request({
+          method: 'POST',
+          path: '/v1/offramp/orders/txnhash',
+          email: this.emailFromCache(input.ref.id),
+          body: { orderId: input.ref.id, txnHash: input.txHash },
+          schema: okSchema,
+        });
+      }
+    } catch (error) {
+      const after = await this.getMovement(input.ref).catch(() => current);
+      if (
+        (input.paymentReference && onmetaUtrAlreadyAccepted(after.providerStatus)) ||
+        (input.txHash && onmetaTxHashAlreadyAccepted(after.providerStatus))
+      ) {
+        return after;
+      }
+      throw error;
     }
     return this.getMovement(input.ref);
   }
@@ -825,6 +864,40 @@ export class OnmetaAdapter implements RampProvider, KycProvider {
 
   rememberEmail(orderId: string, email: string): void {
     orderEmails.set(orderId, email.trim().toLowerCase());
+  }
+
+  private async ensureVerifiedInstrument(input: OnmetaMovementInput): Promise<void> {
+    const email = input.subject.id.trim().toLowerCase();
+    const meta = decodeQuoteToken(input.quote.providerToken);
+    const mode = requirePaymentMode(input.paymentMode ?? meta.method);
+    if (input.upi) {
+      await this.linkUpi(email, input.upi);
+    }
+    if (input.bankDetails) {
+      await this.linkBank(email, input.bankDetails);
+    }
+    const offramp = quoteDirection(input.direction) === 'offramp';
+    if (offramp || mode === 'INR_IMPS') {
+      const banks = await this.listBanks(email);
+      if (!banks.some((row) => isOnmetaInstrumentVerified(row.status))) {
+        throw new AdapterError(
+          'Link an INR bank account and wait for penny-drop SUCCESS before this OnMeta order',
+          PROVIDER,
+          'instrument_required',
+          422,
+        );
+      }
+      return;
+    }
+    const upis = await this.listUpis(email);
+    if (!upis.some((row) => isOnmetaInstrumentVerified(row.status))) {
+      throw new AdapterError(
+        'Link a UPI ID and wait for penny-drop SUCCESS before this OnMeta UPI order',
+        PROVIDER,
+        'instrument_required',
+        422,
+      );
+    }
   }
 
   private async createOnramp(input: OnmetaMovementInput): Promise<RampMovement> {

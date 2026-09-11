@@ -68,7 +68,7 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
       ProviderCapability.FiatOut,
       ProviderCapability.BankAccount,
     ],
-    assets: ['USDC', 'USDT'],
+    assets: ['USDC'],
     fiatCurrencies: [],
     catalogSource: 'live',
     // Honeycoin onboards Echo as a merchant; its API exposes no end-user KYC,

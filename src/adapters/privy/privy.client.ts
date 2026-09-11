@@ -41,8 +41,13 @@ export interface PrivyRequestOptions<T> {
   readonly surface?: PrivyApiSurface;
   readonly body?: Record<string, unknown>;
   readonly query?: Readonly<Record<string, string | undefined>>;
-  /** Passed as `privy-idempotency-key`. Required for any state change. */
+  /**
+   * Idempotency value. Wallet actions use `privy-idempotency-key`. Fiat deposit
+   * accounts (billed VBANs) use the HTTP `Idempotency-Key` header Privy
+   * documents for `POST …/deposit_accounts/fiat`.
+   */
   readonly idempotencyKey?: string;
+  readonly idempotencyHeader?: 'privy-idempotency-key' | 'Idempotency-Key';
   /**
    * Set when the app itself owns or co-signs the wallet. User-owned wallets use
    * {@link withUserAuthorization} instead, since only the user can authorise.
@@ -140,7 +145,8 @@ export class PrivyClient {
 
     const privyHeaders: Record<string, string> = { 'privy-app-id': appId };
     if (options.idempotencyKey) {
-      privyHeaders['privy-idempotency-key'] = options.idempotencyKey;
+      const headerName = options.idempotencyHeader ?? 'privy-idempotency-key';
+      privyHeaders[headerName] = options.idempotencyKey;
     }
 
     const headers: Record<string, string> = {

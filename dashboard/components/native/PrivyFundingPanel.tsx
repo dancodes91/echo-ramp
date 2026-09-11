@@ -97,6 +97,10 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
   const [holderName, setHolderName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [routingNumber, setRoutingNumber] = useState('');
+  const [streetLine1, setStreetLine1] = useState('');
+  const [city, setCity] = useState('');
+  const [stateCode, setStateCode] = useState('');
+  const [postalCode, setPostalCode] = useState('');
 
   const accountId = activeAccount?.account_id ?? session?.account_id ?? null;
   const cashOutAmountOk = isValidAmount(amount);
@@ -183,6 +187,10 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       setError('Enter the account holder, account number, and routing number.');
       return;
     }
+    if (!streetLine1.trim() || !city.trim() || !stateCode.trim() || !postalCode.trim()) {
+      setError('Enter the bank account holder street, city, state, and postal code. Placeholders are not accepted.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -197,10 +205,10 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
           checking_or_savings: 'checking',
         },
         address: {
-          street_line_1: 'Address on file',
-          city: 'New York',
-          state: 'NY',
-          postal_code: '10001',
+          street_line_1: streetLine1.trim(),
+          city: city.trim(),
+          state: stateCode.trim().toUpperCase(),
+          postal_code: postalCode.trim(),
           country: 'USA',
         },
       });
@@ -381,6 +389,31 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
             label="Routing number"
             value={routingNumber}
             onChange={(event) => setRoutingNumber(event.target.value)}
+            disabled={busy || locked}
+          />
+          <TextField
+            label="Street address"
+            value={streetLine1}
+            onChange={(event) => setStreetLine1(event.target.value)}
+            disabled={busy || locked}
+          />
+          <TextField
+            label="City"
+            value={city}
+            onChange={(event) => setCity(event.target.value)}
+            disabled={busy || locked}
+          />
+          <TextField
+            label="State"
+            value={stateCode}
+            onChange={(event) => setStateCode(event.target.value)}
+            disabled={busy || locked}
+            helperText="Two-letter US state, as registered on the bank account"
+          />
+          <TextField
+            label="Postal code"
+            value={postalCode}
+            onChange={(event) => setPostalCode(event.target.value)}
             disabled={busy || locked}
           />
           <Button variant="outlined" disabled={busy || locked} onClick={() => void onRegisterPayoutAccount()}>

@@ -228,6 +228,17 @@ export function requireHoneycoinAsset(asset: string): 'USDC' {
   return 'USDC';
 }
 
+export function assertTimeLimitedVirtualAccount(permanent: boolean | undefined): void {
+  if (permanent === true) {
+    throw new AdapterError(
+      'Honeycoin returned a permanent virtual account; Echo only accepts time-limited collection accounts',
+      PROVIDER,
+      'unsupported_account',
+      502,
+    );
+  }
+}
+
 export function settlementToken(asset: string, chain = CHAIN_BASE) {
   return requireToken(chain, requireHoneycoinAsset(asset));
 }
@@ -333,6 +344,7 @@ export function bankInstruction(input: {
   accountNumber: string | null;
   bankName: string | null;
   expiresAt: Date | null;
+  reusable?: boolean;
 }): BankTransferInstruction {
   return {
     kind: 'bank_transfer',
@@ -345,7 +357,7 @@ export function bankInstruction(input: {
     bic: null,
     ifsc: null,
     reference: null,
-    reusable: false,
+    reusable: input.reusable ?? false,
     expiresAt: input.expiresAt,
   };
 }
@@ -395,7 +407,7 @@ export function serializeInstruction(instruction: PaymentInstruction | null): Re
         account_name: instruction.accountName,
         account_number: instruction.accountNumber,
         bank_name: instruction.bankName,
-        reusable: false,
+        reusable: instruction.reusable,
         expires_at: expiresAt,
       };
     case 'hosted':

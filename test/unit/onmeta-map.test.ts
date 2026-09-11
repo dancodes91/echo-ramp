@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   mapOnmetaKyc,
   mapOnmetaStatus,
+  onmetaTxHashAlreadyAccepted,
+  onmetaUtrAlreadyAccepted,
+  isOnmetaInstrumentVerified,
   parseOnmetaWebhook,
   requireOnmetaAsset,
   serializeOnmetaInstruction,
@@ -38,6 +41,12 @@ describe('onmeta mapping', () => {
     expect(mapOnmetaStatus('fiatFailed', MovementDirection.CryptoToFiat).status).toBe(
       MovementStatus.Failed,
     );
+    expect(onmetaUtrAlreadyAccepted('fiatPending')).toBe(false);
+    expect(onmetaUtrAlreadyAccepted('fiatReceived')).toBe(true);
+    expect(onmetaTxHashAlreadyAccepted('cryptoInit')).toBe(false);
+    expect(onmetaTxHashAlreadyAccepted('fiatPending')).toBe(true);
+    expect(isOnmetaInstrumentVerified('SUCCESS')).toBe(true);
+    expect(isOnmetaInstrumentVerified('PENDING')).toBe(false);
   });
 
   it('maps KYC widget events', () => {

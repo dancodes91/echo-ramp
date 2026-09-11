@@ -300,9 +300,9 @@ export class RailService {
     method?: string;
     countryCode?: string;
     asset?: string;
-    provider?: RailProviderId;
+    provider: RailProviderId;
   }): Promise<RailQuoteView> {
-    const provider = input.provider ?? HONEYCOIN;
+    const provider = input.provider;
     if (provider === AVENIA) {
       return this.quoteAvenia(input);
     }
@@ -399,10 +399,7 @@ export class RailService {
     await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
     await accountService.requireActiveAccount(input.accountId);
     const wallet = await this.requirePrivyWallet(input.accountId);
-    const subAccountId = await aveniaKycService.ensureSubaccount({
-      userId: input.userId,
-      accountId: input.accountId,
-    });
+    const subAccountId = await aveniaKycService.requireApproved(input.accountId);
 
     const asset = (input.asset ?? 'USDC').toUpperCase();
     if (asset !== 'USDC') {
@@ -1066,7 +1063,7 @@ export class RailService {
     txHash?: string;
   }): Promise<RailOrderView> {
     await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    const order = await railOrdersRepo.findById(input.orderId);
+    let order = await railOrdersRepo.findById(input.orderId);
     if (!order || order.accountId !== input.accountId) {
       throw new RailError('order_not_found', 'Rail order was not found', 404);
     }
@@ -1076,23 +1073,70 @@ export class RailService {
     if (!order.providerRef) {
       throw new RailError('order_not_ready', 'OnMeta has not issued an order id yet', 409);
     }
+    const providerRef = order.providerRef;
     if (!input.utr && !input.txHash) {
       throw new RailError('payment_reference_required', 'Submit a UTR or a transaction hash', 422);
     }
     assertOnmetaReady();
-    await this.bindOnmetaEmail(order, order.providerRef);
+    await this.bindOnmetaEmail(order, providerRef);
+    const current = order;
+    const submittedUtr =
+      typeof current.instructions.utr_submitted === 'string' ? current.instructions.utr_submitted : null;
+    const submittedHash =
+      typeof current.instructions.tx_hash_submitted === 'string'
+        ? current.instructions.tx_hash_submitted
+        : null;
+    const utrAlreadySent = Boolean(input.utr) && submittedUtr === input.utr;
+    const hashAlreadySent = Boolean(input.txHash) && submittedHash === input.txHash;
+
+    const persistAttachAttempt = async (): Promise<RailOrder> => {
+      const nextInstructions = {
+        ...current.instructions,
+        ...(input.utr ? { utr_submitted: input.utr } : {}),
+        ...(input.txHash ? { tx_hash_submitted: input.txHash } : {}),
+      };
+      return railOrdersRepo.update({
+        id: current.id,
+        status: current.status,
+        instructions: nextInstructions,
+      });
+    };
+
     let movement: RampMovement;
     try {
-      movement = await getOnmetaAdapter().attachUserPayment({
-        ref: { provider: ONMETA, id: order.providerRef },
-        paymentReference: input.utr,
-        txHash: input.txHash,
-      });
-    } catch (error) {
-      if (error instanceof AdapterError) {
-        throw new RailError(error.code ?? 'provider_error', error.message, error.statusCode ?? 502);
+      if ((utrAlreadySent || !input.utr) && (hashAlreadySent || !input.txHash)) {
+        movement = await getOnmetaAdapter().getMovement(
+          { provider: ONMETA, id: providerRef },
+          await this.emailForOrder(current),
+        );
+      } else {
+        movement = await getOnmetaAdapter().attachUserPayment({
+          ref: { provider: ONMETA, id: providerRef },
+          paymentReference: input.utr,
+          txHash: input.txHash,
+        });
+        order = await persistAttachAttempt();
       }
-      throw error;
+    } catch (error) {
+      if (isNetworkUnknown(error)) {
+        order = await persistAttachAttempt();
+        try {
+          movement = await getOnmetaAdapter().getMovement(
+            { provider: ONMETA, id: providerRef },
+            await this.emailForOrder(order),
+          );
+        } catch {
+          throw new RailError(
+            'payment_attach_unknown',
+            'OnMeta did not confirm the UTR or transaction hash. Echo will not resubmit it; refresh the order instead.',
+            409,
+          );
+        }
+      } else if (error instanceof AdapterError) {
+        throw new RailError(error.code ?? 'provider_error', error.message, error.statusCode ?? 502);
+      } else {
+        throw error;
+      }
     }
     return toOrderView(await this.applyFetchedMovement(order, movement));
   }

@@ -816,13 +816,15 @@ export class AveniaAdapter implements RampProvider, KycProvider {
     const spender = this.liveHttp ? config.AVENIA_PERMIT_SPENDER ?? null : STUB_PERMIT_SPENDER;
     const deadline = input.deadline ?? Math.floor(Date.now() / 1000) + 600;
     const nonce = input.nonce ?? 0;
+    const domainName = this.liveHttp ? config.AVENIA_PERMIT_DOMAIN_NAME : 'USD Coin';
+    const domainVersion = this.liveHttp ? config.AVENIA_PERMIT_DOMAIN_VERSION : '2';
     return {
       tokenAddress: token.address,
       spender,
       amount: formatMoney(input.amount),
       deadline,
       typedData:
-        spender
+        spender && domainName && domainVersion
           ? usdcPermitTypedData({
               owner: input.owner,
               spender,
@@ -831,6 +833,8 @@ export class AveniaAdapter implements RampProvider, KycProvider {
               deadline,
               tokenAddress: token.address,
               chainId: requireChain(CHAIN_BASE).evmChainId,
+              name: domainName,
+              version: domainVersion,
             })
           : null,
     };

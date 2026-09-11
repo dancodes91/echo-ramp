@@ -152,17 +152,33 @@ function PrivyVerificationCard() {
   const queryClient = useQueryClient();
   const verification = useAccountVerification();
   const [busy, setBusy] = useState(false);
+  const [kycEmail, setKycEmail] = useState('');
 
   const run = async (kind: 'tos' | 'start') => {
     if (!token || !activeAccount) {
       return;
     }
+    const isBusiness =
+      verification.data?.subject_type === 'business' || activeAccount.type === 'business';
+    if (isBusiness && !kycEmail.trim()) {
+      toast.error('Business KYB requires an email so Bridge can send information requests.');
+      return;
+    }
+    const payload = isBusiness
+      ? { email: kycEmail.trim(), business_name: activeAccount.display_name }
+      : kycEmail.trim()
+        ? { email: kycEmail.trim() }
+        : {};
     setBusy(true);
     try {
       if (kind === 'tos') {
-        await acceptPlatformVerificationTos(token, activeAccount.account_id);
+        await acceptPlatformVerificationTos(token, activeAccount.account_id, payload);
       } else {
-        const result = await startPlatformAccountVerification(token, activeAccount.account_id);
+        const result = await startPlatformAccountVerification(
+          token,
+          activeAccount.account_id,
+          payload,
+        );
         if (result.hosted_url) {
           window.open(result.hosted_url, '_blank', 'noopener,noreferrer');
         }
@@ -202,6 +218,15 @@ function PrivyVerificationCard() {
                   Subject · {verification.data.subject_type} · provider{' '}
                   {verification.data.provider_status}
                 </Typography>
+                {verification.data.subject_type === 'business' || activeAccount?.type === 'business' ? (
+                  <TextField
+                    label="Business email for Bridge KYB"
+                    type="email"
+                    value={kycEmail}
+                    onChange={(event) => setKycEmail(event.target.value)}
+                    helperText="Required. Bridge sends requests for information to this address."
+                  />
+                ) : null}
                 {verification.data.outstanding_requirements.length > 0 ? (
                   <Alert severity="info">
                     {verification.data.outstanding_requirements.join(' · ')}

@@ -4,6 +4,7 @@ import {
   fromAveniaChain,
   mapAveniaKyc,
   mapAveniaTicketStatus,
+  moneyFromAveniaDecimal,
   parseAveniaWebhook,
   permitInstruction,
   pixInstruction,
@@ -118,5 +119,12 @@ describe('avenia mapping', () => {
       amount: '20.000000',
       spender: '0xA11CE00000000000000000000000000000000A11',
     });
+  });
+
+  it('converts Avenia JSON numbers at the boundary without String(number) scientific notation', () => {
+    const fiat = moneyFromAveniaDecimal(110.5, 2, 'BRL');
+    expect(fiat?.base).toBe(11050n);
+    const crypto = moneyFromAveniaDecimal('20.5', 6, 'USDC');
+    expect(crypto?.base).toBe(20500000n);
   });
 });

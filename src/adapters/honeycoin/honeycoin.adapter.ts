@@ -51,6 +51,7 @@ import {
   toOfframpDestination,
   verifyHoneycoinWebhook,
   webhookEventId,
+  assertTimeLimitedVirtualAccount,
   type HoneycoinOnrampMethod,
 } from './honeycoin-map.js';
 
@@ -743,6 +744,7 @@ export class HoneycoinAdapter implements RampProvider {
       return hostedInstruction(data.redirectUrl, null);
     }
     if (method === 'bank' && data.virtualAccount) {
+      assertTimeLimitedVirtualAccount(data.virtualAccount.permanent);
       return bankInstruction({
         amount,
         accountName: data.virtualAccount.accountName ?? null,
