@@ -18,4 +18,28 @@ describe('redactAuditChanges', () => {
     expect(redacted.address).toBe('…M5bH');
     expect(redacted.amount).toBe('100');
   });
+
+  it('redacts KYC, seed, and webhook-secret keys', () => {
+    const redacted = redactAuditChanges({
+      kyc: { status: 'approved' },
+      aadhaar: '1234',
+      pan: 'ABCDE1234F',
+      documents: [{ url: 'https://example' }],
+      seed_phrase: 'abandon abandon',
+      private_key: '0xabc',
+      webhook_secret: 'whsec_test',
+      totp: '123456',
+      amount: '50',
+    });
+
+    expect(redacted.kyc).toBe('[redacted]');
+    expect(redacted.aadhaar).toBe('[redacted]');
+    expect(redacted.pan).toBe('[redacted]');
+    expect(redacted.documents).toBe('[redacted]');
+    expect(redacted.seed_phrase).toBe('[redacted]');
+    expect(redacted.private_key).toBe('[redacted]');
+    expect(redacted.webhook_secret).toBe('[redacted]');
+    expect(redacted.totp).toBe('[redacted]');
+    expect(redacted.amount).toBe('50');
+  });
 });

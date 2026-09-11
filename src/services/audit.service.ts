@@ -1,13 +1,11 @@
-import pino from 'pino';
-
-import { config } from '../config/index.js';
 import { auditRepo } from '../db/repositories/audit.repo.js';
+import { logger } from '../lib/logger.js';
 import { AuditActorType, AuditLog } from '../types/index.js';
 
-const log = pino({ level: config.LOG_LEVEL, name: 'audit' });
+const log = logger.child({ name: 'audit' });
 
 const REDACT_KEY_PATTERN =
-  /(secret|token|password|authorization|cookie|raw_snapshot|access_token|public_token|api_key|api_secret|provider_token)/i;
+  /(secret|token|password|authorization|cookie|raw_snapshot|access_token|refresh_token|id_token|public_token|api_key|api_secret|provider_token|private_key|seed|webhook_secret|webhookSecret|kyc|document|aadhaar|pan|totp)/i;
 
 export interface RecordAuditInput {
   actorType: AuditActorType;

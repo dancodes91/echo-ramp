@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { config } from '../../config/index.js';
 import { ConfigurationError } from '../../errors/configuration.error.js';
+import { withProviderGuard } from '../../lib/provider-guard.js';
 import { AdapterError } from '../adapter.types.js';
 import { encodeAveniaPath, normalisePem, PROVIDER } from './avenia-map.js';
 
@@ -52,6 +53,10 @@ export class AveniaClient {
   ) {}
 
   async request<T>(options: AveniaRequestOptions<T>): Promise<T> {
+    return withProviderGuard(PROVIDER, () => this.dispatch(options));
+  }
+
+  private async dispatch<T>(options: AveniaRequestOptions<T>): Promise<T> {
     const { url, uri } = this.buildUrl(options);
     const bodyText = options.body ? JSON.stringify(options.body) : '';
     const headers: Record<string, string> = {

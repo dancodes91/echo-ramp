@@ -1,7 +1,8 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { config } from '../config/index.js';
+
 const CLIENT_WINDOW_MS = 60_000;
-const CLIENT_MAX_REQUESTS = 60;
 
 interface RateBucket {
   count: number;
@@ -24,7 +25,7 @@ function consumeSessionBudget(sessionId: string): boolean {
   }
 
   bucket.count += 1;
-  return bucket.count <= CLIENT_MAX_REQUESTS;
+  return bucket.count <= config.CLIENT_RATE_LIMIT_MAX;
 }
 
 /** Per-session token rate limit for Client API routes (runs after auth). */

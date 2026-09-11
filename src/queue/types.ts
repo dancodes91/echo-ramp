@@ -13,6 +13,7 @@ export const QUEUE_NAMES = {
   EVM_CONFIRM: 'evm-confirm',
   PRIVY_ACTION_POLL: 'privy-action-poll',
   RAIL_ORDER_POLL: 'rail-order-poll',
+  RAIL_RECONCILE: 'rail-reconcile',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -55,6 +56,10 @@ export interface RailOrderPollJob {
   attempt?: number;
 }
 
+export interface RailReconcileJob {
+  triggeredBy: 'schedule' | 'admin';
+}
+
 export type QueueJobPayload =
   | WebhookDeliveryJob
   | InboxJob
@@ -63,4 +68,5 @@ export type QueueJobPayload =
   | TransferConfirmJob
   | EvmConfirmJob
   | PrivyActionPollJob
-  | RailOrderPollJob;
+  | RailOrderPollJob
+  | RailReconcileJob;

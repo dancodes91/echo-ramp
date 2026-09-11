@@ -46,6 +46,7 @@ const SERVER_PREFIX = '/v1/server';
 const CLIENT_PREFIX = '/v1/client';
 const WEBHOOK_PREFIX = '/v1/webhooks';
 const AUTH_PREFIX = '/v1/auth';
+const ADMIN_PREFIX = '/v1/admin';
 
 const TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000;
 
@@ -53,6 +54,7 @@ function isPublicRoute(url: string): boolean {
   return (
     url === '/health' ||
     url.startsWith(WEBHOOK_PREFIX) ||
+    url.startsWith(ADMIN_PREFIX) ||
     // The login exchange authenticates itself against Privy, not an Echo token.
     url.startsWith(AUTH_PREFIX) ||
     // Local stub-mode demo toolkit — handlers gate against production themselves.

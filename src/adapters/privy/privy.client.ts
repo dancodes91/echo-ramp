@@ -13,6 +13,7 @@ import type { ZodType } from 'zod';
 
 import { config } from '../../config/index.js';
 import { ConfigurationError } from '../../errors/configuration.error.js';
+import { withProviderGuard } from '../../lib/provider-guard.js';
 import { AdapterError } from '../adapter.types.js';
 import type { UserAuthorization } from '../contracts/common.js';
 import {
@@ -130,6 +131,10 @@ export class PrivyClient {
   }
 
   async request<T>(options: PrivyRequestOptions<T>): Promise<T> {
+    return withProviderGuard(PROVIDER, () => this.dispatch(options));
+  }
+
+  private async dispatch<T>(options: PrivyRequestOptions<T>): Promise<T> {
     const { appId, appSecret } = this.credentials();
     const url = this.buildUrl(options.path, options.surface, options.query);
 

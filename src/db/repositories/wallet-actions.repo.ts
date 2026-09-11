@@ -48,6 +48,18 @@ export class WalletActionsRepository {
     return result.rows.map(mapWalletAction);
   }
 
+  async listOpen(provider: string, limit = 200): Promise<WalletAction[]> {
+    const result = await query(
+      `SELECT * FROM wallet_actions
+       WHERE provider = $1
+         AND status IN ('created', 'pending', 'submitted')
+       ORDER BY created_at ASC
+       LIMIT $2`,
+      [provider, limit],
+    );
+    return result.rows.map(mapWalletAction);
+  }
+
   async listOpenByKind(provider: string, kind: WalletActionKind): Promise<WalletAction[]> {
     const result = await query(
       `SELECT * FROM wallet_actions

@@ -65,13 +65,48 @@ export class RailOrdersRepository {
     return result.rows.map(mapRailOrder);
   }
 
-  async listOpen(provider: string): Promise<RailOrder[]> {
+  async listOpen(provider: string, limit = 500): Promise<RailOrder[]> {
     const result = await query(
       `SELECT * FROM rail_orders
        WHERE provider = $1
          AND status IN ('created', 'pending', 'submitted', 'partially_confirmed')
-       ORDER BY created_at ASC`,
-      [provider],
+       ORDER BY created_at ASC
+       LIMIT $2`,
+      [provider, limit],
+    );
+    return result.rows.map(mapRailOrder);
+  }
+
+  async countOpen(): Promise<number> {
+    const result = await query(
+      `SELECT COUNT(*)::int AS count FROM rail_orders
+       WHERE status IN ('created', 'pending', 'submitted', 'partially_confirmed')`,
+    );
+    return result.rows[0]?.count ?? 0;
+  }
+
+  async listFiltered(input: {
+    provider?: string;
+    status?: MovementStatus;
+    limit: number;
+  }): Promise<RailOrder[]> {
+    const clauses = ['TRUE'];
+    const values: unknown[] = [];
+    if (input.provider) {
+      values.push(input.provider);
+      clauses.push(`provider = $${values.length}`);
+    }
+    if (input.status) {
+      values.push(input.status);
+      clauses.push(`status = $${values.length}`);
+    }
+    values.push(input.limit);
+    const result = await query(
+      `SELECT * FROM rail_orders
+       WHERE ${clauses.join(' AND ')}
+       ORDER BY created_at DESC
+       LIMIT $${values.length}`,
+      values,
     );
     return result.rows.map(mapRailOrder);
   }

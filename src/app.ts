@@ -6,14 +6,17 @@ import rateLimit from '@fastify/rate-limit';
 import { config } from './config/index.js';
 import { runStartupChecks } from './config/startup-checks.js';
 import { query } from './db/client.js';
+import { registerAdminAuth } from './middleware/admin-auth.js';
 import { registerAuthMiddleware, registerRawBodyParser } from './middleware/auth.js';
 import { registerClientRateLimit } from './middleware/client-rate-limit.js';
 import { registerErrorHandler } from './middleware/errors.js';
 import { registerIdempotencyMiddleware } from './middleware/idempotency.js';
 import { registerNonCustodyGuard } from './middleware/non-custody-guard.js';
 import { registerRequestContext } from './middleware/request-context.js';
+import { loggerOptions } from './lib/logger.js';
 import { getRedisClient } from './queue/client.js';
 
+import { adminRoutes } from './api/admin/admin.js';
 import { serverSessionRoutes } from './api/server/sessions.js';
 import { serverAccountRoutes } from './api/server/accounts.js';
 import { serverUserRoutes } from './api/server/users.js';
@@ -50,9 +53,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   runStartupChecks();
 
   const app = Fastify({
-    logger: {
-      level: config.LOG_LEVEL,
-    },
+    logger: loggerOptions,
     requestIdHeader: 'x-request-id',
     genReqId: () => crypto.randomUUID(),
   });
@@ -63,13 +64,14 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   await app.register(helmet);
   await app.register(rateLimit, {
-    max: 200,
-    timeWindow: '1 minute',
+    max: config.RATE_LIMIT_MAX,
+    timeWindow: config.RATE_LIMIT_WINDOW,
   });
 
   registerRawBodyParser(app);
   registerNonCustodyGuard(app);
   registerAuthMiddleware(app);
+  registerAdminAuth(app);
   registerClientRateLimit(app);
   registerRequestContext(app);
   registerIdempotencyMiddleware(app);
@@ -126,6 +128,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(clientTransferRoutes, { prefix: '/v1/client/transfers' });
   await app.register(clientActivityRoutes, { prefix: '/v1/client/activity' });
   await app.register(clientRailRoutes, { prefix: '/v1/client/accounts' });
+
+  await app.register(adminRoutes, { prefix: '/v1/admin' });
 
   await app.register(sumsubWebhookRoutes, { prefix: '/v1/webhooks/sumsub' });
   await app.register(privyWebhookRoutes, { prefix: '/v1/webhooks/privy' });

@@ -11,6 +11,7 @@ import { z } from 'zod';
 
 import { config } from '../../config/index.js';
 import { ConfigurationError } from '../../errors/configuration.error.js';
+import { withProviderGuard } from '../../lib/provider-guard.js';
 import { AdapterError } from '../adapter.types.js';
 import { PROVIDER } from './onmeta-map.js';
 
@@ -72,21 +73,25 @@ export class OnmetaClient {
   ) {}
 
   async request<T>(options: OnmetaRequestOptions<T>): Promise<T> {
-    return this.send(options, { allowTokenRetry: options.method === 'GET' && !options.signed });
+    return withProviderGuard(PROVIDER, () =>
+      this.send(options, { allowTokenRetry: options.method === 'GET' && !options.signed }),
+    );
   }
 
   async login(email: string): Promise<string> {
     const normalised = email.trim().toLowerCase();
-    const raw = await this.send(
-      {
-        method: 'POST',
-        path: '/v1/users/login',
-        body: { email: normalised },
-        schema: loginSchema,
-        signed: true,
-        anonymous: true,
-      },
-      { allowTokenRetry: false },
+    const raw = await withProviderGuard(PROVIDER, () =>
+      this.send(
+        {
+          method: 'POST',
+          path: '/v1/users/login',
+          body: { email: normalised },
+          schema: loginSchema,
+          signed: true,
+          anonymous: true,
+        },
+        { allowTokenRetry: false },
+      ),
     );
     this.sessions.set(normalised, {
       accessToken: raw.data.accessToken,
@@ -178,20 +183,22 @@ export class OnmetaClient {
   }
 
   private async refresh(refreshToken: string): Promise<string> {
-    const url = `${this.baseUrl.replace(/\/$/, '')}/v1/users/refresh-token`;
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        'x-api-key': this.requireApiKey(),
-        Authorization: `Bearer ${refreshToken}`,
-      },
+    return withProviderGuard(PROVIDER, async () => {
+      const url = `${this.baseUrl.replace(/\/$/, '')}/v1/users/refresh-token`;
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          'x-api-key': this.requireApiKey(),
+          Authorization: `Bearer ${refreshToken}`,
+        },
+      });
+      if (!response.ok) {
+        throw await this.toError(response, 'GET');
+      }
+      const raw = refreshSchema.parse(await response.json());
+      return raw.data.accessToken;
     });
-    if (!response.ok) {
-      throw await this.toError(response, 'GET');
-    }
-    const raw = refreshSchema.parse(await response.json());
-    return raw.data.accessToken;
   }
 
   private trustedIssuanceHeaders(): Record<string, string> {

@@ -43,6 +43,14 @@ export class AuditRepository {
     return result.rows.map(mapAuditLog);
   }
 
+  async listRecent(limit = 50): Promise<AuditLog[]> {
+    const result = await query(
+      `SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT $1`,
+      [limit],
+    );
+    return result.rows.map(mapAuditLog);
+  }
+
   /** Session-scoped audit trail for Ramp Console /debug (resource + changes payload). */
   async findRecentForSession(sessionId: string, limit = 40): Promise<AuditLog[]> {
     const result = await query(

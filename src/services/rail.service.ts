@@ -36,6 +36,9 @@ import {
   type OnmetaUpiDetails,
 } from '../adapters/onmeta/onmeta.adapter.js';
 import { OnmetaApiError } from '../adapters/onmeta/onmeta.client.js';
+import { PrivyApiError } from '../adapters/privy/privy.client.js';
+import { CircuitOpenError } from '../lib/circuit-breaker.js';
+import { ProviderRateLimitError } from '../lib/provider-rate-limit.js';
 import {
   CORRIDOR as ONMETA_CORRIDOR,
   PROVIDER as ONMETA,
@@ -190,9 +193,12 @@ function isNetworkUnknown(error: unknown): boolean {
 
 function isRetryableProviderRead(error: unknown): boolean {
   return (
+    error instanceof CircuitOpenError ||
+    error instanceof ProviderRateLimitError ||
     (error instanceof HoneycoinApiError && error.retryable) ||
     (error instanceof AveniaApiError && error.retryable) ||
-    (error instanceof OnmetaApiError && error.retryable)
+    (error instanceof OnmetaApiError && error.retryable) ||
+    (error instanceof PrivyApiError && error.retryable)
   );
 }
 
@@ -755,6 +761,9 @@ export class RailService {
           id: order.providerRef,
         });
       } catch (error) {
+        if (error instanceof CircuitOpenError) {
+          return order;
+        }
         if (isNetworkUnknown(error) || isRetryableProviderRead(error)) {
           await enqueueRailOrderPoll(order);
           return order;
@@ -762,7 +771,18 @@ export class RailService {
         throw error;
       }
     } else {
-      movement = await this.lookupCreatedMovement(order);
+      try {
+        movement = await this.lookupCreatedMovement(order);
+      } catch (error) {
+        if (error instanceof CircuitOpenError) {
+          return order;
+        }
+        if (isNetworkUnknown(error) || isRetryableProviderRead(error)) {
+          await enqueueRailOrderPoll(order);
+          return order;
+        }
+        throw error;
+      }
     }
     if (!movement) {
       return order;

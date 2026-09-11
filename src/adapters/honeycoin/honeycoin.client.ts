@@ -13,6 +13,7 @@ import { z } from 'zod';
 
 import { config } from '../../config/index.js';
 import { ConfigurationError } from '../../errors/configuration.error.js';
+import { withProviderGuard } from '../../lib/provider-guard.js';
 import { AdapterError } from '../adapter.types.js';
 import { encodeHoneycoinPath, PROVIDER } from './honeycoin-map.js';
 
@@ -58,7 +59,9 @@ export class HoneycoinClient {
   ) {}
 
   async request<T>(options: HoneycoinRequestOptions<T>): Promise<T> {
-    return this.send(options, { allowTokenRetry: options.method === 'GET' });
+    return withProviderGuard(PROVIDER, () =>
+      this.send(options, { allowTokenRetry: options.method === 'GET' }),
+    );
   }
 
   clearToken(): void {

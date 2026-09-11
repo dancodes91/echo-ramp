@@ -68,7 +68,7 @@ export function Sidebar() {
           ))}
         </div>
         <div>
-          <p className="nav-group__label">Integrator</p>
+          <p className="nav-group__label">Operations</p>
           {INTEGRATOR_NAV.map((item) => (
             <NavLink key={item.href} {...item} />
           ))}

@@ -44,6 +44,15 @@ export class IntegratorsRepository {
     return mapIntegrator(result.rows[0]);
   }
 
+  async listSummaries(): Promise<IntegratorAccount[]> {
+    const result = await query(
+      `SELECT id, name, api_key_hash, revenue_share_bps, status, created_at, updated_at
+       FROM integrator_accounts
+       ORDER BY created_at DESC`,
+    );
+    return result.rows.map(mapIntegrator);
+  }
+
   async ping(): Promise<boolean> {
     await query('SELECT 1');
     return true;

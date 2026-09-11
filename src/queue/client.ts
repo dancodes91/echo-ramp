@@ -2,7 +2,7 @@
 import { Redis } from 'ioredis';
 
 import { config } from '../config/index.js';
-import type { QueueJobPayload, QueueName } from './types.js';
+import { QUEUE_NAMES, type QueueJobPayload, type QueueName, type RailReconcileJob } from './types.js';
 
 let redis: Redis | null = null;
 let bullConnection: Redis | null = null;
@@ -88,6 +88,14 @@ function defaultJobOptions(queueName: QueueName): JobsOptions {
     };
   }
 
+  if (queueName === 'rail-reconcile') {
+    return {
+      attempts: 1,
+      removeOnComplete: 100,
+      removeOnFail: 500,
+    };
+  }
+
   return {
     attempts: 5,
     backoff: { type: 'exponential', delay: 5_000 },
@@ -124,6 +132,26 @@ export async function publishEvent(
     }
     throw err;
   }
+}
+
+const RAIL_RECONCILE_REPEAT_JOB_ID = 'rail-reconcile-repeat';
+
+/** Repeatable GET-only sweep. Safe to call on every worker boot. */
+export async function scheduleRailReconcile(): Promise<void> {
+  if (!isQueueProcessingEnabled()) {
+    return;
+  }
+  const queue = getQueue(QUEUE_NAMES.RAIL_RECONCILE);
+  await queue.add(
+    QUEUE_NAMES.RAIL_RECONCILE,
+    { triggeredBy: 'schedule' } satisfies RailReconcileJob,
+    {
+      repeat: { every: config.RAIL_RECONCILE_INTERVAL_MS },
+      jobId: RAIL_RECONCILE_REPEAT_JOB_ID,
+      removeOnComplete: 50,
+      removeOnFail: 100,
+    },
+  );
 }
 
 export async function closeRedis(): Promise<void> {

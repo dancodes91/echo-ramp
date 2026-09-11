@@ -101,6 +101,21 @@ function checkProductionHardening(problems: string[]): void {
     problems.push('JWT_SECRET must be set explicitly in production');
   }
 
+  if (!config.ADMIN_API_KEY || config.ADMIN_API_KEY.length < 32) {
+    problems.push('ADMIN_API_KEY must be set to at least 32 characters in production');
+  }
+
+  if (config.ENABLED_PROVIDERS.includes('privy')) {
+    if (!config.PRIVY_VERIFICATION_KEY) {
+      problems.push('PRIVY_VERIFICATION_KEY is required in production when Privy is enabled');
+    }
+    if (!config.PRIVY_WEBHOOK_SECRET) {
+      problems.push(
+        'PRIVY_WEBHOOK_SECRET is required in production when Privy is enabled (POST /v1/webhooks/privy)',
+      );
+    }
+  }
+
   if (config.XRPL_NETWORK === 'mainnet' && config.XRPL_FAUCET_ENABLED) {
     problems.push('XRPL_FAUCET_ENABLED must be false on mainnet');
   }

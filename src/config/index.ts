@@ -159,6 +159,26 @@ const envSchema = z.object({
   WEBHOOK_BACKOFF_BASE_MS: z.coerce.number().int().positive().default(60_000),
   WEBHOOK_DELIVERY_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
 
+  /** Global inbound Fastify limiter. */
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(200),
+  RATE_LIMIT_WINDOW: z.string().min(1).default('1 minute'),
+  /** Per-session Client API limiter. */
+  CLIENT_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(60),
+
+  CIRCUIT_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(5),
+  CIRCUIT_OPEN_MS: z.coerce.number().int().positive().default(30_000),
+  PROVIDER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+  PROVIDER_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(10_000),
+
+  RAIL_RECONCILE_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+  RAIL_RECONCILE_BATCH: z.coerce.number().int().min(1).max(500).default(50),
+
+  /**
+   * Operator API key for `/v1/admin/*`. Required in production (min 32 chars).
+   * This is not MFA and must never be exposed as NEXT_PUBLIC_*.
+   */
+  ADMIN_API_KEY: z.string().min(32).optional(),
+
   // ─── Chains ────────────────────────────────────────────────────────────────
 
   /**

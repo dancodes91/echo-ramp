@@ -90,6 +90,15 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
       );
       break;
     }
+    case 'rail-reconcile': {
+      const { processRailReconcile } = await import(
+        './processors/rail-reconcile.processor.js'
+      );
+      await processRailReconcile({
+        triggeredBy: (payload as { triggeredBy?: 'schedule' | 'admin' }).triggeredBy ?? 'schedule',
+      });
+      break;
+    }
     default:
       throw new Error(`Unknown queue: ${queueName}`);
   }

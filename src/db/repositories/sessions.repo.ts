@@ -156,6 +156,14 @@ export class SessionsRepository {
     }
     return mapSession(result.rows[0]);
   }
+
+  async listRecent(limit = 50): Promise<EchoSession[]> {
+    const result = await query(
+      `SELECT * FROM sessions ORDER BY created_at DESC LIMIT $1`,
+      [limit],
+    );
+    return result.rows.map(mapSession);
+  }
 }
 
 export const sessionsRepo = new SessionsRepository();

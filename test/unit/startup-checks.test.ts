@@ -19,6 +19,7 @@ function stubValidProduction(): void {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('ADAPTER_MODE', 'live');
   vi.stubEnv('JWT_SECRET', 'production-jwt-secret');
+  vi.stubEnv('ADMIN_API_KEY', 'production-admin-api-key-32chars-min');
   vi.stubEnv('DEV_SKIP_HMAC', 'false');
   vi.stubEnv('DEV_SKIP_BCB_WEBHOOK_SIG', 'false');
   vi.stubEnv('DEV_SKIP_LYDIAM_WEBHOOK_SIG', 'false');
@@ -129,6 +130,22 @@ describe('runStartupChecks', () => {
     vi.stubEnv('XRPL_FAUCET_ENABLED', 'true');
     vi.stubEnv('RLUSD_ISSUER', 'rMxCKbEDwqr76QuheSUMdEGf4B9xJ8m5De');
     await expectProblem(/XRPL_FAUCET_ENABLED must be false on mainnet/);
+  });
+
+  it('refuses production without an admin API key', async () => {
+    stubValidProduction();
+    vi.stubEnv('ADMIN_API_KEY', '');
+    await expectProblem(/ADMIN_API_KEY must be set to at least 32 characters in production/);
+  });
+
+  it('refuses production Privy without a webhook secret', async () => {
+    stubValidProduction();
+    vi.stubEnv('ENABLED_PROVIDERS', 'privy');
+    vi.stubEnv('PRIVY_APP_ID', 'app-id');
+    vi.stubEnv('PRIVY_APP_SECRET', 'app-secret');
+    vi.stubEnv('PRIVY_VERIFICATION_KEY', 'verification-key');
+    vi.stubEnv('PLATFORM_INTEGRATOR_ID', '11111111-1111-1111-1111-111111111111');
+    await expectProblem(/PRIVY_WEBHOOK_SECRET is required in production when Privy is enabled/);
   });
 
   it('reports every problem at once', async () => {
