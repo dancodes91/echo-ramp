@@ -4,6 +4,8 @@ import { Box, Button, Stack, Typography } from '@mui/material';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
+import { formatDecimalDisplay } from '@/lib/forms/amount';
+
 export function EmptyState({
   title,
   description,
@@ -43,14 +45,7 @@ export function formatMoney(amount: string | null | undefined, currency = 'USD')
   if (amount == null || amount === '') {
     return '—';
   }
-  const value = Number(amount);
-  if (!Number.isFinite(value)) {
-    return `${amount} ${currency}`;
-  }
-  return `${value.toLocaleString(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 6,
-  })} ${currency}`;
+  return `${formatDecimalDisplay(amount)} ${currency}`;
 }
 
 export function MoneyHero({

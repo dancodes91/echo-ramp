@@ -143,6 +143,24 @@ export function getPlatformSession(token: string) {
   return clientApi<PlatformSession>(token, '/v1/client/session');
 }
 
+export interface PlatformTokenBalance {
+  wallet_id: string;
+  wallet_address: string;
+  chain: string;
+  token: string;
+  asset: string;
+  amount: string;
+  decimals: number;
+  observed_at: string;
+}
+
+export function listPlatformBalances(token: string, accountId: string) {
+  return clientApi<{ balances: PlatformTokenBalance[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/balances`,
+  );
+}
+
 export function switchPlatformAccount(token: string, accountId: string) {
   return clientApi<PlatformSession>(token, '/v1/client/session/account', {
     method: 'POST',
@@ -893,6 +911,20 @@ export function getPlatformRailOrder(
   return clientApi<PlatformRailOrder>(
     token,
     `/v1/client/accounts/${accountId}/${direction}/orders/${orderId}`,
+  );
+}
+
+export function listPlatformRailOrders(token: string, accountId: string) {
+  return clientApi<{ orders: PlatformRailOrder[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/rails/orders`,
+  );
+}
+
+export function getUnifiedRailOrder(token: string, accountId: string, orderId: string) {
+  return clientApi<PlatformRailOrder>(
+    token,
+    `/v1/client/accounts/${accountId}/rails/orders/${orderId}`,
   );
 }
 

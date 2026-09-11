@@ -1,14 +1,19 @@
 'use client';
 
-import { Button, Card, CardContent, Chip, Stack } from '@mui/material';
-import { useEffect, useMemo, useState } from 'react';
+import { Button, Card, CardContent, Chip, Stack, useMediaQuery } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
+import { type GridColDef } from '@mui/x-data-grid';
+import { useMemo, useState } from 'react';
 
 import { ActivityList } from '@/components/native/ActivityList';
 import { PageHeader } from '@/components/native/PageHeader';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
 import { useNativeUi } from '@/components/native/NativeUiContext';
-import { usePlatform } from '@/components/platform/PlatformProvider';
-import { listPlatformActivity, type PlatformActivityItem } from '@/lib/platformApi';
+import { EchoDataGrid } from '@/components/system/EchoDataGrid';
+import { LiveStatusChip } from '@/components/system/LiveStatusChip';
+import { QueryState } from '@/components/system/QueryState';
+import type { PlatformActivityItem } from '@/lib/platformApi';
+import { usePlatformActivity } from '@/lib/query/hooks';
 
 type DirectionTab = 'all' | 'in' | 'out';
 type KindFilter = 'all' | 'transfer' | 'order' | 'rail_order' | 'bank_link' | 'wallet';
@@ -22,20 +27,36 @@ const KIND_LABELS: Record<KindFilter, string> = {
   wallet: 'Wallet',
 };
 
+const columns: GridColDef<PlatformActivityItem>[] = [
+  { field: 'created_at', headerName: 'When', flex: 1, minWidth: 160,
+    valueFormatter: (value) => (typeof value === 'string' ? new Date(value).toLocaleString() : '') },
+  { field: 'title', headerName: 'Title', flex: 1.4, minWidth: 180 },
+  { field: 'kind', headerName: 'Type', width: 120, valueFormatter: (value) => String(value).replace(/_/g, ' ') },
+  { field: 'direction', headerName: 'Dir', width: 80 },
+  {
+    field: 'amount',
+    headerName: 'Amount',
+    width: 140,
+    valueGetter: (_value, row) =>
+      row.amount ? `${row.direction === 'out' ? '−' : row.direction === 'in' ? '+' : ''}${row.amount} ${row.asset ?? ''}` : '',
+  },
+  {
+    field: 'status',
+    headerName: 'Status',
+    width: 140,
+    renderCell: (params) => <LiveStatusChip status={params.value} />,
+  },
+];
+
 export default function ActivityPage() {
-  const { token, activeAccount } = usePlatform();
   const { openAddMoney } = useNativeUi();
+  const theme = useTheme();
+  const compact = useMediaQuery(theme.breakpoints.down('md'));
   const [direction, setDirection] = useState<DirectionTab>('all');
   const [kind, setKind] = useState<KindFilter>('all');
-  const [items, setItems] = useState<PlatformActivityItem[]>([]);
   const [selected, setSelected] = useState<PlatformActivityItem | null>(null);
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    void listPlatformActivity(token).then((result) => setItems(result.items));
-  }, [token, activeAccount?.account_id]);
+  const activityQuery = usePlatformActivity();
+  const items = activityQuery.data?.items ?? [];
 
   const filtered = useMemo(() => {
     return items.filter((item) => {
@@ -53,7 +74,7 @@ export default function ActivityPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Activity"
-        subtitle="Ledger for this account — transfers, ramps, banks, and wallets"
+        subtitle="Ledger for this account — transfers, ramps, banks, and wallets. In-flight rows refresh automatically."
         actions={
           <Button variant="outlined" onClick={() => openAddMoney()}>
             Add money
@@ -87,8 +108,12 @@ export default function ActivityPage() {
               />
             ))}
           </Stack>
-          <ActivityList
-            items={filtered}
+          <QueryState
+            isPending={activityQuery.isPending}
+            isError={activityQuery.isError}
+            error={activityQuery.error}
+            onRetry={() => void activityQuery.refetch()}
+            isEmpty={filtered.length === 0}
             emptyTitle="Nothing matches"
             emptyDescription="Try another filter, or add money / send to create activity."
             emptyAction={
@@ -96,8 +121,17 @@ export default function ActivityPage() {
                 Add money
               </Button>
             }
-            onSelect={setSelected}
-          />
+          >
+            {compact ? (
+              <ActivityList items={filtered} onSelect={setSelected} />
+            ) : (
+              <EchoDataGrid
+                rows={filtered}
+                columns={columns}
+                onRowClick={(params) => setSelected(params.row)}
+              />
+            )}
+          </QueryState>
         </CardContent>
       </Card>
 

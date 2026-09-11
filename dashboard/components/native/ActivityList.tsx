@@ -1,25 +1,12 @@
 'use client';
 
-import { Box, Chip, Stack, Typography } from '@mui/material';
+import { Box, Stack, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 
+import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import type { PlatformActivityItem } from '@/lib/platformApi';
 
 import { EmptyState } from './MoneyHero';
-
-function statusColor(status: string): 'success' | 'warning' | 'error' | 'default' {
-  const value = status.toLowerCase();
-  if (['completed', 'confirmed', 'settled', 'linked', 'approved', 'active'].includes(value)) {
-    return 'success';
-  }
-  if (['failed', 'rejected'].includes(value)) {
-    return 'error';
-  }
-  if (['pending', 'screening_passed', 'initiated', 'submitted'].includes(value)) {
-    return 'warning';
-  }
-  return 'default';
-}
 
 export function ActivityList({
   items,
@@ -86,7 +73,7 @@ export function ActivityList({
                 {item.amount} {item.asset ?? ''}
               </Typography>
             ) : null}
-            <Chip size="small" label={item.status.replace(/_/g, ' ')} color={statusColor(item.status)} />
+            <LiveStatusChip status={item.status} />
           </Stack>
         </Box>
       ))}

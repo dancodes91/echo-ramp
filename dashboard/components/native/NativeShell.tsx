@@ -1,9 +1,10 @@
 'use client';
 
-import { Alert, Box, CircularProgress, Container, Stack } from '@mui/material';
+import { Alert, Box, Container } from '@mui/material';
 import type { ReactNode } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { PageSkeleton } from '@/components/system/QueryState';
 import { isEvmChain } from '@/lib/wallets';
 
 import { AppsShelf } from './AppsShelf';
@@ -39,9 +40,7 @@ function ShellChrome({ children }: { children: ReactNode }) {
               </Alert>
             ) : null}
             {loading ? (
-              <Stack alignItems="center" sx={{ py: 8 }}>
-                <CircularProgress />
-              </Stack>
+              <PageSkeleton />
             ) : (
               children
             )}

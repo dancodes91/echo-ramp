@@ -4,7 +4,6 @@ import CloseIcon from '@mui/icons-material/Close';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import {
   Box,
-  Chip,
   Divider,
   Drawer,
   IconButton,
@@ -13,29 +12,20 @@ import {
   Typography,
 } from '@mui/material';
 
+import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import type { PlatformActivityItem } from '@/lib/platformApi';
+import { isInFlightStatus } from '@/lib/query/inFlight';
+import { useRailOrder } from '@/lib/query/hooks';
 
 import { formatMoney } from './MoneyHero';
 
-function statusColor(status: string): 'success' | 'warning' | 'error' | 'default' {
-  const value = status.toLowerCase();
-  if (['completed', 'confirmed', 'settled', 'linked', 'approved', 'active'].includes(value)) {
-    return 'success';
-  }
-  if (['failed', 'rejected'].includes(value)) {
-    return 'error';
-  }
-  if (['pending', 'screening_passed', 'initiated', 'submitted'].includes(value)) {
-    return 'warning';
-  }
-  return 'default';
-}
+export { isInFlightStatus };
 
-export function isInFlightStatus(status: string): boolean {
-  const value = status.toLowerCase();
-  return ['pending', 'initiated', 'submitted', 'screening_passed', 'converting', 'settling'].includes(
-    value,
-  );
+function railOrderId(item: PlatformActivityItem | null): string | null {
+  if (!item || item.kind !== 'rail_order') {
+    return null;
+  }
+  return item.id.startsWith('rail:') ? item.id.slice(5) : item.id;
 }
 
 export function StatusDrawer({
@@ -47,10 +37,13 @@ export function StatusDrawer({
   onClose: () => void;
   item: PlatformActivityItem | null;
 }) {
+  const orderId = open ? railOrderId(item) : null;
+  const liveOrder = useRailOrder(orderId);
   if (!item) {
     return null;
   }
 
+  const status = liveOrder.data?.status ?? item.status;
   const amountLabel =
     item.amount != null
       ? `${item.direction === 'out' ? '−' : item.direction === 'in' ? '+' : ''}${formatMoney(
@@ -81,11 +74,7 @@ export function StatusDrawer({
       <Stack spacing={2} sx={{ p: 2.5 }}>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Typography color="text.secondary">Status</Typography>
-          <Chip
-            size="small"
-            label={item.status.replace(/_/g, ' ')}
-            color={statusColor(item.status)}
-          />
+          <LiveStatusChip status={status} />
         </Stack>
         <Stack direction="row" justifyContent="space-between" alignItems="center">
           <Typography color="text.secondary">Type</Typography>
@@ -125,9 +114,9 @@ export function StatusDrawer({
             View on explorer <OpenInNewIcon sx={{ fontSize: 16 }} />
           </MuiLink>
         ) : null}
-        {isInFlightStatus(item.status) ? (
+        {isInFlightStatus(status) ? (
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            This item is still in progress. Refresh Activity if the status looks stale.
+            This item is still in progress. Status refreshes every few seconds while it is open.
           </Typography>
         ) : null}
       </Stack>

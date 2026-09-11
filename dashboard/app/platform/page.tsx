@@ -4,7 +4,7 @@ import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import { Alert, Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { ActivityList } from '@/components/native/ActivityList';
 import { MoneyHero } from '@/components/native/MoneyHero';
@@ -13,27 +13,25 @@ import { PageHeader } from '@/components/native/PageHeader';
 import { StatusDrawer, isInFlightStatus } from '@/components/native/StatusDrawer';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { MovementChart } from '@/components/system/MovementChart';
+import { QueryState } from '@/components/system/QueryState';
+import { formatBaseUnits } from '@/lib/forms/amount';
 import {
   isPendingBusinessAccount,
-  listPlatformActivity,
   shortAddress,
   type PlatformActivityItem,
 } from '@/lib/platformApi';
+import { usePlatformActivity, usePlatformBalances } from '@/lib/query/hooks';
 import { preferAccountWallet, isEvmChain } from '@/lib/wallets';
 
 export default function PlatformHomePage() {
-  const { token, activeAccount, session, canMoveMoney } = usePlatform();
+  const { activeAccount, session, canMoveMoney } = usePlatform();
   const { openFunds, openAddMoney } = useNativeUi();
-  const [activity, setActivity] = useState<PlatformActivityItem[]>([]);
+  const activityQuery = usePlatformActivity();
+  const balancesQuery = usePlatformBalances();
   const [selected, setSelected] = useState<PlatformActivityItem | null>(null);
 
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    void listPlatformActivity(token).then((result) => setActivity(result.items));
-  }, [token, activeAccount?.account_id]);
-
+  const activity = activityQuery.data?.items ?? [];
   const named = session?.named_account ?? null;
   const wallet = preferAccountWallet(session?.wallets ?? []);
   const kycOk = session?.kyc.status === 'approved';
@@ -41,11 +39,15 @@ export default function PlatformHomePage() {
   const moneyDisabled = locked || !kycOk;
   const sendDisabled = !canMoveMoney || locked;
 
+  const usdc = (balancesQuery.data?.balances ?? []).find((row) => row.asset === 'USDC');
+  const cryptoAmount = usdc ? formatBaseUnits(usdc.amount, usdc.decimals) : null;
+
   const inFlight = useMemo(
     () =>
       activity.filter(
         (item) =>
-          (item.kind === 'transfer' || item.kind === 'order') && isInFlightStatus(item.status),
+          (item.kind === 'transfer' || item.kind === 'order' || item.kind === 'rail_order') &&
+          isInFlightStatus(item.status),
       ),
     [activity],
   );
@@ -107,7 +109,7 @@ export default function PlatformHomePage() {
           icon={<AccountBalanceIcon color="primary" fontSize="small" />}
           subtitle={
             named
-              ? named.pending_balance && Number(named.pending_balance) > 0
+              ? named.pending_balance && named.pending_balance !== '0' && named.pending_balance !== '0.00'
                 ? `${named.status} · ${named.pending_balance} pending`
                 : `Echo USD · ${named.status}`
               : 'USD account opens when you add money'
@@ -130,8 +132,8 @@ export default function PlatformHomePage() {
         />
         <MoneyHero
           label="Crypto"
-          amount={null}
-          currency={wallet && isEvmChain(wallet.chain) ? 'USDC' : 'RLUSD'}
+          amount={cryptoAmount}
+          currency={usdc?.asset ?? (wallet && isEvmChain(wallet.chain) ? 'USDC' : 'RLUSD')}
           icon={<AccountBalanceWalletIcon color="primary" fontSize="small" />}
           subtitle={
             wallet
@@ -181,18 +183,40 @@ export default function PlatformHomePage() {
 
       <Card>
         <CardContent>
+          <Typography variant="h6" sx={{ mb: 1 }}>
+            Movement
+          </Typography>
+          <QueryState
+            isPending={activityQuery.isPending}
+            isError={activityQuery.isError}
+            error={activityQuery.error}
+            onRetry={() => void activityQuery.refetch()}
+            skeleton={<Typography color="text.secondary">Loading chart…</Typography>}
+          >
+            <MovementChart items={activity} />
+          </QueryState>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
             <Typography variant="h6">Recent activity</Typography>
             <Button component={Link} href="/platform/activity" variant="text">
               View all
             </Button>
           </Stack>
-          <ActivityList
-            items={recent}
+          <QueryState
+            isPending={activityQuery.isPending}
+            isError={activityQuery.isError}
+            error={activityQuery.error}
+            onRetry={() => void activityQuery.refetch()}
+            isEmpty={recent.length === 0}
             emptyTitle="No activity yet"
             emptyDescription="Add money or send between your accounts to see a ledger here."
-            onSelect={setSelected}
-          />
+          >
+            <ActivityList items={recent} onSelect={setSelected} />
+          </QueryState>
         </CardContent>
       </Card>
 

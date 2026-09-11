@@ -12,6 +12,8 @@ import NextLink from 'next/link';
 import { useEffect, useState } from 'react';
 import { useFiatOnramp } from '@privy-io/react-auth';
 
+import { AmountField } from '@/components/system/AmountField';
+import { isValidAmount } from '@/lib/forms/amount';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
   getPrivyBridgeProvider,
@@ -34,8 +36,18 @@ import {
 
 import { useNativeUi } from './NativeUiContext';
 
-function isValidAmount(value: string) {
-  return /^\d+(\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0;
+function asCaip2(chain: string): `${string}:${string}` {
+  return chain.includes(':') ? (chain as `${string}:${string}`) : `eip155:${chain}`;
+}
+
+const CARD_ASSETS = ['usd', 'eur', 'gbp'] as const;
+type CardAsset = (typeof CARD_ASSETS)[number];
+
+function asCardAssets(assets: string[]): CardAsset[] {
+  const allowed = new Set<string>(CARD_ASSETS);
+  return assets
+    .map((asset) => asset.toLowerCase())
+    .filter((asset): asset is CardAsset => allowed.has(asset));
 }
 
 export function FeeBandNotice() {
@@ -87,7 +99,6 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
   const [routingNumber, setRoutingNumber] = useState('');
 
   const accountId = activeAccount?.account_id ?? session?.account_id ?? null;
-  const amountOk = amount.trim() === '' || isValidAmount(amount);
   const cashOutAmountOk = isValidAmount(amount);
   const locked = !canMoveMoney;
 
@@ -127,8 +138,8 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       await ensureFundingWallet();
       const onramp = await getPlatformCardOnramp(token, accountId);
       const result = await fundCard({
-        source: { assets: [...onramp.source.assets], defaultAsset: 'usd' },
-        destination: onramp.destination,
+        source: { assets: asCardAssets(onramp.source.assets), defaultAsset: 'usd' },
+        destination: { ...onramp.destination, chain: asCaip2(onramp.destination.chain) },
         environment: onramp.environment,
         defaultAmount: isValidAmount(amount) ? amount.trim() : undefined,
       });
@@ -295,17 +306,16 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       {locked ? (
         <Alert severity="warning">Owner or admin access is required to add funds or cash out.</Alert>
       ) : null}
-      <TextField
+      <AmountField
         label={direction === 'off_ramp' ? 'Amount (USDC)' : 'Amount (optional)'}
         value={amount}
-        onChange={(event) => setAmount(event.target.value)}
-        error={!amountOk || (direction === 'off_ramp' && amount.length > 0 && !cashOutAmountOk)}
+        onChange={setAmount}
+        disabled={busy || locked}
         helperText={
           direction === 'off_ramp'
             ? 'Requested USDC to convert via Bridge. Not a quote.'
             : 'Hint for card checkout. Bank deposits reuse standing details after KYC.'
         }
-        disabled={busy || locked}
       />
       {direction === 'on_ramp' ? (
         <Stack spacing={1}>

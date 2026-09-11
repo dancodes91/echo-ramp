@@ -1,77 +1,75 @@
 'use client';
 
 import { Alert, Button, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { AmountField } from '@/components/system/AmountField';
+import { NotConfiguredState } from '@/components/system/NotConfiguredState';
+import { QueryState } from '@/components/system/QueryState';
+import { useToast } from '@/components/system/ToastProvider';
+import { YieldChart } from '@/components/system/YieldChart';
+import { isValidAmount } from '@/lib/forms/amount';
 import { isPrivyConfigured, useEchoPrivyWallet } from '@/lib/privy';
 import {
   createPlatformEarnClaim,
   createPlatformEarnDeposit,
   createPlatformEarnWithdraw,
-  listPlatformEarnPositions,
-  listPlatformEarnVaults,
   synchronizePlatformPrivyWallet,
-  type PlatformEarnPosition,
-  type PlatformEarnVault,
 } from '@/lib/platformApi';
-
-function isValidAmount(value: string) {
-  return /^\d+(\.\d{1,6})?$/.test(value.trim()) && Number(value) > 0;
-}
+import { useEarnPositions, useEarnVaults } from '@/lib/query/hooks';
+import { queryKeys } from '@/lib/query/keys';
 
 function apyLabel(bps: number | null) {
   if (bps === null) {
     return 'APY unavailable';
   }
-  return `${(bps / 100).toFixed(2)}% APY as reported`;
+  const whole = Math.trunc(bps / 100);
+  const frac = Math.abs(bps % 100)
+    .toString()
+    .padStart(2, '0');
+  return `${whole}.${frac}% APY as reported`;
 }
 
 export function PrivyEarnPanel() {
   const privy = useEchoPrivyWallet();
   const { token, activeAccount, canMoveMoney } = usePlatform();
-  const [vaults, setVaults] = useState<PlatformEarnVault[]>([]);
-  const [positions, setPositions] = useState<PlatformEarnPosition[]>([]);
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const vaultsQuery = useEarnVaults();
+  const positionsQuery = useEarnPositions();
   const [vaultId, setVaultId] = useState<string>('');
   const [amount, setAmount] = useState('25.00');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
 
-  const load = async () => {
-    if (!token || !activeAccount) {
-      return;
-    }
-    const [vaultResult, positionResult] = await Promise.all([
-      listPlatformEarnVaults(token, activeAccount.account_id),
-      listPlatformEarnPositions(token, activeAccount.account_id),
-    ]);
-    setVaults(vaultResult.vaults);
-    setPositions(positionResult.positions);
-    setVaultId((current) => current || vaultResult.vaults[0]?.id || '');
-  };
-
-  useEffect(() => {
-    void load().catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Could not load vaults');
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, activeAccount?.account_id]);
-
-  if (!isPrivyConfigured()) {
-    return <Alert severity="info">Set NEXT_PUBLIC_PRIVY_APP_ID to use Earn from this wallet.</Alert>;
-  }
-
+  const vaults = vaultsQuery.data?.vaults ?? [];
+  const positions = positionsQuery.data?.positions ?? [];
   const vault = vaults.find((entry) => entry.id === vaultId) ?? vaults[0] ?? null;
   const position = positions.find((entry) => entry.vault_id === vault?.id) ?? null;
+
+  if (!isPrivyConfigured()) {
+    return (
+      <NotConfiguredState
+        title="Earn is not configured"
+        description="Set NEXT_PUBLIC_PRIVY_APP_ID to use Earn from this wallet. Echo does not invent a yield figure."
+      />
+    );
+  }
+
+  const refreshEarn = async () => {
+    const accountId = activeAccount?.account_id ?? null;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.earnVaults(accountId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.earnPositions(accountId) }),
+    ]);
+  };
 
   const submit = async (kind: 'deposit' | 'withdraw') => {
     if (!token || !activeAccount || !vault || !isValidAmount(amount)) {
       return;
     }
     setBusy(true);
-    setError(null);
-    setDone(null);
     try {
       await synchronizePlatformPrivyWallet(token, activeAccount.account_id);
       const userToken = await privy.getAccessToken();
@@ -88,10 +86,10 @@ export function PrivyEarnPanel() {
         kind === 'deposit'
           ? await createPlatformEarnDeposit(token, activeAccount.account_id, input)
           : await createPlatformEarnWithdraw(token, activeAccount.account_id, input);
-      setDone(`${kind === 'deposit' ? 'Deposit' : 'Withdrawal'} ${action.status}.`);
-      await load();
+      toast.success(`${kind === 'deposit' ? 'Deposit' : 'Withdrawal'} ${action.status}.`);
+      await refreshEarn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Earn action failed');
+      toast.error(err instanceof Error ? err.message : 'Earn action failed');
     } finally {
       setBusy(false);
     }
@@ -102,8 +100,6 @@ export function PrivyEarnPanel() {
       return;
     }
     setBusy(true);
-    setError(null);
-    setDone(null);
     try {
       await synchronizePlatformPrivyWallet(token, activeAccount.account_id);
       const userToken = await privy.getAccessToken();
@@ -115,10 +111,10 @@ export function PrivyEarnPanel() {
         user_token: userToken,
         idempotency_key: crypto.randomUUID(),
       });
-      setDone(`Incentive claim ${action.status}.`);
-      await load();
+      toast.success(`Incentive claim ${action.status}.`);
+      await refreshEarn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Claim failed');
+      toast.error(err instanceof Error ? err.message : 'Claim failed');
     } finally {
       setBusy(false);
     }
@@ -130,53 +126,70 @@ export function PrivyEarnPanel() {
         Yield is generated by a third-party vault, not by Echo or Privy. You keep control of the
         assets. APY is a snapshot, not a promise.
       </Typography>
-      {vaults.length > 1 ? (
-        <TextField
-          select
-          label="Vault"
-          value={vault?.id ?? ''}
-          onChange={(event) => setVaultId(event.target.value)}
-        >
-          {vaults.map((entry) => (
-            <MenuItem key={entry.id} value={entry.id}>
-              {entry.name} · {entry.protocol}
-            </MenuItem>
-          ))}
-        </TextField>
-      ) : null}
-      {vault ? (
-        <Alert severity="info">
-          {vault.name} · {vault.protocol} · {apyLabel(vault.apy_bps)} observed{' '}
-          {new Date(vault.apy_observed_at).toLocaleString()}
-          {vault.available_liquidity_usd
-            ? ` · $${vault.available_liquidity_usd} withdrawable liquidity`
-            : ''}
-        </Alert>
-      ) : (
-        <Alert severity="warning">No Earn vault is configured for this environment.</Alert>
-      )}
-      {position ? (
-        <Typography>
-          Position {position.balance} {position.asset} (principal {position.principal}, yield{' '}
-          {position.yield_amount})
-        </Typography>
-      ) : (
-        <Typography color="text.secondary">No open position in this vault yet.</Typography>
-      )}
-      <TextField label="Amount (USDC)" value={amount} onChange={(event) => setAmount(event.target.value)} />
-      {error ? <Alert severity="error">{error}</Alert> : null}
-      {done ? <Alert severity="success">{done}</Alert> : null}
-      <Stack direction="row" spacing={1} flexWrap="wrap">
-        <Button variant="contained" onClick={() => void submit('deposit')} disabled={busy || !canMoveMoney || !vault}>
-          {busy ? <CircularProgress size={18} /> : 'Deposit'}
-        </Button>
-        <Button variant="outlined" onClick={() => void submit('withdraw')} disabled={busy || !canMoveMoney || !vault}>
-          Withdraw
-        </Button>
-        <Button variant="text" onClick={() => void onClaim()} disabled={busy || !canMoveMoney || !vault}>
-          Claim incentives
-        </Button>
-      </Stack>
+      <QueryState
+        isPending={vaultsQuery.isPending || positionsQuery.isPending}
+        isError={vaultsQuery.isError || positionsQuery.isError}
+        error={vaultsQuery.error ?? positionsQuery.error}
+        onRetry={() => {
+          void vaultsQuery.refetch();
+          void positionsQuery.refetch();
+        }}
+      >
+        <YieldChart vaults={vaults} />
+        {vaults.length > 1 ? (
+          <TextField
+            select
+            label="Vault"
+            value={vault?.id ?? ''}
+            onChange={(event) => setVaultId(event.target.value)}
+          >
+            {vaults.map((entry) => (
+              <MenuItem key={entry.id} value={entry.id}>
+                {entry.name} · {entry.protocol}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : null}
+        {vault ? (
+          <Alert severity="info">
+            {vault.name} · {vault.protocol} · {apyLabel(vault.apy_bps)} observed{' '}
+            {new Date(vault.apy_observed_at).toLocaleString()}
+            {vault.available_liquidity_usd
+              ? ` · ${vault.available_liquidity_usd} USD withdrawable liquidity`
+              : ''}
+          </Alert>
+        ) : (
+          <Alert severity="warning">No Earn vault is configured for this environment.</Alert>
+        )}
+        {position ? (
+          <Typography>
+            Position {position.balance} {position.asset} (principal {position.principal}, yield{' '}
+            {position.yield_amount})
+          </Typography>
+        ) : (
+          <Typography color="text.secondary">No open position in this vault yet.</Typography>
+        )}
+        <AmountField label="Amount (USDC)" value={amount} onChange={setAmount} />
+        <Stack direction="row" spacing={1} flexWrap="wrap">
+          <Button
+            variant="contained"
+            onClick={() => void submit('deposit')}
+            disabled={busy || !canMoveMoney || !vault || !isValidAmount(amount)}
+          >
+            {busy ? <CircularProgress size={18} /> : 'Deposit'}
+          </Button>
+          <Button
+            variant="outlined"
+            onClick={() => void submit('withdraw')}
+            disabled={busy || !canMoveMoney || !vault || !isValidAmount(amount)}
+          >
+            Withdraw
+          </Button>
+          <Button variant="text" onClick={() => void onClaim()} disabled={busy || !canMoveMoney || !vault}>
+            Claim incentives
+          </Button>
+        </Stack>
+      </QueryState>
     </Stack>
   );
 }
