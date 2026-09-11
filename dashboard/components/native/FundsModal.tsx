@@ -25,6 +25,7 @@ import { preferAccountWallet } from '@/lib/wallets';
 import { ConnectBankButton } from './ConnectBankButton';
 import { useNativeUi } from './NativeUiContext';
 import { PrivyFundingPanel } from './PrivyFundingPanel';
+import { RailPicker } from './RailPicker';
 
 const TILES = [
   { id: 'receive' as const, label: 'Receive', icon: AccountBalanceWalletIcon },
@@ -58,7 +59,7 @@ export function FundsModal() {
 
   return (
     <>
-      <Dialog open={fundsOpen} onClose={closeFunds} maxWidth="sm" fullWidth>
+      <Dialog open={fundsOpen} onClose={closeFunds} maxWidth="md" fullWidth>
         <Box sx={{ p: 2, minHeight: 280 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
             <Typography variant="h6">{FUNDS_TITLES[fundsView] ?? 'Funds'}</Typography>
@@ -184,6 +185,7 @@ export function FundsModal() {
 
           {fundsView === 'add-money' || fundsView === 'cash-out' ? (
             <Stack spacing={2}>
+              <RailPicker direction={fundsView === 'cash-out' ? 'offramp' : 'onramp'} />
               <PrivyFundingPanel direction={fundsView === 'cash-out' ? 'off_ramp' : 'on_ramp'} />
               <Button variant="text" onClick={() => openFunds('selection')}>
                 Back

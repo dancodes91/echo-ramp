@@ -8,6 +8,8 @@ import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { accountsRepo } from '../db/repositories/accounts.repo.js';
 import { railOrdersRepo } from '../db/repositories/rail-orders.repo.js';
 import { formatMoney } from '../domain/money.js';
+import { railActivityLabel } from '../domain/hub-catalog.js';
+import { getProviderDescriptor } from '../adapters/registry.js';
 import { MovementDirection } from '../types/index.js';
 
 export type ActivityKind = 'transfer' | 'order' | 'bank_link' | 'wallet' | 'rail_order';
@@ -130,17 +132,18 @@ export class ActivityService {
 
     for (const rail of railOrders) {
       const inbound = rail.direction === MovementDirection.FiatToCrypto;
+      const label = railActivityLabel(rail.provider, rail.corridor, rail.fiat.asset);
       items.push({
         id: `rail:${rail.id}`,
         kind: 'rail_order',
-        title: inbound ? `Africa on-ramp · ${rail.fiat.asset}` : `Africa off-ramp · ${rail.fiat.asset}`,
-        amount: inbound ? formatMoney(rail.crypto) : formatMoney(rail.crypto),
-        asset: rail.asset,
+        title: inbound ? `On-ramp · ${label}` : `Off-ramp · ${label}`,
+        amount: inbound ? formatMoney(rail.fiat) : formatMoney(rail.crypto),
+        asset: inbound ? rail.fiat.asset : rail.asset,
         direction: inbound ? 'in' : 'out',
         status: rail.status,
         created_at: rail.createdAt.toISOString(),
         reference: rail.providerRef ?? rail.externalReference,
-        counterparty_label: rail.provider,
+        counterparty_label: getProviderDescriptor(rail.provider)?.displayName ?? rail.provider,
         explorer_url: null,
       });
     }

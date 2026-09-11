@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { ConnectBankButton } from '@/components/native/ConnectBankButton';
+import { RailPicker } from '@/components/native/RailPicker';
 import { DetailCopyRow, DetailSheet } from '@/components/native/DetailSheet';
 import { EmptyState, MoneyHero } from '@/components/native/MoneyHero';
 import { PageHeader } from '@/components/native/PageHeader';
@@ -65,6 +66,15 @@ export default function CashPage() {
       />
 
       <PendingBusinessPanel />
+
+      <Card>
+        <CardContent>
+          <Typography variant="h6" sx={{ mb: 1 }}>
+            Choose a rail
+          </Typography>
+          <RailPicker direction="onramp" />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardContent>

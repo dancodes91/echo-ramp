@@ -34,6 +34,16 @@ export class ProviderConnectionsRepository {
     return result.rows.map(mapProviderConnection);
   }
 
+  async listByAccountId(accountId: string): Promise<ProviderConnection[]> {
+    const result = await query(
+      `SELECT * FROM provider_connections
+       WHERE account_id = $1
+       ORDER BY created_at ASC`,
+      [accountId],
+    );
+    return result.rows.map(mapProviderConnection);
+  }
+
   async upsert(input: {
     accountId: string;
     provider: string;
@@ -42,6 +52,7 @@ export class ProviderConnectionsRepository {
     status: ProviderConnectionStatus;
     verificationStatus: VerificationStatus;
     providerStatus?: string | null;
+    feeBand?: string | null;
     metadata?: Record<string, unknown>;
     connectedAt?: Date | null;
     failureReason?: string | null;
@@ -49,15 +60,16 @@ export class ProviderConnectionsRepository {
     const result = await query(
       `INSERT INTO provider_connections (
          account_id, provider, capability, external_ref, status,
-         verification_status, provider_status, metadata, connected_at, failure_reason
+         verification_status, provider_status, fee_band, metadata, connected_at, failure_reason
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)
        ON CONFLICT (account_id, provider, capability)
        DO UPDATE SET
          external_ref = COALESCE(EXCLUDED.external_ref, provider_connections.external_ref),
          status = EXCLUDED.status,
          verification_status = EXCLUDED.verification_status,
          provider_status = EXCLUDED.provider_status,
+         fee_band = COALESCE(EXCLUDED.fee_band, provider_connections.fee_band),
          metadata = EXCLUDED.metadata,
          connected_at = COALESCE(provider_connections.connected_at, EXCLUDED.connected_at),
          failure_reason = EXCLUDED.failure_reason,
@@ -71,6 +83,7 @@ export class ProviderConnectionsRepository {
         input.status,
         input.verificationStatus,
         input.providerStatus ?? null,
+        input.feeBand ?? null,
         JSON.stringify(input.metadata ?? {}),
         input.connectedAt ?? null,
         input.failureReason ?? null,

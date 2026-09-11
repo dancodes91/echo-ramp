@@ -23,13 +23,19 @@ import {
   honeycoinUptimeQuerySchema,
   offrampOrderSchema,
   offrampQuoteSchema,
+  connectionOpenSchema,
   onrampOrderSchema,
   onrampQuoteSchema,
+  railOrderCreateSchema,
   railOrderParamsSchema,
+  railPickerQuerySchema,
+  railQuoteSchema,
 } from '../../schemas/rail.schema.js';
-import { MovementDirection } from '../../types/index.js';
+import { MovementDirection, ProviderCapability } from '../../types/index.js';
 import { aveniaKycService, type AveniaKycView } from '../../services/avenia-kyc.service.js';
+import { connectionService } from '../../services/connection.service.js';
 import { onmetaKycService, type OnmetaKycView } from '../../services/onmeta-kyc.service.js';
+import { railPickerService } from '../../services/rail-picker.service.js';
 import { railService } from '../../services/rail.service.js';
 
 function principal(request: FastifyRequest) {
@@ -40,6 +46,101 @@ function principal(request: FastifyRequest) {
 }
 
 export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
+  app.get('/:accountId/connections', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const connections = await connectionService.list(actor.userId, accountId);
+    return reply.status(200).send({ connections });
+  });
+
+  app.post('/:accountId/connections', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(connectionOpenSchema, request.body ?? {});
+    const connection = await connectionService.open({
+      userId: actor.userId,
+      accountId,
+      provider: body.provider,
+      capability: body.capability as ProviderCapability,
+      email: body.email,
+      redirectUrl: body.redirect_url,
+    });
+    return reply.status(201).send(connection);
+  });
+
+  app.get('/:accountId/rails', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const query = parseQuery(railPickerQuerySchema, request.query);
+    const rails = await railPickerService.listOptions({
+      userId: actor.userId,
+      accountId,
+      direction:
+        query.direction === 'onramp' ? MovementDirection.FiatToCrypto : MovementDirection.CryptoToFiat,
+      amount: query.amount,
+      fiatCurrency: query.fiat_currency,
+      asset: query.asset,
+    });
+    return reply.status(200).send({ rails, auto_routed: false });
+  });
+
+  app.post('/:accountId/rails/quote', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(railQuoteSchema, request.body ?? {});
+    const fiatCurrency =
+      body.fiat_currency ??
+      (body.provider === 'avenia' ? 'BRL' : body.provider === 'onmeta' ? 'INR' : undefined);
+    if (!fiatCurrency) {
+      return reply.status(422).send({
+        error: { code: 'fiat_currency_required', message: 'Honeycoin quotes require fiat_currency' },
+      });
+    }
+    const quote = await railService.quote({
+      userId: actor.userId,
+      accountId,
+      provider: body.provider,
+      direction:
+        body.direction === 'onramp' ? MovementDirection.FiatToCrypto : MovementDirection.CryptoToFiat,
+      fiatCurrency,
+      amount: body.amount,
+      method: body.method,
+      countryCode: body.country_code,
+      asset: body.asset,
+    });
+    return reply.status(200).send(quote);
+  });
+
+  app.post('/:accountId/rails/orders', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(railOrderCreateSchema, request.body ?? {});
+    const order = await railService.createOrder({
+      userId: actor.userId,
+      accountId,
+      quoteId: body.quote_id,
+      idempotencyKey: body.idempotency_key,
+    });
+    return reply.status(201).send(order);
+  });
+
+  app.get('/:accountId/rails/orders', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const orders = await railService.listOrders({
+      userId: actor.userId,
+      accountId,
+    });
+    return reply.status(200).send({ orders });
+  });
+
+  app.get('/:accountId/rails/orders/:orderId', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, orderId } = parseParams(railOrderParamsSchema, request.params);
+    const order = await railService.getOrder({ userId: actor.userId, accountId, orderId });
+    return reply.status(200).send(order);
+  });
+
   app.post('/:accountId/onramp/quote', async (request, reply) => {
     const actor = principal(request);
     const { accountId } = parseParams(accountIdParamsSchema, request.params);
@@ -47,6 +148,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const quote = await railService.quote({
       userId: actor.userId,
       accountId,
+      provider: body.provider,
       direction: MovementDirection.FiatToCrypto,
       fiatCurrency: body.fiat_currency,
       amount: body.amount,
@@ -104,6 +206,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const quote = await railService.quote({
       userId: actor.userId,
       accountId,
+      provider: body.provider,
       direction: MovementDirection.CryptoToFiat,
       fiatCurrency: body.fiat_currency,
       amount: body.amount,

@@ -407,6 +407,106 @@ export function listPlatformActivity(token: string) {
   return clientApi<{ items: PlatformActivityItem[] }>(token, '/v1/client/activity');
 }
 
+export interface PlatformConnection {
+  provider: string;
+  display_name: string;
+  capability: string;
+  region: string;
+  status: string;
+  verification_status: string;
+  provider_status: string | null;
+  fee_band: string;
+  settlement_hint: string;
+  href: string;
+  description: string;
+  enabled: boolean;
+  configured: boolean;
+  outstanding_requirements: string[];
+}
+
+export interface PlatformRailOption {
+  provider: string;
+  display_name: string;
+  region: string;
+  capability: string;
+  selectable: boolean;
+  blocker: string | null;
+  fee_band: string;
+  settlement_hint: string;
+  href: string;
+  default_fiat: string | null;
+  connection_status: string;
+  verification_status: string;
+  quote: PlatformRailQuote | null;
+  quote_error: string | null;
+  uptime: {
+    currency: string;
+    overall_status: string;
+    collection_status: string | null;
+    payout_status: string | null;
+  } | null;
+  limits: {
+    user_limit: string | null;
+    remaining_amount: string | null;
+    note: string | null;
+  } | null;
+}
+
+export function listPlatformConnections(token: string, accountId: string) {
+  return clientApi<{ connections: PlatformConnection[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/connections`,
+  );
+}
+
+export function openPlatformConnection(
+  token: string,
+  accountId: string,
+  input: { provider: string; capability: string; email?: string },
+) {
+  return clientApi<PlatformConnection>(token, `/v1/client/accounts/${accountId}/connections`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function listPlatformRails(
+  token: string,
+  accountId: string,
+  input: { direction: 'onramp' | 'offramp'; amount?: string; fiat_currency?: string; asset?: string },
+) {
+  const params = new URLSearchParams({ direction: input.direction });
+  if (input.amount) {
+    params.set('amount', input.amount);
+  }
+  if (input.fiat_currency) {
+    params.set('fiat_currency', input.fiat_currency);
+  }
+  if (input.asset) {
+    params.set('asset', input.asset);
+  }
+  return clientApi<{ rails: PlatformRailOption[]; auto_routed: false }>(
+    token,
+    `/v1/client/accounts/${accountId}/rails?${params.toString()}`,
+  );
+}
+
+export function quotePlatformRail(
+  token: string,
+  accountId: string,
+  input: {
+    provider: 'honeycoin' | 'avenia' | 'onmeta';
+    direction: 'onramp' | 'offramp';
+    amount: string;
+    fiat_currency?: string;
+  },
+) {
+  return clientApi<PlatformRailQuote>(token, `/v1/client/accounts/${accountId}/rails/quote`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export function initiatePlatformTransfer(
   token: string,
   input: { source_wallet_id: string; destination_wallet_id: string; amount: string },

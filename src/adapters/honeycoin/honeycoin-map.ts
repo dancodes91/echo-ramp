@@ -68,8 +68,12 @@ export function fiatDecimals(_currency: string): number {
   return FIAT_DECIMALS;
 }
 
+export function honeycoinPublishedCountry(currency: string): string | null {
+  return CURRENCY_COUNTRY[currency.trim().toUpperCase()] ?? null;
+}
+
 export function countryForCurrency(currency: string): string {
-  const country = CURRENCY_COUNTRY[currency.trim().toUpperCase()];
+  const country = honeycoinPublishedCountry(currency);
   if (!country) {
     throw new AdapterError(
       `Honeycoin does not publish a country for ${currency}`,

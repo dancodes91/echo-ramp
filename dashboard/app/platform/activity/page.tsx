@@ -11,12 +11,13 @@ import { usePlatform } from '@/components/platform/PlatformProvider';
 import { listPlatformActivity, type PlatformActivityItem } from '@/lib/platformApi';
 
 type DirectionTab = 'all' | 'in' | 'out';
-type KindFilter = 'all' | 'transfer' | 'order' | 'bank_link' | 'wallet';
+type KindFilter = 'all' | 'transfer' | 'order' | 'rail_order' | 'bank_link' | 'wallet';
 
 const KIND_LABELS: Record<KindFilter, string> = {
   all: 'All types',
   transfer: 'Transfer',
-  order: 'Ramp',
+  order: 'Legacy ramp',
+  rail_order: 'Corridor',
   bank_link: 'Bank',
   wallet: 'Wallet',
 };

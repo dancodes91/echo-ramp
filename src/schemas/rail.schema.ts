@@ -2,12 +2,16 @@ import { z } from 'zod';
 
 const decimalAmount = z.string().regex(/^\d+(\.\d+)?$/, 'Amount must be a plain decimal string');
 
+const railProviderId = z.enum(['honeycoin', 'avenia', 'onmeta']);
+
 export const onrampQuoteSchema = z.object({
   fiat_currency: z.string().trim().min(3).max(3),
   amount: decimalAmount,
   method: z.enum(['momo', 'bank', 'opay']).optional(),
   country_code: z.string().trim().length(2).optional(),
   asset: z.string().trim().min(3).max(16).optional(),
+  /** Required on `/rails/quote`. Legacy `/onramp/quote` still defaults to Honeycoin. */
+  provider: railProviderId.optional(),
 });
 
 export const offrampQuoteSchema = z.object({
@@ -16,6 +20,36 @@ export const offrampQuoteSchema = z.object({
   method: z.enum(['momo', 'bank', 'paybill', 'till']).optional(),
   country_code: z.string().trim().length(2).optional(),
   asset: z.string().trim().min(3).max(16).optional(),
+  provider: railProviderId.optional(),
+});
+
+export const railQuoteSchema = z.object({
+  provider: railProviderId,
+  direction: z.enum(['onramp', 'offramp']),
+  amount: decimalAmount,
+  fiat_currency: z.string().trim().min(3).max(8).optional(),
+  method: z.string().trim().min(1).max(32).optional(),
+  country_code: z.string().trim().length(2).optional(),
+  asset: z.string().trim().min(3).max(16).optional(),
+});
+
+export const railPickerQuerySchema = z.object({
+  direction: z.enum(['onramp', 'offramp']),
+  amount: decimalAmount.optional(),
+  fiat_currency: z.string().trim().min(3).max(8).optional(),
+  asset: z.string().trim().min(3).max(16).optional(),
+});
+
+export const railOrderCreateSchema = z.object({
+  quote_id: z.string().uuid(),
+  idempotency_key: z.string().uuid(),
+});
+
+export const connectionOpenSchema = z.object({
+  provider: z.string().trim().min(2).max(32),
+  capability: z.enum(['wallet', 'kyc', 'fiat_in', 'fiat_out', 'bank_account', 'swap', 'earn']),
+  email: z.string().trim().email().max(254).optional(),
+  redirect_url: z.string().url().optional(),
 });
 
 export const onrampOrderSchema = z.object({
