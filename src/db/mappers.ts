@@ -283,6 +283,7 @@ export function mapLedgerEvent(row: QueryResultRow): LedgerEvent {
     transferId: row.transfer_id ?? null,
     chainTransactionId: row.chain_transaction_id ?? null,
     walletActionId: row.wallet_action_id ?? null,
+    railOrderId: row.rail_order_id ?? null,
     eventType: row.event_type,
     asset: row.asset,
     amount: row.amount,

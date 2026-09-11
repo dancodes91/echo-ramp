@@ -70,11 +70,13 @@ function defaultJobOptions(queueName: QueueName): JobsOptions {
     queueName === 'bcb-deposit' ||
     queueName === 'inbound-sumsub' ||
     queueName === 'inbound-privy' ||
+    queueName === 'inbound-honeycoin' ||
     queueName === 'inbound-bank-aggregator' ||
     queueName === 'inbound-lydiam' ||
     queueName === 'transfer-confirm' ||
     queueName === 'evm-confirm' ||
-    queueName === 'privy-action-poll'
+    queueName === 'privy-action-poll' ||
+    queueName === 'rail-order-poll'
   ) {
     return {
       attempts: 8,

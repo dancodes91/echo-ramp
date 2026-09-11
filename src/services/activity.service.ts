@@ -6,8 +6,11 @@ import { ordersRepo } from '../db/repositories/orders.repo.js';
 import { transfersRepo } from '../db/repositories/transfers.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { accountsRepo } from '../db/repositories/accounts.repo.js';
+import { railOrdersRepo } from '../db/repositories/rail-orders.repo.js';
+import { formatMoney } from '../domain/money.js';
+import { MovementDirection } from '../types/index.js';
 
-export type ActivityKind = 'transfer' | 'order' | 'bank_link' | 'wallet';
+export type ActivityKind = 'transfer' | 'order' | 'bank_link' | 'wallet' | 'rail_order';
 export type ActivityDirection = 'in' | 'out' | 'neutral';
 
 export interface ActivityItem {
@@ -36,11 +39,12 @@ export class ActivityService {
   async listForAccount(userId: string, accountId: string, limit = 50): Promise<ActivityItem[]> {
     await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
 
-    const [transfers, orders, bankLinks, wallets] = await Promise.all([
+    const [transfers, orders, bankLinks, wallets, railOrders] = await Promise.all([
       transfersRepo.findByAccountId(accountId, limit),
       ordersRepo.findByAccountId(accountId, limit),
       bankLinksRepo.findByAccountId(accountId),
       walletsRepo.findByAccountId(accountId),
+      railOrdersRepo.listByAccountId(accountId),
     ]);
 
     const counterpartAccountIds = new Set<string>();
@@ -120,6 +124,23 @@ export class ActivityService {
         created_at: (link.linkedAt ?? link.createdAt).toISOString(),
         reference: link.id,
         counterparty_label: link.institutionName,
+        explorer_url: null,
+      });
+    }
+
+    for (const rail of railOrders) {
+      const inbound = rail.direction === MovementDirection.FiatToCrypto;
+      items.push({
+        id: `rail:${rail.id}`,
+        kind: 'rail_order',
+        title: inbound ? `Africa on-ramp · ${rail.fiat.asset}` : `Africa off-ramp · ${rail.fiat.asset}`,
+        amount: inbound ? formatMoney(rail.crypto) : formatMoney(rail.crypto),
+        asset: rail.asset,
+        direction: inbound ? 'in' : 'out',
+        status: rail.status,
+        created_at: rail.createdAt.toISOString(),
+        reference: rail.providerRef ?? rail.externalReference,
+        counterparty_label: rail.provider,
         explorer_url: null,
       });
     }

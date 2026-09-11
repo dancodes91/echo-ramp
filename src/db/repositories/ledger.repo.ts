@@ -9,13 +9,13 @@ export class LedgerRepository {
     const result = await query(
       `INSERT INTO ledger_events (
          session_id, user_id, integrator_id, account_id, order_id, transfer_id,
-         chain_transaction_id, wallet_action_id, event_type, asset, amount, amount_base,
+         chain_transaction_id, wallet_action_id, rail_order_id, event_type, asset, amount, amount_base,
          amount_decimals, direction, counterparty, reference_id, tx_hash,
          status, metadata
        )
        VALUES (
          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-         $11, $12, $13, $14, $15, $16, $17, $18, $19
+         $11, $12, $13, $14, $15, $16, $17, $18, $19, $20
        )
        RETURNING *`,
       [
@@ -27,6 +27,7 @@ export class LedgerRepository {
         input.transferId,
         input.chainTransactionId,
         input.walletActionId ?? null,
+        input.railOrderId ?? null,
         input.eventType,
         input.asset,
         input.amount,
@@ -41,6 +42,11 @@ export class LedgerRepository {
       ],
     );
     return mapLedgerEvent(result.rows[0]);
+  }
+
+  async findByRailOrderId(railOrderId: string): Promise<LedgerEvent | null> {
+    const result = await query('SELECT * FROM ledger_events WHERE rail_order_id = $1', [railOrderId]);
+    return result.rowCount === 0 ? null : mapLedgerEvent(result.rows[0]);
   }
 
   async findByWalletActionId(walletActionId: string): Promise<LedgerEvent | null> {

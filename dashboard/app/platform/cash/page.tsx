@@ -66,6 +66,22 @@ export default function CashPage() {
 
       <PendingBusinessPanel />
 
+      <Card>
+        <CardContent>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Box>
+              <Typography variant="h6">Africa corridor</Typography>
+              <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                Honeycoin mobile money and bank rails into USDC on Base
+              </Typography>
+            </Box>
+            <Button size="small" variant="outlined" component={Link} href="/platform/corridors">
+              Open corridor
+            </Button>
+          </Stack>
+        </CardContent>
+      </Card>
+
       {named ? (
         <MoneyHero
           label={`${named.currency} available`}

@@ -23,6 +23,7 @@ export interface AppendLedgerEventInput {
   transferId?: string | null;
   chainTransactionId?: string | null;
   walletActionId?: string | null;
+  railOrderId?: string | null;
   direction?: LedgerDirection | null;
   txHash?: string | null;
   status?: LedgerStatus;
@@ -52,6 +53,7 @@ export class LedgerService {
       transferId: input.transferId ?? null,
       chainTransactionId: input.chainTransactionId ?? null,
       walletActionId: input.walletActionId ?? null,
+      railOrderId: input.railOrderId ?? null,
       eventType: input.eventType,
       asset: input.asset,
       amount: input.amount,

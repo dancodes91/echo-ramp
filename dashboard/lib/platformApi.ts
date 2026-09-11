@@ -66,7 +66,7 @@ export interface PlatformSession {
 
 export interface PlatformActivityItem {
   id: string;
-  kind: 'transfer' | 'order' | 'bank_link' | 'wallet';
+  kind: 'transfer' | 'order' | 'bank_link' | 'wallet' | 'rail_order';
   title: string;
   amount: string | null;
   asset: string | null;
@@ -631,6 +631,165 @@ export function createPlatformEarnClaim(
     method: 'POST',
     body: JSON.stringify(input),
   });
+}
+
+export interface PlatformRailQuote {
+  id: string;
+  provider: string;
+  direction: string;
+  corridor: string;
+  fiat_amount: string;
+  fiat_currency: string;
+  fiat_decimals: number;
+  crypto_amount: string;
+  asset: string;
+  crypto_decimals: number;
+  chain: string;
+  rate_numerator: string;
+  rate_denominator: string;
+  expires_at: string;
+  status: string;
+}
+
+export interface PlatformRailOrder {
+  id: string;
+  quote_id: string | null;
+  provider: string;
+  direction: string;
+  corridor: string;
+  fiat_amount: string;
+  fiat_currency: string;
+  crypto_amount: string;
+  asset: string;
+  chain: string;
+  status: string;
+  provider_status: string | null;
+  provider_ref: string | null;
+  external_reference: string;
+  instruction: Record<string, unknown>;
+  refund_tx_hash: string | null;
+  failure_reason: string | null;
+  expires_at: string | null;
+  created_at: string;
+  confirmed_at: string | null;
+}
+
+export interface PlatformHoneycoinBank {
+  code: string;
+  name: string;
+}
+
+export interface PlatformHoneycoinOperator {
+  id: string;
+  name: string;
+  currency: string | null;
+  country: string | null;
+}
+
+export function quotePlatformOnramp(
+  token: string,
+  accountId: string,
+  input: {
+    fiat_currency: string;
+    amount: string;
+    method?: 'momo' | 'bank' | 'opay';
+    country_code?: string;
+  },
+) {
+  return clientApi<PlatformRailQuote>(token, `/v1/client/accounts/${accountId}/onramp/quote`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function createPlatformOnrampOrder(
+  token: string,
+  accountId: string,
+  input: {
+    quote_id: string;
+    idempotency_key: string;
+    charge_details?: {
+      phone_number?: string;
+      momo_operator_id?: string;
+      email?: string;
+    };
+  },
+) {
+  return clientApi<PlatformRailOrder>(token, `/v1/client/accounts/${accountId}/onramp/orders`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function quotePlatformOfframp(
+  token: string,
+  accountId: string,
+  input: {
+    fiat_currency: string;
+    amount: string;
+    method?: 'momo' | 'bank' | 'paybill' | 'till';
+    country_code?: string;
+  },
+) {
+  return clientApi<PlatformRailQuote>(token, `/v1/client/accounts/${accountId}/offramp/quote`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function createPlatformOfframpOrder(
+  token: string,
+  accountId: string,
+  input: {
+    quote_id: string;
+    idempotency_key: string;
+    payout_method: {
+      account_name: string;
+      account_number: string;
+      code?: string;
+      business_number?: string;
+    };
+  },
+) {
+  return clientApi<PlatformRailOrder>(token, `/v1/client/accounts/${accountId}/offramp/orders`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function getPlatformRailOrder(
+  token: string,
+  accountId: string,
+  direction: 'onramp' | 'offramp',
+  orderId: string,
+) {
+  return clientApi<PlatformRailOrder>(
+    token,
+    `/v1/client/accounts/${accountId}/${direction}/orders/${orderId}`,
+  );
+}
+
+export function listHoneycoinBanks(token: string, accountId: string, country: string) {
+  return clientApi<{ banks: PlatformHoneycoinBank[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/honeycoin/banks?country=${encodeURIComponent(country)}`,
+  );
+}
+
+export function listHoneycoinOperators(token: string, accountId: string, currency?: string) {
+  const query = currency ? `?currency=${encodeURIComponent(currency)}` : '';
+  return clientApi<{ operators: PlatformHoneycoinOperator[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/honeycoin/momo-operators${query}`,
+  );
+}
+
+export function listHoneycoinUptime(token: string, accountId: string, currency?: string) {
+  const query = currency ? `?currency=${encodeURIComponent(currency)}` : '';
+  return clientApi<{ currencies: Array<{ currency: string; overallStatus: string }> }>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/honeycoin/uptime${query}`,
+  );
 }
 
 export function shortAddress(value: string, size = 6): string {

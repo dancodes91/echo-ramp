@@ -353,6 +353,7 @@ export interface LedgerEvent {
   transferId: string | null;
   chainTransactionId: string | null;
   walletActionId?: string | null;
+  railOrderId?: string | null;
   eventType: LedgerEventType;
   asset: string;
   amount: string;

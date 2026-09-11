@@ -4,11 +4,13 @@ export const QUEUE_NAMES = {
   ORDER_STATUS: 'order-status',
   INBOUND_SUMSUB: 'inbound-sumsub',
   INBOUND_PRIVY: 'inbound-privy',
+  INBOUND_HONEYCOIN: 'inbound-honeycoin',
   INBOUND_BANK: 'inbound-bank-aggregator',
   INBOUND_LYDIAM: 'inbound-lydiam',
   TRANSFER_CONFIRM: 'transfer-confirm',
   EVM_CONFIRM: 'evm-confirm',
   PRIVY_ACTION_POLL: 'privy-action-poll',
+  RAIL_ORDER_POLL: 'rail-order-poll',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
@@ -46,6 +48,11 @@ export interface PrivyActionPollJob {
   attempt?: number;
 }
 
+export interface RailOrderPollJob {
+  railOrderId: string;
+  attempt?: number;
+}
+
 export type QueueJobPayload =
   | WebhookDeliveryJob
   | InboxJob
@@ -53,4 +60,5 @@ export type QueueJobPayload =
   | OrderStatusJob
   | TransferConfirmJob
   | EvmConfirmJob
-  | PrivyActionPollJob;
+  | PrivyActionPollJob
+  | RailOrderPollJob;

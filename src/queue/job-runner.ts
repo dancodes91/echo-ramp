@@ -24,6 +24,11 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
       await processPrivyInbox((payload as { inboxId: string }).inboxId);
       break;
     }
+    case 'inbound-honeycoin': {
+      const { processHoneycoinInbox } = await import('../services/honeycoin-webhook.service.js');
+      await processHoneycoinInbox((payload as { inboxId: string }).inboxId);
+      break;
+    }
     case 'inbound-bank-aggregator': {
       const { processBankAggregatorInbox } = await import(
         '../services/bank-aggregator-webhook.service.js'
@@ -63,6 +68,15 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
       );
       await processPrivyActionPoll(
         payload as { walletActionId: string; attempt?: number },
+      );
+      break;
+    }
+    case 'rail-order-poll': {
+      const { processRailOrderPoll } = await import(
+        './processors/rail-order-poll.processor.js'
+      );
+      await processRailOrderPoll(
+        payload as { railOrderId: string; attempt?: number },
       );
       break;
     }
