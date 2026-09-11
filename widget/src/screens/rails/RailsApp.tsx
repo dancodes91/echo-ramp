@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiClient } from '../../api/client.js';
-import type { RailOption } from '../../api/rails-types.js';
+import type { RailOption, RailOrder, SettlementDestination } from '../../api/rails-types.js';
 import { emitWidgetEvent } from '../../bridge/post-message.js';
 import { Alert, Button, Card, Stepper } from '../../components/ui.js';
 import { sessionDirectionToRail } from '../../lib/journey.js';
 import { isPrivyConfigured } from '../../lib/privy/env.js';
 import { useEchoPrivyWallet } from '../../lib/privy/useEchoPrivyWallet.js';
+import { settlementEventDetail } from '../../lib/settlement.js';
 import type { InitMessage, RailsStep } from '../../types.js';
 import { AveniaScreen } from './AveniaScreen.js';
+import { ForwardHopCard } from './ForwardHopCard.js';
 import { HoneycoinScreen } from './HoneycoinScreen.js';
 import { OnMetaScreen } from './OnMetaScreen.js';
 import { PrivyFundingScreen } from './PrivyFundingScreen.js';
 import { RailPickerScreen } from './RailPickerScreen.js';
+import { SettlementBanner } from './SettlementBanner.js';
 
 export function RailsApp({
   api,
@@ -29,7 +32,55 @@ export function RailsApp({
   const direction = sessionDirectionToRail(init.direction);
   const [rail, setRail] = useState<RailOption | null>(null);
   const [walletLinked, setWalletLinked] = useState(!isPrivyConfigured());
+  const [settlement, setSettlement] = useState<SettlementDestination | null>(null);
+  const [privyAddress, setPrivyAddress] = useState<string | null>(null);
+  const [forwardOrder, setForwardOrder] = useState<{ amount: string; confirmed: boolean } | null>(null);
+  const handleOrder = useCallback((order: RailOrder) => {
+    setForwardOrder({
+      amount: order.crypto_amount,
+      confirmed: order.status === 'confirmed',
+    });
+  }, []);
   const step: RailsStep = rail ? 'pay' : walletLinked ? 'rail' : 'wallet';
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        let next = await api.getSettlementDestination(accountId);
+        if (
+          authMode === 'privy' &&
+          init.settlement?.destinationAddress &&
+          next.source === 'none'
+        ) {
+          next = await api.bindSettlementDestination(accountId, {
+            on_ramp_mode: init.settlement.onRampMode ?? 'straight_through',
+            destination_address: init.settlement.destinationAddress,
+            destination_memo: init.settlement.destinationMemo ?? null,
+          });
+        }
+        const wallets = await api.listAccountWallets(accountId);
+        const privy = wallets.wallets.find((wallet) => wallet.address.startsWith('0x'));
+        if (cancelled) {
+          return;
+        }
+        setSettlement(next);
+        setPrivyAddress(privy?.address ?? null);
+        emitWidgetEvent({
+          type: 'ready',
+          sessionId,
+          detail: { settlement: settlementEventDetail(next) },
+        });
+      } catch {
+        if (!cancelled) {
+          emitWidgetEvent({ type: 'ready', sessionId });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, accountId, authMode, init.settlement, sessionId]);
 
   useEffect(() => {
     emitWidgetEvent({
@@ -39,10 +90,6 @@ export function RailsApp({
       detail: { provider: rail?.provider },
     });
   }, [rail, sessionId, walletLinked]);
-
-  useEffect(() => {
-    emitWidgetEvent({ type: 'ready', sessionId });
-  }, [sessionId]);
 
   return (
     <>
@@ -55,6 +102,14 @@ export function RailsApp({
         ]}
         currentId={step}
       />
+      {rail?.provider === 'privy' ? (
+        <Alert variant="info">
+          Privy Bridge and card still credit your Privy wallet. Honeycoin, Avenia, and OnMeta can
+          land USDC on the host exchange address.
+        </Alert>
+      ) : (
+        <SettlementBanner direction={direction} settlement={settlement} privyAddress={privyAddress} />
+      )}
       {isPrivyConfigured() ? (
         <PrivyBindCard
           api={api}
@@ -79,7 +134,13 @@ export function RailsApp({
       ) : (
         <div>
           <p>
-            <Button variant="secondary" onClick={() => setRail(null)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setRail(null);
+                setForwardOrder(null);
+              }}
+            >
               Choose a different rail
             </Button>
           </p>
@@ -87,13 +148,41 @@ export function RailsApp({
             <PrivyFundingScreen api={api} accountId={accountId} direction={direction} />
           ) : null}
           {rail.provider === 'honeycoin' ? (
-            <HoneycoinScreen api={api} accountId={accountId} direction={direction} />
+            <HoneycoinScreen
+              api={api}
+              accountId={accountId}
+              direction={direction}
+              settlementDetail={settlementEventDetail(settlement)}
+              onOrder={handleOrder}
+            />
           ) : null}
           {rail.provider === 'avenia' ? (
-            <AveniaScreen api={api} accountId={accountId} direction={direction} />
+            <AveniaScreen
+              api={api}
+              accountId={accountId}
+              direction={direction}
+              settlementDetail={settlementEventDetail(settlement)}
+              onOrder={handleOrder}
+            />
           ) : null}
           {rail.provider === 'onmeta' ? (
-            <OnMetaScreen api={api} accountId={accountId} direction={direction} />
+            <OnMetaScreen
+              api={api}
+              accountId={accountId}
+              direction={direction}
+              settlementDetail={settlementEventDetail(settlement)}
+              onOrder={handleOrder}
+            />
+          ) : null}
+          {direction === 'onramp' &&
+          settlement?.on_ramp_mode === 'privy_then_forward' &&
+          settlement.destination_address &&
+          forwardOrder?.confirmed ? (
+            <ForwardHopCard
+              destinationAddress={settlement.destination_address}
+              amount={forwardOrder.amount}
+              enabled
+            />
           ) : null}
         </div>
       )}

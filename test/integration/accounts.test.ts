@@ -373,4 +373,59 @@ describe('UBO accounts and access', () => {
     const body = activity.json() as { items: Array<{ kind: string; title: string }> };
     expect(body.items.some((item) => item.kind === 'wallet')).toBe(true);
   });
+
+  it('saves an Echo KYB pack without Sumsub', async () => {
+    const created = await createSession('cust_kyb_pack');
+    const listed = await app.inject({
+      method: 'GET',
+      url: '/v1/client/accounts',
+      headers: { authorization: `Bearer ${created.client_token}` },
+    });
+    const accountId = (listed.json().accounts as Array<{ account_id: string }>)[0]!.account_id;
+
+    const draft = await app.inject({
+      method: 'PUT',
+      url: `/v1/client/accounts/${accountId}/kyb-pack`,
+      headers: {
+        authorization: `Bearer ${created.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: { pack: { legalBusinessName: 'Echo Draft Ltd', contactEmail: 'ops@example.com' } },
+    });
+    expect(draft.statusCode).toBe(200);
+    expect(draft.json().status).toBe('draft');
+    expect(draft.json().pack.contactEmail).toBe('ops@example.com');
+
+    const submit = await app.inject({
+      method: 'PUT',
+      url: `/v1/client/accounts/${accountId}/kyb-pack`,
+      headers: {
+        authorization: `Bearer ${created.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        submit: true,
+        pack: {
+          legalBusinessName: 'Echo Draft Ltd',
+          businessRegistrationNumber: '12345678',
+          countryOfRegistration: 'GB',
+          registeredAddress: {
+            country: 'GB',
+            city: 'London',
+            addressLine1: '1 Test Street',
+            postcode: 'EC1A 1BB',
+          },
+          directors: [{ name: 'Ada Lovelace', email: 'ada@example.com' }],
+          beneficialOwners: [
+            { name: 'Ada Lovelace', email: 'ada@example.com', ownershipPercentage: '100' },
+          ],
+          contactEmail: 'ops@example.com',
+          businessActivityDescription: 'Treasury',
+          acceptTerms: true,
+        },
+      },
+    });
+    expect(submit.statusCode).toBe(200);
+    expect(submit.json().status).toBe('submitted');
+  });
 });

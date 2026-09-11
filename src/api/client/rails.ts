@@ -118,6 +118,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const order = await railService.createOrder({
       userId: actor.userId,
       accountId,
+      sessionId: actor.sessionId,
       quoteId: body.quote_id,
       idempotencyKey: body.idempotency_key,
     });
@@ -166,6 +167,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const order = await railService.createOrder({
       userId: actor.userId,
       accountId,
+      sessionId: actor.sessionId,
       quoteId: body.quote_id,
       idempotencyKey: body.idempotency_key,
       chargeDetails: body.charge_details
@@ -224,6 +226,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const order = await railService.createOrder({
       userId: actor.userId,
       accountId,
+      sessionId: actor.sessionId,
       quoteId: body.quote_id,
       idempotencyKey: body.idempotency_key,
       payoutMethod: {
@@ -367,6 +370,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const order = await railService.createOrder({
       userId: actor.userId,
       accountId,
+      sessionId: actor.sessionId,
       quoteId: body.quote_id,
       idempotencyKey: body.idempotency_key,
       pixDestination,
@@ -477,6 +481,7 @@ export const clientRailRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     const order = await railService.createOrder({
       userId: actor.userId,
       accountId,
+      sessionId: actor.sessionId,
       quoteId: body.quote_id,
       idempotencyKey: body.idempotency_key,
       paymentMode: body.payment_mode,

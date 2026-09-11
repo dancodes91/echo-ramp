@@ -172,6 +172,45 @@ export function listPlatformWallets(token: string, accountId: string) {
   return clientApi<{ wallets: PlatformWallet[] }>(token, `/v1/client/accounts/${accountId}/wallets`);
 }
 
+export interface PlatformSettlementDestination {
+  on_ramp_mode: 'straight_through' | 'privy_then_forward' | null;
+  destination_address: string | null;
+  destination_memo: string | null;
+  locked: boolean;
+  chain: string;
+  source: 'session' | 'account' | 'none';
+}
+
+export function getPlatformSettlement(token: string, accountId: string) {
+  return clientApi<PlatformSettlementDestination>(
+    token,
+    `/v1/client/accounts/${accountId}/settlement-destination`,
+  );
+}
+
+export interface PlatformKybPack {
+  account_id: string;
+  status: 'draft' | 'submitted';
+  pack: Record<string, unknown>;
+  submitted_at: string | null;
+  updated_at: string;
+}
+
+export function getPlatformKybPack(token: string, accountId: string) {
+  return clientApi<PlatformKybPack>(token, `/v1/client/accounts/${accountId}/kyb-pack`);
+}
+
+export function savePlatformKybPack(
+  token: string,
+  accountId: string,
+  input: { pack: Record<string, unknown>; submit?: boolean },
+) {
+  return clientApi<PlatformKybPack>(token, `/v1/client/accounts/${accountId}/kyb-pack`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
 export function listPlatformBankLinks(token: string, accountId: string) {
   return clientApi<{ bank_links: PlatformBankLink[] }>(
     token,
@@ -867,6 +906,8 @@ export interface PlatformRailOrder {
   expires_at: string | null;
   created_at: string;
   confirmed_at: string | null;
+  settlement_mode?: string | null;
+  settlement_address?: string | null;
 }
 
 export interface PlatformHoneycoinBank {

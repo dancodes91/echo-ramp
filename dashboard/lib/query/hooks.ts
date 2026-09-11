@@ -8,6 +8,8 @@ import {
   getKycStatus,
   getOnmetaKyc,
   getPlatformAccountVerification,
+  getPlatformKybPack,
+  getPlatformSettlement,
   getUnifiedRailOrder,
   listPlatformActivity,
   listPlatformBalances,
@@ -195,6 +197,26 @@ export function useOnmetaKyc() {
     queryFn: () => getOnmetaKyc(token!, accountId!),
     enabled: Boolean(token && accountId),
     refetchInterval: (query) => livePollInterval(query.state.data ? [query.state.data.status] : []),
+  });
+}
+
+export function useSettlementDestination() {
+  const { token, activeAccount } = usePlatform();
+  const accountId = activeAccount?.account_id ?? null;
+  return useQuery({
+    queryKey: queryKeys.settlement(accountId),
+    queryFn: () => getPlatformSettlement(token!, accountId!),
+    enabled: Boolean(token && accountId),
+  });
+}
+
+export function useKybPack() {
+  const { token, activeAccount } = usePlatform();
+  const accountId = activeAccount?.account_id ?? null;
+  return useQuery({
+    queryKey: queryKeys.kybPack(accountId),
+    queryFn: () => getPlatformKybPack(token!, accountId!),
+    enabled: Boolean(token && accountId),
   });
 }
 

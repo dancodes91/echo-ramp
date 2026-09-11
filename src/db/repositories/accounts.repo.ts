@@ -66,6 +66,20 @@ export class AccountsRepository {
     }));
   }
 
+  async updateSettlement(id: string, settlement: Record<string, unknown> | null): Promise<EchoAccount> {
+    const result = await query(
+      `UPDATE accounts
+       SET settlement = $2::jsonb, updated_at = NOW()
+       WHERE id = $1
+       RETURNING *`,
+      [id, settlement ? JSON.stringify(settlement) : null],
+    );
+    if (result.rowCount === 0) {
+      throw new Error(`Account not found: ${id}`);
+    }
+    return mapAccount(result.rows[0]);
+  }
+
   async updateStatus(id: string, status: AccountStatus): Promise<EchoAccount> {
     const result = await query(
       `UPDATE accounts

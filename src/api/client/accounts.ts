@@ -5,6 +5,8 @@ import { parseBody, parseParams } from '../../lib/validate.js';
 import { toWalletClientPayload } from '../../lib/session-response.js';
 import { accountIdParamsSchema } from '../../schemas/accounts.schema.js';
 import { verificationActionSchema } from '../../schemas/verification.schema.js';
+import { bindSettlementSchema } from '../../schemas/settlement.schema.js';
+import { upsertKybPackSchema } from '../../schemas/kyb-pack.schema.js';
 import {
   recordEvmTransferSchema,
   recordWalletFundingSchema,
@@ -22,6 +24,8 @@ import { fiatService } from '../../services/fiat.service.js';
 import { swapService } from '../../services/swap.service.js';
 import { walletTransferService } from '../../services/wallet-transfer.service.js';
 import { earnService } from '../../services/earn.service.js';
+import { settlementService } from '../../services/settlement.service.js';
+import { kybPackService } from '../../services/kyb-pack.service.js';
 import {
   createPayoutSchema,
   ensureDepositAccountSchema,
@@ -142,6 +146,56 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
         active: account.id === actor.accountId,
       })),
     });
+  });
+
+  app.get('/:accountId/settlement-destination', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const view = await settlementService.getView({
+      userId: actor.userId,
+      accountId,
+      sessionId: actor.sessionId,
+    });
+    return reply.status(200).send(view);
+  });
+
+  app.post('/:accountId/settlement-destination', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(bindSettlementSchema, request.body ?? {});
+    if (actor.sessionId) {
+      const view = await settlementService.assertSessionUnchanged({
+        sessionId: actor.sessionId,
+        body,
+      });
+      return reply.status(200).send(view);
+    }
+    const view = await settlementService.bindForPlatform({
+      userId: actor.userId,
+      accountId,
+      body,
+    });
+    return reply.status(200).send(view);
+  });
+
+  app.get('/:accountId/kyb-pack', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const view = await kybPackService.getView({ userId: actor.userId, accountId });
+    return reply.status(200).send(view);
+  });
+
+  app.put('/:accountId/kyb-pack', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(upsertKybPackSchema, request.body ?? {});
+    const view = await kybPackService.upsert({
+      userId: actor.userId,
+      accountId,
+      pack: body.pack,
+      submit: body.submit === true,
+    });
+    return reply.status(200).send(view);
   });
 
   app.get('/:accountId/wallets', async (request, reply) => {

@@ -25,4 +25,6 @@ export const queryKeys = {
     ['platform', 'verification', 'avenia', accountId] as const,
   onmetaKyc: (accountId: string | null) =>
     ['platform', 'verification', 'onmeta', accountId] as const,
+  settlement: (accountId: string | null) => ['platform', 'settlement', accountId] as const,
+  kybPack: (accountId: string | null) => ['platform', 'verification', 'kyb-pack', accountId] as const,
 };

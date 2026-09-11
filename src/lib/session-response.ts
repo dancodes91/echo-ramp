@@ -5,6 +5,11 @@ import {
   SessionSubStatus,
   UserWallet,
 } from '../types/index.js';
+import {
+  readStoredSettlement,
+  toPublicSettlementView,
+  type SettlementPublicView,
+} from '../domain/settlement.js';
 
 export function deriveRequiredActions(
   state: SessionState,
@@ -64,6 +69,7 @@ export interface CreateSessionApiResponse {
   sub_status: SessionSubStatus;
   required_actions: string[];
   created_at: string;
+  settlement: SettlementPublicView;
 }
 
 export interface SessionDetailApiResponse extends CreateSessionApiResponse {
@@ -156,6 +162,11 @@ export interface ClientSessionApiResponse extends SessionDetailApiResponse {
   active_order: SessionActiveOrderSummary | null;
 }
 
+export function settlementViewFromSession(session: EchoSession): SettlementPublicView {
+  const config = readStoredSettlement(session.metadata.settlement);
+  return toPublicSettlementView(config, config ? 'session' : 'none');
+}
+
 export function toCreateSessionResponse(
   session: EchoSession,
   clientToken: string,
@@ -168,6 +179,7 @@ export function toCreateSessionResponse(
     sub_status: session.subStatus ?? {},
     required_actions: deriveRequiredActions(session.state, session.direction, session.subStatus),
     created_at: session.createdAt.toISOString(),
+    settlement: settlementViewFromSession(session),
   };
 }
 

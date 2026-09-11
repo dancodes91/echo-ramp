@@ -134,6 +134,8 @@ function toRailOrderView(order: RailOrder) {
     failure_reason: order.failureReason,
     refund_tx_hash: order.refundTxHash,
     provider_ref: order.providerRef,
+    settlement_mode: order.settlementMode,
+    settlement_address: order.settlementAddress,
     created_at: order.createdAt.toISOString(),
     updated_at: order.updatedAt.toISOString(),
   };

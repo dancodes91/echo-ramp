@@ -25,6 +25,7 @@ import {
 } from '../types/index.js';
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
+import { kybPackService } from './kyb-pack.service.js';
 import type { VerificationSnapshot } from '../adapters/contracts/kyc.provider.js';
 import type { VerificationEvent } from '../adapters/contracts/common.js';
 
@@ -95,7 +96,8 @@ export class VerificationService {
 
   async initiateTerms(input: VerificationActionInput): Promise<AccountVerificationView> {
     const { account, subjectId, subjectType } = await this.requireSubject(input);
-    this.requireBusinessEmail(subjectType, input.email);
+    const email = input.email?.trim() || (await kybPackService.contactEmail(input.accountId)) || undefined;
+    this.requireBusinessEmail(subjectType, email);
     this.assertProviderReady();
     const adapter = getPrivyKycAdapter();
     const tos = await adapter.acceptTerms({
@@ -103,7 +105,7 @@ export class VerificationService {
       subjectType,
       acceptedAt: new Date(),
       ipAddress: input.ipAddress ?? null,
-      email: input.email,
+      email,
       businessName: input.businessName ?? account.displayName,
       idempotencyKey: `kyc-tos-${input.accountId}`,
     });
@@ -146,14 +148,15 @@ export class VerificationService {
 
   async startVerification(input: VerificationActionInput): Promise<AccountVerificationView> {
     const { account, subjectId, subjectType } = await this.requireSubject(input);
-    this.requireBusinessEmail(subjectType, input.email);
+    const email = input.email?.trim() || (await kybPackService.contactEmail(input.accountId)) || undefined;
+    this.requireBusinessEmail(subjectType, email);
     this.assertProviderReady();
     const adapter = getPrivyKycAdapter();
     const session = await adapter.startVerification({
       subjectId,
       subjectType,
       redirectUrl: input.redirectUrl,
-      email: input.email,
+      email,
       businessName: input.businessName ?? account.displayName,
       endorsements: input.endorsements,
       idempotencyKey: `kyc-links-${input.accountId}`,

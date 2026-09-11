@@ -8,6 +8,8 @@ import {
   toClientSessionResponse,
   toCreateSessionResponse,
 } from '../lib/session-response.js';
+import { parseSettlementConfig, toStoredSettlement } from '../domain/settlement.js';
+import type { SettlementInput } from '../domain/settlement.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
@@ -34,6 +36,7 @@ export interface CreateSessionInput {
   metadata?: Record<string, unknown>;
   idempotencyKey: string;
   accountId?: string;
+  settlement?: SettlementInput;
 }
 
 export interface CreateSessionResult {
@@ -78,6 +81,7 @@ export class SessionService {
     const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
     const state = initialSessionState(input.direction);
     const subStatus = initialSubStatus(input.direction);
+    const metadata = buildSessionMetadata(input.metadata, input.settlement);
 
     const session = await sessionsRepo.create({
       integratorId: input.integratorId,
@@ -91,7 +95,7 @@ export class SessionService {
       state,
       subStatus,
       corridor,
-      metadata: input.metadata ?? {},
+      metadata,
       idempotencyKey: input.idempotencyKey,
       expiresAt,
     });
@@ -287,6 +291,17 @@ export class SessionService {
     });
     return updated;
   }
+}
+
+function buildSessionMetadata(
+  metadata: Record<string, unknown> | undefined,
+  settlement?: SettlementInput,
+): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(metadata ?? {}) };
+  if (settlement) {
+    next.settlement = toStoredSettlement(parseSettlementConfig(settlement));
+  }
+  return next;
 }
 
 export class SessionError extends AppError {

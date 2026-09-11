@@ -16,25 +16,50 @@ export function OnMetaScreen({
   api,
   accountId,
   direction,
+  settlementDetail,
+  onOrder,
 }: {
   api: ApiClient;
   accountId: string;
   direction: 'onramp' | 'offramp';
+  settlementDetail?: Record<string, unknown>;
+  onOrder?: (order: RailOrder) => void;
 }) {
   if (isPrivyConfigured()) {
-    return <OnMetaWithWallet api={api} accountId={accountId} direction={direction} />;
+    return (
+      <OnMetaWithWallet
+        api={api}
+        accountId={accountId}
+        direction={direction}
+        settlementDetail={settlementDetail}
+        onOrder={onOrder}
+      />
+    );
   }
-  return <OnMetaForm api={api} accountId={accountId} direction={direction} sendErc20={null} />;
+  return (
+    <OnMetaForm
+      api={api}
+      accountId={accountId}
+      direction={direction}
+      sendErc20={null}
+      settlementDetail={settlementDetail}
+      onOrder={onOrder}
+    />
+  );
 }
 
 function OnMetaWithWallet({
   api,
   accountId,
   direction,
+  settlementDetail,
+  onOrder,
 }: {
   api: ApiClient;
   accountId: string;
   direction: 'onramp' | 'offramp';
+  settlementDetail?: Record<string, unknown>;
+  onOrder?: (order: RailOrder) => void;
 }) {
   const wallet = useEchoPrivyWallet();
   const sendErc20 = async (input: {
@@ -57,7 +82,16 @@ function OnMetaWithWallet({
     });
     return typeof result === 'string' ? result : String((result as { hash?: string }).hash ?? result);
   };
-  return <OnMetaForm api={api} accountId={accountId} direction={direction} sendErc20={sendErc20} />;
+  return (
+    <OnMetaForm
+      api={api}
+      accountId={accountId}
+      direction={direction}
+      sendErc20={sendErc20}
+      settlementDetail={settlementDetail}
+      onOrder={onOrder}
+    />
+  );
 }
 
 function OnMetaForm({
@@ -65,6 +99,8 @@ function OnMetaForm({
   accountId,
   direction,
   sendErc20,
+  settlementDetail,
+  onOrder,
 }: {
   api: ApiClient;
   accountId: string;
@@ -76,6 +112,8 @@ function OnMetaForm({
     decimals: number;
     chain: string;
   }) => Promise<string>) | null;
+  settlementDetail?: Record<string, unknown>;
+  onOrder?: (order: RailOrder) => void;
 }) {
   const [amount, setAmount] = useState(direction === 'onramp' ? '500' : '10');
   const [method, setMethod] = useState<'INR_UPI' | 'INR_IMPS'>('INR_UPI');
@@ -92,6 +130,12 @@ function OnMetaForm({
   const [error, setError] = useState<string | null>(null);
   const live = useRailOrderPoll(api, accountId, order);
   const current = live ?? order;
+
+  useEffect(() => {
+    if (current) {
+      onOrder?.(current);
+    }
+  }, [current, onOrder]);
 
   useEffect(() => {
     void api
@@ -167,7 +211,7 @@ function OnMetaForm({
         upi: upiId.trim() ? { upi_id: upiId.trim() } : undefined,
       });
       setOrder(next);
-      emitWidgetEvent({ type: 'order_submitted', detail: { provider: 'onmeta', order_id: next.id } });
+      emitWidgetEvent({ type: 'order_submitted', detail: { provider: 'onmeta', order_id: next.id, settlement: settlementDetail } });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Create failed');
     } finally {

@@ -34,6 +34,12 @@ export interface WidgetEvent {
   detail?: Record<string, unknown>;
 }
 
+export interface SettlementMountConfig {
+  onRampMode?: 'straight_through' | 'privy_then_forward';
+  destinationAddress: string;
+  destinationMemo?: string | null;
+}
+
 export interface MountOptions {
   /**
    * Required when `authMode` is omitted or `'session'`.
@@ -49,6 +55,7 @@ export interface MountOptions {
   direction?: WidgetDirection;
   amount?: string;
   currency?: string;
+  settlement?: SettlementMountConfig;
   onEvent?: (event: WidgetEvent) => void;
 }
 
@@ -71,6 +78,7 @@ export interface InitMessage {
   direction?: WidgetDirection;
   amount?: string;
   currency?: string;
+  settlement?: SettlementMountConfig;
 }
 
 export interface WidgetOutboundMessage {

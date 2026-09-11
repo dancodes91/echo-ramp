@@ -153,6 +153,81 @@ describe('POST /v1/server/sessions', () => {
 
     expect(response.statusCode).toBe(401);
   });
+
+  it('persists a host settlement destination and rejects a widget mismatch', async () => {
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/server/sessions',
+      headers: {
+        'x-api-key': DEV_INTEGRATOR.apiKey,
+        'idempotency-key': randomUUID(),
+        'content-type': 'application/json',
+      },
+      payload: {
+        integrator_user_id: 'cust_settle',
+        direction: 'on_ramp',
+        source_asset: 'USD',
+        target_asset: 'USDC',
+        amount: '100.00',
+        currency: 'USD',
+        settlement: {
+          on_ramp_mode: 'straight_through',
+          destination_address: '0x2222222222222222222222222222222222222222',
+        },
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().settlement.on_ramp_mode).toBe('straight_through');
+    expect(created.json().settlement.destination_address).toMatch(/^0x2222/i);
+    expect(created.json().settlement.locked).toBe(true);
+
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/v1/server/sessions/${created.json().session_id}`,
+      headers: { 'x-api-key': DEV_INTEGRATOR.apiKey },
+    });
+    expect(detail.json().settlement.source).toBe('session');
+
+    const listed = await app.inject({
+      method: 'GET',
+      url: '/v1/client/accounts',
+      headers: { authorization: `Bearer ${created.json().client_token}` },
+    });
+    const accountId = (listed.json().accounts as Array<{ account_id: string }>)[0]!.account_id;
+
+    const mismatch = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/settlement-destination`,
+      headers: {
+        authorization: `Bearer ${created.json().client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        destination_address: '0x3333333333333333333333333333333333333333',
+      },
+    });
+    expect(mismatch.statusCode).toBe(409);
+  });
+
+  it('requires a destination address when settlement is sent', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/server/sessions',
+      headers: {
+        'x-api-key': DEV_INTEGRATOR.apiKey,
+        'idempotency-key': randomUUID(),
+        'content-type': 'application/json',
+      },
+      payload: {
+        integrator_user_id: 'cust_settle_bad',
+        direction: 'on_ramp',
+        source_asset: 'USD',
+        target_asset: 'USDC',
+        settlement: { on_ramp_mode: 'straight_through' },
+      },
+    });
+    expect(response.statusCode).toBe(400);
+  });
 });
 
 describe('dev integrator seed', () => {

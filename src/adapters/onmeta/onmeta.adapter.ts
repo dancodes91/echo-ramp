@@ -902,7 +902,7 @@ export class OnmetaAdapter implements RampProvider, KycProvider {
 
   private async createOnramp(input: OnmetaMovementInput): Promise<RampMovement> {
     if (!input.destinationAddress) {
-      throw new AdapterError('On-ramp requires the Privy wallet address', PROVIDER, 'destination_required', 422);
+      throw new AdapterError('On-ramp requires a destination address', PROVIDER, 'destination_required', 422);
     }
     const meta = decodeQuoteToken(input.quote.providerToken);
     const expiresAt = new Date(Date.now() + ORDER_TTL_MS);

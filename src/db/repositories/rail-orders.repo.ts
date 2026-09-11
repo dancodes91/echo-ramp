@@ -131,6 +131,8 @@ export class RailOrdersRepository {
     status?: MovementStatus;
     providerStatus?: string | null;
     failureReason?: string | null;
+    settlementMode?: string | null;
+    settlementAddress?: string | null;
   }): Promise<RailOrder> {
     const result = await query(
       `INSERT INTO rail_orders (
@@ -138,14 +140,16 @@ export class RailOrdersRepository {
          fiat_currency, fiat_amount, fiat_decimals,
          asset, chain, crypto_amount, crypto_decimals,
          wallet_id, provider_ref, external_reference, idempotency_key,
-         instructions, instructions_expire_at, status, provider_status, failure_reason
+         instructions, instructions_expire_at, status, provider_status, failure_reason,
+         settlement_mode, settlement_address
        )
        VALUES (
          $1, $2, $3, $4, $5, $6,
          $7, $8, $9,
          $10, $11, $12, $13,
          $14, $15, $16, $17,
-         $18::jsonb, $19, $20, $21, $22
+         $18::jsonb, $19, $20, $21, $22,
+         $23, $24
        )
        RETURNING *`,
       [
@@ -171,6 +175,8 @@ export class RailOrdersRepository {
         input.status ?? MovementStatus.Created,
         input.providerStatus ?? null,
         input.failureReason ?? null,
+        input.settlementMode ?? null,
+        input.settlementAddress ?? null,
       ],
     );
     return mapRailOrder(result.rows[0]);

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 
 import { CorridorWorkspace } from '@/components/native/CorridorWorkspace';
 import { RailPicker } from '@/components/native/RailPicker';
+import { SettlementNotice } from '@/components/native/SettlementNotice';
 import { MoneyFlowStepper } from '@/components/system/MoneyFlowStepper';
 import type { PlatformRailOption, PlatformRailOrder } from '@/lib/platformApi';
 
@@ -41,6 +42,7 @@ export function RailMoneyFlow({
 
   return (
     <Stack spacing={3}>
+      <SettlementNotice direction={direction} />
       <MoneyFlowStepper activeStep={step} />
       {!rail ? (
         <Card>

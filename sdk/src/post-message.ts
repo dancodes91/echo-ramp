@@ -63,6 +63,7 @@ export function buildInitMessage(
     direction: options.direction,
     amount: options.amount,
     currency: options.currency,
+    settlement: options.settlement,
   };
 }
 

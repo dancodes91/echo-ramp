@@ -1,3 +1,12 @@
+export interface SettlementDestination {
+  on_ramp_mode: 'straight_through' | 'privy_then_forward' | null;
+  destination_address: string | null;
+  destination_memo: string | null;
+  locked: boolean;
+  chain: string;
+  source: 'session' | 'account' | 'none';
+}
+
 export interface RailQuote {
   id: string;
   provider: string;
@@ -61,6 +70,8 @@ export interface RailOrder {
   expires_at: string | null;
   created_at: string;
   confirmed_at: string | null;
+  settlement_mode?: string | null;
+  settlement_address?: string | null;
 }
 
 export interface CorridorKyc {

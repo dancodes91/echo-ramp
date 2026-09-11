@@ -3,6 +3,7 @@ export { mount } from './mount.js';
 export type {
   MountHandle,
   MountOptions,
+  SettlementMountConfig,
   WidgetAuthMode,
   WidgetDirection,
   WidgetEnvironment,

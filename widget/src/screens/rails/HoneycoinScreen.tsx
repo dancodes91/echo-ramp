@@ -20,10 +20,14 @@ export function HoneycoinScreen({
   api,
   accountId,
   direction,
+  settlementDetail,
+  onOrder,
 }: {
   api: ApiClient;
   accountId: string;
   direction: 'onramp' | 'offramp';
+  settlementDetail?: Record<string, unknown>;
+  onOrder?: (order: RailOrder) => void;
 }) {
   const [currency, setCurrency] = useState<(typeof FIATS)[number]>('KES');
   const [method, setMethod] = useState('momo');
@@ -41,6 +45,13 @@ export function HoneycoinScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = useRailOrderPoll(api, accountId, order);
+
+  useEffect(() => {
+    const current = live ?? order;
+    if (current) {
+      onOrder?.(current);
+    }
+  }, [live, order, onOrder]);
 
   useEffect(() => {
     const country = COUNTRY[currency];
@@ -118,7 +129,7 @@ export function HoneycoinScreen({
       setOrder(next);
       emitWidgetEvent({
         type: 'order_submitted',
-        detail: { provider: 'honeycoin', order_id: next.id },
+        detail: { provider: 'honeycoin', order_id: next.id, settlement: settlementDetail },
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Create failed');

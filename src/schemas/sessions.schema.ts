@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { SessionDirection } from '../types/index.js';
 import { amountStringSchema } from './common.schema.js';
+import { settlementBodySchema } from './settlement.schema.js';
 
 export const createSessionSchema = z.object({
   integrator_user_id: z.string().min(1).max(255),
@@ -14,6 +15,7 @@ export const createSessionSchema = z.object({
   metadata: z.record(z.unknown()).optional(),
   idempotency_key: z.string().uuid().optional(),
   account_id: z.string().uuid().optional(),
+  settlement: settlementBodySchema.optional(),
 });
 
 export const sessionIdParamsSchema = z.object({

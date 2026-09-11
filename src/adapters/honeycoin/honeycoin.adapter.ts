@@ -565,7 +565,7 @@ export class HoneycoinAdapter implements RampProvider {
 
   private async createOnramp(input: HoneycoinMovementInput): Promise<RampMovement> {
     if (!input.destinationAddress) {
-      throw new AdapterError('On-ramp requires the Privy wallet address', PROVIDER, 'destination_required', 422);
+      throw new AdapterError('On-ramp requires a destination address', PROVIDER, 'destination_required', 422);
     }
     const meta = this.decodeToken(input.quote.providerToken);
     const method = toOnrampMethod(meta.method ?? 'momo');

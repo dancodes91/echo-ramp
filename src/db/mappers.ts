@@ -307,6 +307,7 @@ export function mapAccount(row: QueryResultRow): EchoAccount {
     displayName: row.display_name,
     ownerUserId: row.owner_user_id,
     status: row.status,
+    settlement: (row.settlement as Record<string, unknown> | null) ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -471,6 +472,8 @@ export function mapRailOrder(row: QueryResultRow): RailOrder {
     submittedAt: row.submitted_at ?? null,
     confirmedAt: row.confirmed_at ?? null,
     failedAt: row.failed_at ?? null,
+    settlementMode: row.settlement_mode ?? null,
+    settlementAddress: row.settlement_address ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

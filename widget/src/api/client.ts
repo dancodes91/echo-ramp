@@ -347,6 +347,29 @@ export class ApiClient {
     );
   }
 
+  getSettlementDestination(accountId: string) {
+    return this.request<import('./rails-types.js').SettlementDestination>(
+      'GET',
+      `/v1/client/accounts/${accountId}/settlement-destination`,
+      { idempotent: false },
+    );
+  }
+
+  bindSettlementDestination(
+    accountId: string,
+    input: {
+      on_ramp_mode?: 'straight_through' | 'privy_then_forward';
+      destination_address: string;
+      destination_memo?: string | null;
+    },
+  ) {
+    return this.request<import('./rails-types.js').SettlementDestination>(
+      'POST',
+      `/v1/client/accounts/${accountId}/settlement-destination`,
+      { body: input },
+    );
+  }
+
   listRails(
     accountId: string,
     input: { direction: 'onramp' | 'offramp'; amount?: string; fiat_currency?: string; asset?: string },

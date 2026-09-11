@@ -156,7 +156,7 @@ export const aveniaPixInfoQuerySchema = z.object({
 });
 
 export const onmetaKycStartSchema = z.object({
-  email: z.string().trim().email().max(254),
+  email: z.string().trim().email().max(254).optional(),
   redirect_url: z.string().url().optional(),
 });
 

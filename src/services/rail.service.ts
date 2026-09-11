@@ -67,12 +67,14 @@ import {
   type RailOrder,
   type RailQuote,
 } from '../types/index.js';
+import { resolveMovementAddresses } from '../domain/settlement.js';
 import { accountService } from './account.service.js';
 import { aveniaKycService } from './avenia-kyc.service.js';
 import { OnmetaKycError, onmetaKycService } from './onmeta-kyc.service.js';
 import { requirePrivyMoneyContext } from './privy-account-context.js';
 import { applyRailOrderStatus, enqueueRailOrderPoll } from './rail-lifecycle.js';
 import { auditService } from './audit.service.js';
+import { settlementService } from './settlement.service.js';
 
 export type RailProviderId = typeof HONEYCOIN | typeof AVENIA | typeof ONMETA;
 
@@ -131,6 +133,8 @@ export interface RailOrderView {
   readonly expires_at: string | null;
   readonly created_at: string;
   readonly confirmed_at: string | null;
+  readonly settlement_mode: string | null;
+  readonly settlement_address: string | null;
 }
 
 function assertHoneycoinReady(): void {
@@ -268,6 +272,8 @@ function toOrderView(order: RailOrder): RailOrderView {
     expires_at: order.instructionsExpireAt?.toISOString() ?? null,
     created_at: order.createdAt.toISOString(),
     confirmed_at: order.confirmedAt?.toISOString() ?? null,
+    settlement_mode: order.settlementMode,
+    settlement_address: order.settlementAddress,
   };
 }
 
@@ -544,6 +550,7 @@ export class RailService {
   async createOrder(input: {
     userId: string;
     accountId: string;
+    sessionId?: string;
     quoteId: string;
     idempotencyKey: string;
     chargeDetails?: HoneycoinChargeDetails;
@@ -610,6 +617,13 @@ export class RailService {
               })
             ).wallet;
 
+    const stored = await settlementService.resolveStored(input.accountId, input.sessionId);
+    const legs = resolveMovementAddresses({
+      direction: quote.direction,
+      privyAddress: wallet.address,
+      settlement: stored.config,
+    });
+
     const externalReference = `echo_${randomUUID()}`;
     let order: RailOrder;
     try {
@@ -628,6 +642,8 @@ export class RailService {
         externalReference,
         idempotencyKey: input.idempotencyKey,
         status: MovementStatus.Created,
+        settlementMode: legs.settlementMode,
+        settlementAddress: legs.settlementAddress,
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -652,7 +668,8 @@ export class RailService {
         provider,
         quote,
         userId: input.userId,
-        walletAddress: wallet.address,
+        destinationAddress: legs.destinationAddress,
+        refundAddress: legs.refundAddress,
         externalReference: order.externalReference,
         idempotencyKey: input.idempotencyKey,
         chargeDetails: input.chargeDetails,
@@ -994,7 +1011,8 @@ export class RailService {
     provider: RailProviderId;
     quote: RailQuote;
     userId: string;
-    walletAddress: string;
+    destinationAddress: string;
+    refundAddress: string;
     externalReference: string;
     idempotencyKey: string;
     chargeDetails?: HoneycoinChargeDetails;
@@ -1016,8 +1034,8 @@ export class RailService {
         quote,
         direction: input.quote.direction,
         subject: { provider: ONMETA, id: email },
-        destinationAddress: input.walletAddress,
-        refundAddress: input.walletAddress,
+        destinationAddress: input.destinationAddress,
+        refundAddress: input.refundAddress,
         externalReference: input.externalReference,
         idempotencyKey: input.idempotencyKey,
         paymentMode: input.paymentMode,
@@ -1033,8 +1051,8 @@ export class RailService {
           provider: AVENIA,
           id: String(input.quote.providerSnapshot.sub_account_id ?? ''),
         },
-        destinationAddress: input.walletAddress,
-        refundAddress: input.walletAddress,
+        destinationAddress: input.destinationAddress,
+        refundAddress: input.refundAddress,
         externalReference: input.externalReference,
         idempotencyKey: input.idempotencyKey,
         permit: input.permit,
@@ -1046,8 +1064,8 @@ export class RailService {
       quote,
       direction: input.quote.direction,
       subject: { provider: HONEYCOIN, id: input.userId },
-      destinationAddress: input.walletAddress,
-      refundAddress: input.walletAddress,
+      destinationAddress: input.destinationAddress,
+      refundAddress: input.refundAddress,
       externalReference: input.externalReference,
       idempotencyKey: input.idempotencyKey,
       chargeDetails: input.chargeDetails,

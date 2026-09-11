@@ -46,6 +46,11 @@ export interface InitMessage {
   direction?: WidgetDirection;
   amount?: string;
   currency?: string;
+  settlement?: {
+    onRampMode?: 'straight_through' | 'privy_then_forward';
+    destinationAddress: string;
+    destinationMemo?: string | null;
+  };
 }
 
 export interface ClientSession {
@@ -71,6 +76,14 @@ export interface ClientSession {
     type: string;
     display_name: string;
   } | null;
+  settlement?: {
+    on_ramp_mode: 'straight_through' | 'privy_then_forward' | null;
+    destination_address: string | null;
+    destination_memo: string | null;
+    locked: boolean;
+    chain: string;
+    source: 'session' | 'account' | 'none';
+  };
   kyc: { level: string | null; status: string | null };
   named_account: {
     id: string;

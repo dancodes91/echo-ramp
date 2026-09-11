@@ -56,6 +56,26 @@ describe('mount options', () => {
     expect(message.parentOrigin).not.toBe('*');
     expect(message.direction).toBe('on_ramp');
     expect(message.amount).toBe('250.00');
+    expect(message.settlement).toBeUndefined();
+  });
+
+  it('forwards a host settlement destination on init', () => {
+    const message = buildInitMessage(
+      {
+        clientToken: 'tok_1',
+        environment: 'sandbox',
+        settlement: {
+          onRampMode: 'straight_through',
+          destinationAddress: '0x2222222222222222222222222222222222222222',
+        },
+      },
+      'http://localhost:3000',
+      'https://partner.example',
+    );
+    expect(message.settlement?.destinationAddress).toBe(
+      '0x2222222222222222222222222222222222222222',
+    );
+    expect(message.settlement?.onRampMode).toBe('straight_through');
   });
 
   it('omits clientToken from privy-mode init', () => {

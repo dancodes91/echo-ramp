@@ -276,8 +276,69 @@ describe('Honeycoin Africa corridor', () => {
     expect(ledger.rows).toEqual([{ event_type: LedgerEventType.OnRamp, n: 1 }]);
   });
 
+  it('sends Honeycoin on-ramp USDC to the host settlement address and refunds to Privy', async () => {
+    const { accountId, platformToken } = await provisionVerifiedAccount('cust_hc_settle');
+    const host = '0x2222222222222222222222222222222222222222';
+
+    const bound = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/settlement-destination`,
+      headers: { authorization: `Bearer ${platformToken}`, 'content-type': 'application/json' },
+      payload: { on_ramp_mode: 'straight_through', destination_address: host },
+    });
+    expect(bound.statusCode).toBe(200);
+    expect(bound.json().destination_address.toLowerCase()).toBe(host);
+
+    const quoted = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/onramp/quote`,
+      headers: { authorization: `Bearer ${platformToken}`, 'content-type': 'application/json' },
+      payload: { fiat_currency: 'KES', amount: '5000', method: 'momo', country_code: 'KE' },
+    });
+    expect(quoted.statusCode).toBe(200);
+
+    const created = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/onramp/orders`,
+      headers: { authorization: `Bearer ${platformToken}`, 'content-type': 'application/json' },
+      payload: {
+        quote_id: quoted.json().id,
+        idempotency_key: randomUUID(),
+        charge_details: { phone_number: '254719624551', momo_operator_id: 'mpesa' },
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().settlement_mode).toBe('straight_through');
+    expect(created.json().settlement_address.toLowerCase()).toBe(host);
+
+    const replay = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/settlement-destination`,
+      headers: { authorization: `Bearer ${platformToken}`, 'content-type': 'application/json' },
+      payload: { on_ramp_mode: 'straight_through', destination_address: host },
+    });
+    expect(replay.statusCode).toBe(200);
+
+    const conflict = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/settlement-destination`,
+      headers: { authorization: `Bearer ${platformToken}`, 'content-type': 'application/json' },
+      payload: { destination_address: '0x3333333333333333333333333333333333333333' },
+    });
+    expect(conflict.statusCode).toBe(409);
+  });
+
   it('creates an off-ramp with an exact ERC-20 instruction and refundAddress on the user wallet', async () => {
     const { accountId, platformToken } = await provisionVerifiedAccount('cust_hc_offramp');
+    await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/settlement-destination`,
+      headers: { authorization: `Bearer ${platformToken}`, 'content-type': 'application/json' },
+      payload: {
+        on_ramp_mode: 'straight_through',
+        destination_address: '0x2222222222222222222222222222222222222222',
+      },
+    });
 
     const quoted = await app.inject({
       method: 'POST',
@@ -308,6 +369,8 @@ describe('Honeycoin Africa corridor', () => {
       amount: quoted.json().crypto_amount,
       to: '0x318aa0c46120bb214f7da0d53183d0b1c9be7047',
     });
+    expect(created.json().settlement_mode).toBe('privy_source');
+    expect(created.json().settlement_address).toBeNull();
 
     stubSettleHoneycoin(created.json().provider_ref, 'successful', '0xofframp');
     await app.inject({

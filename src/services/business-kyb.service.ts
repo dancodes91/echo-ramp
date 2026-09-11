@@ -12,8 +12,10 @@ import {
 import { config } from '../config/index.js';
 import { AppError } from '../errors/app.error.js';
 import { businessKybRepo } from '../db/repositories/business-kyb.repo.js';
+import { kybPackRepo } from '../db/repositories/kyb-pack.repo.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
+import type { KybPackDraft } from '../schemas/kyb-pack.schema.js';
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
 import {
@@ -403,8 +405,20 @@ export class BusinessKybService {
     });
   }
 
+  async submitEchoPackIfReady(applicationId: string): Promise<void> {
+    const application = await businessKybRepo.findById(applicationId);
+    if (!application) {
+      return;
+    }
+    if (TERMINAL_STATUSES.has(application.status) || application.status === BusinessKybStatus.PartnerReview) {
+      return;
+    }
+    await this.submitBusinessPack(application);
+  }
+
   private async submitBusinessPack(application: BusinessKybApplication): Promise<void> {
-    const pack = this.buildBusinessPack(application);
+    const echoPack = await kybPackRepo.findByAccountId(application.accountId);
+    const pack = this.buildBusinessPack(application, echoPack?.pack);
     const packRecord = await complianceRepo.createPack(
       application.applicantUserId,
       pack,
@@ -455,17 +469,26 @@ export class BusinessKybService {
     }
   }
 
-  buildBusinessPack(application: BusinessKybApplication): BusinessCompliancePack {
+  buildBusinessPack(
+    application: BusinessKybApplication,
+    echoPack?: KybPackDraft | null,
+  ): BusinessCompliancePack {
+    const legalName = echoPack?.legalBusinessName?.trim() || application.legalName;
+    const registrationNumber =
+      echoPack?.businessRegistrationNumber?.trim() || application.registrationNumber;
     return {
       kind: 'business',
       userId: application.applicantUserId,
       accountId: application.accountId,
       sumsubApplicantId: application.sumsubApplicantId ?? '',
-      legalName: application.legalName,
-      registrationNumber: application.registrationNumber,
+      legalName,
+      registrationNumber,
       country: application.country,
       applicantRelationship: application.applicantRelationship,
-      intent: { ...application.productIntent },
+      intent: {
+        ...application.productIntent,
+        ...(echoPack ? { echo_pack: echoPack } : {}),
+      },
     };
   }
 

@@ -12,6 +12,7 @@ import {
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 
+import { EchoKybPackCard } from '@/components/native/EchoKybPackCard';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
@@ -30,6 +31,7 @@ import {
 import {
   useAccountVerification,
   useAveniaKyc,
+  useKybPack,
   useOnmetaKyc,
   usePlatformConnections,
   useSumsubKyc,
@@ -64,12 +66,13 @@ function VerificationBody() {
     <Stack spacing={3}>
       <PageHeader
         title="Verification"
-        subtitle="Each provider owns its own identity check. A pending Avenia case does not block Honeycoin or Privy."
+        subtitle="Complete the Echo pack once. Each rail still has to accept you — a pending Avenia case does not block Honeycoin or Privy."
       />
+      <EchoKybPackCard />
       <PendingBusinessPanel />
       <Alert severity="info">
         Honeycoin does not KYC the end user. Echo records provider verdicts; it does not approve
-        anyone itself.
+        anyone itself. Sumsub is optional when a provider needs it — not the default intake.
       </Alert>
       <EchoPersonKycCard />
       <PrivyVerificationCard />
@@ -121,7 +124,7 @@ function EchoPersonKycCard() {
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
             Optional pre-screen for this Echo user. Corridor KYC is still owned by Avenia, OnMeta,
-            or Privy/Bridge.
+            or Privy/Bridge. Sumsub is not the default business intake — use the Echo pack above.
           </Typography>
           <QueryState
             isPending={kycQuery.isPending}
@@ -151,8 +154,16 @@ function PrivyVerificationCard() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const verification = useAccountVerification();
+  const kybPack = useKybPack();
   const [busy, setBusy] = useState(false);
   const [kycEmail, setKycEmail] = useState('');
+
+  useEffect(() => {
+    const packed = typeof kybPack.data?.pack.contactEmail === 'string' ? kybPack.data.pack.contactEmail : '';
+    if (packed && !kycEmail) {
+      setKycEmail(packed);
+    }
+  }, [kybPack.data, kycEmail]);
 
   const run = async (kind: 'tos' | 'start') => {
     if (!token || !activeAccount) {
@@ -204,7 +215,8 @@ function PrivyVerificationCard() {
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
             Required for named deposit accounts, card, and payouts. Echo stores the verdict and
-            granted capabilities, not documents.
+            granted capabilities, not documents. If the Echo pack has a contact email we prefill it
+            here; Bridge still runs its own hosted KYC/KYB.
           </Typography>
           <QueryState
             isPending={verification.isPending}
@@ -325,7 +337,8 @@ function AveniaVerificationCard() {
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
             One INDIVIDUAL subaccount per Echo account. Required before PIX tickets. Quotes last 15
-            seconds after you are approved.
+            seconds after you are approved. Hosted Level-1 stays required. Importing a Sumsub share
+            token is optional and a 200 from import is not an approval.
           </Typography>
           <QueryState
             isPending={kyc.isPending}
@@ -429,7 +442,8 @@ function OnMetaVerificationCard() {
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
             OnMeta identifies the user by email (PAN / Aadhaar / liveness in their widget). Basic
-            KYC is typically ₹100,000 per transaction and ₹20,000 per day.
+            KYC is typically ₹100,000 per transaction and ₹20,000 per day. Echo prefills the email
+            from the business pack when we already have it; OnMeta still owns the hosted check.
           </Typography>
           <QueryState
             isPending={kyc.isPending}

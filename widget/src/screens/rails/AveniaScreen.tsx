@@ -16,25 +16,64 @@ export function AveniaScreen({
   api,
   accountId,
   direction,
+  settlementDetail,
+  onOrder,
 }: {
   api: ApiClient;
   accountId: string;
   direction: 'onramp' | 'offramp';
+  settlementDetail?: Record<string, unknown>;
+  onOrder?: (order: RailOrder) => void;
 }) {
   if (direction === 'offramp' && isPrivyConfigured()) {
-    return <AveniaOfframpWithPermit api={api} accountId={accountId} />;
+    return (
+      <AveniaOfframpWithPermit
+        api={api}
+        accountId={accountId}
+        settlementDetail={settlementDetail}
+        onOrder={onOrder}
+      />
+    );
   }
-  return <AveniaForm api={api} accountId={accountId} direction={direction} signPermit={null} />;
+  return (
+    <AveniaForm
+      api={api}
+      accountId={accountId}
+      direction={direction}
+      signPermit={null}
+      settlementDetail={settlementDetail}
+      onOrder={onOrder}
+    />
+  );
 }
 
-function AveniaOfframpWithPermit({ api, accountId }: { api: ApiClient; accountId: string }) {
+function AveniaOfframpWithPermit({
+  api,
+  accountId,
+  settlementDetail,
+  onOrder,
+}: {
+  api: ApiClient;
+  accountId: string;
+  settlementDetail?: Record<string, unknown>;
+  onOrder?: (order: RailOrder) => void;
+}) {
   const privy = useEchoPrivyWallet();
   const signPermit = async (typedData: Record<string, unknown>) => {
     const result = await privy.signTypedData(typedData as never);
     const signature = typeof result === 'string' ? result : String((result as { signature?: string }).signature ?? '');
     return splitEip2612Signature(signature);
   };
-  return <AveniaForm api={api} accountId={accountId} direction="offramp" signPermit={signPermit} />;
+  return (
+    <AveniaForm
+      api={api}
+      accountId={accountId}
+      direction="offramp"
+      signPermit={signPermit}
+      settlementDetail={settlementDetail}
+      onOrder={onOrder}
+    />
+  );
 }
 
 function AveniaForm({
@@ -42,11 +81,15 @@ function AveniaForm({
   accountId,
   direction,
   signPermit,
+  settlementDetail,
+  onOrder,
 }: {
   api: ApiClient;
   accountId: string;
   direction: 'onramp' | 'offramp';
   signPermit: ((typedData: Record<string, unknown>) => Promise<{ r: string; s: string; v: number }>) | null;
+  settlementDetail?: Record<string, unknown>;
+  onOrder?: (order: RailOrder) => void;
 }) {
   const [amount, setAmount] = useState(direction === 'onramp' ? '110' : '20');
   const [pixKey, setPixKey] = useState('');
@@ -56,6 +99,13 @@ function AveniaForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = useRailOrderPoll(api, accountId, order);
+
+  useEffect(() => {
+    const current = live ?? order;
+    if (current) {
+      onOrder?.(current);
+    }
+  }, [live, order, onOrder]);
 
   useEffect(() => {
     void api.getAveniaKyc(accountId).then(setKyc).catch(() => setKyc(null));
@@ -122,7 +172,7 @@ function AveniaForm({
         permit,
       });
       setOrder(next);
-      emitWidgetEvent({ type: 'order_submitted', detail: { provider: 'avenia', order_id: next.id } });
+      emitWidgetEvent({ type: 'order_submitted', detail: { provider: 'avenia', order_id: next.id, settlement: settlementDetail } });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Create failed');
     } finally {

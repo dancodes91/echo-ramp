@@ -20,6 +20,7 @@ import {
 } from '../types/index.js';
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
+import { kybPackService } from './kyb-pack.service.js';
 import { AppError } from '../errors/app.error.js';
 import type { VerificationEvent } from '../adapters/contracts/common.js';
 import type { VerificationSnapshot } from '../adapters/contracts/kyc.provider.js';
@@ -66,13 +67,24 @@ export class OnmetaKycService {
   async startVerification(input: {
     userId: string;
     accountId: string;
-    email: string;
+    email?: string;
     redirectUrl?: string;
   }): Promise<OnmetaKycView> {
     assertReady();
     await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
     await accountService.requireActiveAccount(input.accountId);
-    const email = input.email.trim().toLowerCase();
+    const email = (
+      input.email?.trim() ||
+      (await kybPackService.contactEmail(input.accountId)) ||
+      ''
+    ).toLowerCase();
+    if (!email) {
+      throw new OnmetaKycError(
+        'email_required',
+        'OnMeta KYC needs an email. Save one on the Echo KYB pack or pass it here.',
+        422,
+      );
+    }
     const adapter = getOnmetaAdapter();
     const session = await adapter.startVerification({
       subjectId: email,
@@ -102,12 +114,13 @@ export class OnmetaKycService {
     assertReady();
     const connection = await providerConnectionsRepo.find(input.accountId, PROVIDER, ProviderCapability.Kyc);
     if (!connection?.externalRef) {
+      const packed = await kybPackService.contactEmail(input.accountId);
       return {
         subjectType: VerificationSubjectType.Individual,
         status: VerificationStatus.NotStarted,
         providerStatus: 'NOT_STARTED',
         hostedUrl: null,
-        email: null,
+        email: packed,
         capabilities: [],
         outstandingRequirements: ['Start OnMeta KYC with the user email'],
         rejectionReason: null,

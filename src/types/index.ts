@@ -395,6 +395,8 @@ export interface EchoAccount {
   displayName: string;
   ownerUserId: string;
   status: AccountStatus;
+  /** Host-supplied on-ramp destination. Parsed on read; never trust the iframe as the only copy. */
+  settlement: Record<string, unknown> | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -752,6 +754,8 @@ export interface RailOrder {
   submittedAt: Date | null;
   confirmedAt: Date | null;
   failedAt: Date | null;
+  settlementMode: string | null;
+  settlementAddress: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
