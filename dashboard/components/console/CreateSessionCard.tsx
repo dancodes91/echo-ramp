@@ -8,24 +8,28 @@ export function CreateSessionCard({
   amount,
   currency,
   busy,
+  palisadeDemo,
   onDirectionChange,
   onAmountChange,
   onCurrencyChange,
+  onPalisadeDemoChange,
   onCreate,
 }: {
   direction: SessionDirection;
   amount: string;
   currency: string;
   busy: boolean;
+  palisadeDemo: boolean;
   onDirectionChange: (value: SessionDirection) => void;
   onAmountChange: (value: string) => void;
   onCurrencyChange: (value: string) => void;
+  onPalisadeDemoChange: (value: boolean) => void;
   onCreate: () => void;
 }) {
   return (
     <Card
       title="Create session"
-      hint="Pick a corridor, then mount the real widget against the stub API. Prefer Off-ramp for the fastest Sam demo."
+      hint="Rails embed uses USDC. Palisade XRPL is a gated demo and still needs VITE_ENABLE_PALISADE_XRPL on the widget."
     >
       <div className="session-form">
         <div className="corridor corridor--inline">
@@ -67,6 +71,14 @@ export function CreateSessionCard({
             onChange={(e) => onCurrencyChange(e.target.value)}
           />
         </div>
+        <label>
+          <input
+            type="checkbox"
+            checked={palisadeDemo}
+            onChange={(event) => onPalisadeDemoChange(event.target.checked)}
+          />
+          Palisade XRPL demo (RLUSD)
+        </label>
         <button className="btn btn--primary" type="button" disabled={busy} onClick={onCreate}>
           {busy ? 'Creating…' : 'Create session & mount widget'}
         </button>

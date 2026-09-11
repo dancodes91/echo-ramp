@@ -1,4 +1,6 @@
 export type WidgetEnvironment = 'sandbox' | 'production';
+export type WidgetAuthMode = 'session' | 'privy';
+export type WidgetDirection = 'on_ramp' | 'off_ramp' | 'wallet_to_wallet';
 
 export interface WidgetTheme {
   primaryColor?: string;
@@ -10,6 +12,7 @@ export type WidgetEventType =
   | 'ready'
   | 'step_changed'
   | 'kyc_started'
+  | 'rail_selected'
   | 'quote_ready'
   | 'order_submitted'
   | 'completed'
@@ -33,11 +36,16 @@ export const SDK_MESSAGE_PREFIX = 'echo-ramp:' as const;
 
 export interface InitMessage {
   type: `${typeof SDK_MESSAGE_PREFIX}init`;
-  clientToken: string;
+  authMode?: WidgetAuthMode;
+  clientToken?: string;
   apiBaseUrl: string;
   environment: WidgetEnvironment;
+  parentOrigin: string;
   theme?: WidgetTheme;
   locale?: string;
+  direction?: WidgetDirection;
+  amount?: string;
+  currency?: string;
 }
 
 export interface ClientSession {
@@ -47,7 +55,7 @@ export interface ClientSession {
   status?: string;
   sub_status?: Record<string, unknown>;
   required_actions: string[];
-  direction: 'on_ramp' | 'off_ramp' | 'wallet_to_wallet';
+  direction: WidgetDirection;
   source_asset: string;
   target_asset: string;
   amount: string | null;
@@ -156,4 +164,9 @@ export type WidgetStep =
   | 'transfer'
   | 'completed'
   | 'failed'
-  | 'error';
+  | 'error'
+  | 'privy_login'
+  | 'rail_picker'
+  | 'rail_pay';
+
+export type RailsStep = 'wallet' | 'rail' | 'pay' | 'done';

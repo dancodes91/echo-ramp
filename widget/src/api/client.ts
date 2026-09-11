@@ -30,6 +30,8 @@ export function userMessageFromProblem(problem: ApiProblem): string {
     case 'invalid_wallet_address':
     case 'invalid_address':
       return 'Please enter a valid XRPL wallet address.';
+    case 'identity_conflict':
+      return 'This wallet login is already linked to a different Echo account.';
     default:
       return problem.detail || problem.title || 'Something went wrong. Please try again.';
   }
@@ -67,9 +69,9 @@ export class ApiClient {
   private async request<T>(
     method: string,
     path: string,
-    options: { body?: unknown; idempotent?: boolean } = {},
+    options: { body?: unknown; idempotent?: boolean; bearer?: string } = {},
   ): Promise<T> {
-    const token = this.config.getToken();
+    const token = options.bearer ?? this.config.getToken();
     if (!token) {
       throw new ApiClientError('Not authenticated', 401, 'unauthorized');
     }
@@ -311,5 +313,347 @@ export class ApiClient {
         status: string;
       }>;
     }>('GET', `/v1/client/accounts/${accountId}/bank-links`, { idempotent: false });
+  }
+
+  exchangePrivyLogin(privyAccessToken: string) {
+    return this.request<import('./rails-types.js').PlatformAuthResponse>(
+      'POST',
+      '/v1/auth/privy/sessions',
+      { bearer: privyAccessToken },
+    );
+  }
+
+  switchPlatformAccountToken(accountId: string) {
+    return this.request<import('./rails-types.js').PlatformAuthResponse>(
+      'POST',
+      `/v1/auth/accounts/${accountId}/sessions`,
+      { body: { account_id: accountId } },
+    );
+  }
+
+  linkSessionPrivy(privyAccessToken: string) {
+    return this.request<{ user_id: string; privy_did: string; linked: boolean }>(
+      'POST',
+      '/v1/client/session/privy-link',
+      { body: { privy_access_token: privyAccessToken } },
+    );
+  }
+
+  synchronizePrivyWallet(accountId: string, chain?: string) {
+    return this.request<{ id: string; address: string; chain: string; asset: string; status: string }>(
+      'POST',
+      `/v1/client/accounts/${accountId}/wallets/privy`,
+      { body: chain ? { chain } : {} },
+    );
+  }
+
+  listRails(
+    accountId: string,
+    input: { direction: 'onramp' | 'offramp'; amount?: string; fiat_currency?: string; asset?: string },
+  ) {
+    const params = new URLSearchParams({ direction: input.direction });
+    if (input.amount) {
+      params.set('amount', input.amount);
+    }
+    if (input.fiat_currency) {
+      params.set('fiat_currency', input.fiat_currency);
+    }
+    if (input.asset) {
+      params.set('asset', input.asset);
+    }
+    return this.request<{ rails: import('./rails-types.js').RailOption[]; auto_routed: false }>(
+      'GET',
+      `/v1/client/accounts/${accountId}/rails?${params.toString()}`,
+      { idempotent: false },
+    );
+  }
+
+  getRailOrder(accountId: string, orderId: string) {
+    return this.request<import('./rails-types.js').RailOrder>(
+      'GET',
+      `/v1/client/accounts/${accountId}/rails/orders/${orderId}`,
+      { idempotent: false },
+    );
+  }
+
+  getAccountVerification(accountId: string) {
+    return this.request<import('./rails-types.js').AccountVerification>(
+      'GET',
+      `/v1/client/accounts/${accountId}/verification`,
+      { idempotent: false },
+    );
+  }
+
+  acceptVerificationTos(accountId: string, input: { email?: string } = {}) {
+    return this.request<import('./rails-types.js').AccountVerification>(
+      'POST',
+      `/v1/client/accounts/${accountId}/verification/tos`,
+      { body: input },
+    );
+  }
+
+  startAccountVerification(accountId: string, input: { email?: string; redirect_uri?: string } = {}) {
+    return this.request<import('./rails-types.js').AccountVerification>(
+      'POST',
+      `/v1/client/accounts/${accountId}/verification`,
+      { body: input },
+    );
+  }
+
+  getCardOnramp(accountId: string) {
+    return this.request<import('./rails-types.js').CardOnramp>(
+      'GET',
+      `/v1/client/accounts/${accountId}/fiat/card-onramp`,
+      { idempotent: false },
+    );
+  }
+
+  ensureDepositAccount(accountId: string, currency = 'USD') {
+    return this.request<import('./rails-types.js').DepositAccount>(
+      'POST',
+      `/v1/client/accounts/${accountId}/fiat/deposit-accounts`,
+      { body: { currency } },
+    );
+  }
+
+  listPayoutAccounts(accountId: string) {
+    return this.request<{ payout_accounts: import('./rails-types.js').PayoutAccount[] }>(
+      'GET',
+      `/v1/client/accounts/${accountId}/fiat/payout-accounts`,
+      { idempotent: false },
+    );
+  }
+
+  registerPayoutAccount(
+    accountId: string,
+    input: {
+      rail: string;
+      currency: string;
+      country: string;
+      account_holder_name: string;
+      details: Record<string, string>;
+      address: Record<string, string>;
+    },
+  ) {
+    return this.request<import('./rails-types.js').PayoutAccount>(
+      'POST',
+      `/v1/client/accounts/${accountId}/fiat/payout-accounts`,
+      { body: input },
+    );
+  }
+
+  createPayout(
+    accountId: string,
+    input: { payout_account_id: string; amount: string; user_token: string; idempotency_key: string },
+  ) {
+    return this.request<import('./rails-types.js').WalletAction>(
+      'POST',
+      `/v1/client/accounts/${accountId}/fiat/payouts`,
+      { body: input },
+    );
+  }
+
+  quoteOnramp(
+    accountId: string,
+    input: {
+      fiat_currency: string;
+      amount: string;
+      method?: string;
+      country_code?: string;
+      provider?: string;
+    },
+  ) {
+    return this.request<import('./rails-types.js').RailQuote>(
+      'POST',
+      `/v1/client/accounts/${accountId}/onramp/quote`,
+      { body: input },
+    );
+  }
+
+  createOnrampOrder(
+    accountId: string,
+    input: {
+      quote_id: string;
+      idempotency_key: string;
+      charge_details?: { phone_number?: string; momo_operator_id?: string; email?: string };
+    },
+  ) {
+    return this.request<import('./rails-types.js').RailOrder>(
+      'POST',
+      `/v1/client/accounts/${accountId}/onramp/orders`,
+      { body: input },
+    );
+  }
+
+  quoteOfframp(
+    accountId: string,
+    input: {
+      fiat_currency: string;
+      amount: string;
+      method?: string;
+      country_code?: string;
+      provider?: string;
+    },
+  ) {
+    return this.request<import('./rails-types.js').RailQuote>(
+      'POST',
+      `/v1/client/accounts/${accountId}/offramp/quote`,
+      { body: input },
+    );
+  }
+
+  createOfframpOrder(
+    accountId: string,
+    input: {
+      quote_id: string;
+      idempotency_key: string;
+      payout_method: { account_name: string; account_number: string; code?: string; business_number?: string };
+    },
+  ) {
+    return this.request<import('./rails-types.js').RailOrder>(
+      'POST',
+      `/v1/client/accounts/${accountId}/offramp/orders`,
+      { body: input },
+    );
+  }
+
+  listHoneycoinBanks(accountId: string, country: string) {
+    return this.request<{ banks: Array<{ code: string; name: string }> }>(
+      'GET',
+      `/v1/client/accounts/${accountId}/corridors/honeycoin/banks?country=${encodeURIComponent(country)}`,
+      { idempotent: false },
+    );
+  }
+
+  listHoneycoinOperators(accountId: string, currency: string) {
+    return this.request<{ operators: Array<{ id: string; name: string }> }>(
+      'GET',
+      `/v1/client/accounts/${accountId}/corridors/honeycoin/momo-operators?currency=${encodeURIComponent(currency)}`,
+      { idempotent: false },
+    );
+  }
+
+  getAveniaKyc(accountId: string) {
+    return this.request<import('./rails-types.js').CorridorKyc>(
+      'GET',
+      `/v1/client/accounts/${accountId}/corridors/avenia/kyc`,
+      { idempotent: false },
+    );
+  }
+
+  startAveniaKyc(accountId: string, redirectUrl?: string) {
+    return this.request<import('./rails-types.js').CorridorKyc>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/avenia/kyc`,
+      { body: redirectUrl ? { redirect_url: redirectUrl } : {} },
+    );
+  }
+
+  quoteAvenia(accountId: string, input: { direction: 'onramp' | 'offramp'; amount: string }) {
+    return this.request<import('./rails-types.js').RailQuote>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/avenia/quote`,
+      { body: input },
+    );
+  }
+
+  createAveniaOrder(
+    accountId: string,
+    input: {
+      quote_id: string;
+      idempotency_key: string;
+      pix_key?: string;
+      permit?: { r: string; s: string; v: number; nonce: number; deadline: number };
+    },
+  ) {
+    return this.request<import('./rails-types.js').RailOrder>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/avenia/orders`,
+      { body: input },
+    );
+  }
+
+  lookupAveniaPix(accountId: string, pixKey: string) {
+    return this.request<{ name: string | null; tax_id: string | null; bank_name: string | null }>(
+      'GET',
+      `/v1/client/accounts/${accountId}/corridors/avenia/pix-info?pix_key=${encodeURIComponent(pixKey)}`,
+      { idempotent: false },
+    );
+  }
+
+  getOnmetaKyc(accountId: string) {
+    return this.request<import('./rails-types.js').CorridorKyc>(
+      'GET',
+      `/v1/client/accounts/${accountId}/corridors/onmeta/kyc`,
+      { idempotent: false },
+    );
+  }
+
+  startOnmetaKyc(accountId: string, input: { email: string; redirect_url?: string }) {
+    return this.request<import('./rails-types.js').CorridorKyc>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/onmeta/kyc`,
+      { body: input },
+    );
+  }
+
+  quoteOnmeta(
+    accountId: string,
+    input: { direction: 'onramp' | 'offramp'; amount: string; method?: 'INR_UPI' | 'INR_IMPS' },
+  ) {
+    return this.request<import('./rails-types.js').RailQuote>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/onmeta/quote`,
+      { body: input },
+    );
+  }
+
+  createOnmetaOrder(
+    accountId: string,
+    input: {
+      quote_id: string;
+      idempotency_key: string;
+      payment_mode?: 'INR_UPI' | 'INR_IMPS';
+      bank_details?: { account_number: string; ifsc: string };
+      upi?: { upi_id: string };
+    },
+  ) {
+    return this.request<import('./rails-types.js').RailOrder>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/onmeta/orders`,
+      { body: input },
+    );
+  }
+
+  submitOnmetaUtr(accountId: string, orderId: string, utr: string) {
+    return this.request<import('./rails-types.js').RailOrder>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/onmeta/orders/${orderId}/utr`,
+      { body: { utr } },
+    );
+  }
+
+  submitOnmetaTxHash(accountId: string, orderId: string, txHash: string) {
+    return this.request<import('./rails-types.js').RailOrder>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/onmeta/orders/${orderId}/tx-hash`,
+      { body: { tx_hash: txHash } },
+    );
+  }
+
+  linkOnmetaBank(accountId: string, input: { account_number: string; ifsc: string }) {
+    return this.request<{ status: string }>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/onmeta/banks`,
+      { body: input },
+    );
+  }
+
+  linkOnmetaUpi(accountId: string, input: { upi_id: string }) {
+    return this.request<{ status: string }>(
+      'POST',
+      `/v1/client/accounts/${accountId}/corridors/onmeta/upi`,
+      { body: input },
+    );
   }
 }

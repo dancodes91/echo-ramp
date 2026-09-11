@@ -540,3 +540,35 @@ body {
   overflow: hidden;
   border: 1px solid var(--echo-border);
 }
+
+.echo-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.echo-rail-card {
+  border: 1px solid var(--echo-border);
+  border-radius: var(--echo-radius);
+  background: var(--echo-surface-2);
+  padding: 12px;
+}
+
+.echo-rail-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.echo-rail-card p {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+
+.echo-card .echo-btn + .echo-btn {
+  margin-left: 8px;
+  margin-top: 8px;
+}

@@ -26,4 +26,16 @@ describe('ApiClient messages', () => {
       }),
     ).toMatch(/before funding/i);
   });
+
+  it('maps identity_conflict for a Privy DID already bound to another user', () => {
+    expect(
+      userMessageFromProblem({
+        type: 'x',
+        title: 'x',
+        status: 409,
+        detail: 'x',
+        error_code: 'identity_conflict',
+      }),
+    ).toMatch(/already linked/i);
+  });
 });

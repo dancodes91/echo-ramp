@@ -35,6 +35,7 @@ export function RampConsole() {
   const [creating, setCreating] = useState(false);
   const [busyAction, setBusyAction] = useState<SimAction | null>(null);
   const [sdkReady, setSdkReady] = useState(false);
+  const [palisadeDemo, setPalisadeDemo] = useState(false);
 
   const mountHandleRef = useRef<MountHandle | null>(null);
   const debugRef = useRef<DebugSnapshot | null>(null);
@@ -87,10 +88,13 @@ export function RampConsole() {
         environment: 'sandbox',
         apiBaseUrl: API_BASE,
         widgetBaseUrl: WIDGET_BASE,
+        direction,
+        amount,
+        currency,
         onEvent: (event) => pushSdkEvent(event),
       });
     },
-    [destroyMount, pushSdkEvent],
+    [destroyMount, pushSdkEvent, direction, amount, currency],
   );
 
   const refreshDebug = useCallback(async (id: string) => {
@@ -121,6 +125,13 @@ export function RampConsole() {
         direction,
         amount: amount.trim() || '1000.00',
         currency: (currency.trim() || 'USD').toUpperCase(),
+        ...(palisadeDemo
+          ? {}
+          : direction === 'on_ramp'
+            ? { source_asset: 'USD', target_asset: 'USDC' }
+            : direction === 'wallet_to_wallet'
+              ? { source_asset: 'USDC', target_asset: 'USDC' }
+              : { source_asset: 'USDC', target_asset: 'USD' }),
       });
       setSessionId(created.session_id);
       setClientToken(created.client_token);
@@ -190,7 +201,7 @@ export function RampConsole() {
       <main className="main">
         <Topbar
           title="Echo Ramp demo console"
-          subtitle="Stub journey for Sam: create a session → drive the widget → simulate partner webhooks — no live keys required."
+          subtitle="Integrator embed preview. Rails sessions are USDC; Palisade XRPL is optional."
         />
         <DemoJourney steps={journey} />
         {error ? <div className="error-banner">{error}</div> : null}
@@ -199,9 +210,11 @@ export function RampConsole() {
           amount={amount}
           currency={currency}
           busy={creating}
+          palisadeDemo={palisadeDemo}
           onDirectionChange={setDirection}
           onAmountChange={setAmount}
           onCurrencyChange={setCurrency}
+          onPalisadeDemoChange={setPalisadeDemo}
           onCreate={() => void onCreate()}
         />
         <div className="console-grid">

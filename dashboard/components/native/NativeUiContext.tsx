@@ -51,10 +51,10 @@ export function NativeUiProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const openRamp = useCallback((direction: RampDirection = 'on_ramp') => {
+    setRampOpen(false);
     setFundsOpen(false);
-    setRampDirection(direction);
-    setRampOpen(true);
-  }, []);
+    router.push(direction === 'off_ramp' ? '/platform/cash-out' : '/platform/add-money');
+  }, [router]);
 
   const closeRamp = useCallback(() => setRampOpen(false), []);
 

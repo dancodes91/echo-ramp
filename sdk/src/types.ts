@@ -1,5 +1,9 @@
 export type WidgetEnvironment = 'sandbox' | 'production';
 
+export type WidgetAuthMode = 'session' | 'privy';
+
+export type WidgetDirection = 'on_ramp' | 'off_ramp' | 'wallet_to_wallet';
+
 export interface WidgetTheme {
   primaryColor?: string;
   fontFamily?: string;
@@ -10,6 +14,7 @@ export type WidgetEventType =
   | 'ready'
   | 'step_changed'
   | 'kyc_started'
+  | 'rail_selected'
   | 'quote_ready'
   | 'order_submitted'
   | 'completed'
@@ -30,12 +35,20 @@ export interface WidgetEvent {
 }
 
 export interface MountOptions {
-  clientToken: string;
+  /**
+   * Required when `authMode` is omitted or `'session'`.
+   * Ignored for `'privy'` (the iframe logs the user in with Privy).
+   */
+  clientToken?: string;
+  authMode?: WidgetAuthMode;
   environment: WidgetEnvironment;
   apiBaseUrl?: string;
   widgetBaseUrl?: string;
   theme?: WidgetTheme;
   locale?: string;
+  direction?: WidgetDirection;
+  amount?: string;
+  currency?: string;
   onEvent?: (event: WidgetEvent) => void;
 }
 
@@ -47,11 +60,17 @@ export const SDK_MESSAGE_PREFIX = 'echo-ramp:';
 
 export interface InitMessage {
   type: `${typeof SDK_MESSAGE_PREFIX}init`;
-  clientToken: string;
+  authMode: WidgetAuthMode;
+  clientToken?: string;
   apiBaseUrl: string;
   environment: WidgetEnvironment;
+  /** Host page origin. Widget posts events only to this origin — never `*`. */
+  parentOrigin: string;
   theme?: WidgetTheme;
   locale?: string;
+  direction?: WidgetDirection;
+  amount?: string;
+  currency?: string;
 }
 
 export interface WidgetOutboundMessage {

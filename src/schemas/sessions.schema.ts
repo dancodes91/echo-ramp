@@ -19,3 +19,8 @@ export const createSessionSchema = z.object({
 export const sessionIdParamsSchema = z.object({
   sessionId: z.string().uuid(),
 });
+
+/** Bind a Privy DID to the integrator session user. Session JWT stays Echo auth. */
+export const privyLinkSchema = z.object({
+  privy_access_token: z.string().min(16).max(8192),
+});

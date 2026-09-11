@@ -13,7 +13,6 @@ import { NativeBottomNav } from './NativeBottomNav';
 import { NativeSidebar } from './NativeSidebar';
 import { NativeTopBar } from './NativeTopBar';
 import { NativeUiProvider, useNativeUi } from './NativeUiContext';
-import { RampWidgetDialog } from './RampWidgetDialog';
 
 function ShellChrome({ children }: { children: ReactNode }) {
   const { loading, error, session } = usePlatform();
@@ -49,7 +48,6 @@ function ShellChrome({ children }: { children: ReactNode }) {
       </Box>
       <NativeBottomNav />
       <FundsModal />
-      <RampWidgetDialog />
       <AppsShelf open={appsOpen} onClose={closeApps} evmReady={evmReady} />
     </>
   );

@@ -34,8 +34,6 @@ import {
   shortAddress,
 } from '@/lib/platformApi';
 
-import { useNativeUi } from './NativeUiContext';
-
 function asCaip2(chain: string): `${string}:${string}` {
   return chain.includes(':') ? (chain as `${string}:${string}`) : `eip155:${chain}`;
 }
@@ -68,16 +66,16 @@ export function PrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'off_r
 }
 
 function LegacyRampFallback({ direction }: { direction: 'on_ramp' | 'off_ramp' }) {
-  const { openRamp } = useNativeUi();
   return (
     <Stack spacing={2}>
       <Typography color="text.secondary">
         Privy is not configured on this origin. Set <code>NEXT_PUBLIC_PRIVY_APP_ID</code> to add
-        funds or cash out into a USDC wallet. The XRPL demo ramp remains available.
+        funds or cash out into a USDC wallet. Pick Honeycoin, Avenia, or OnMeta from the rail
+        picker — the XRPL demo widget is no longer the add-money path.
       </Typography>
-      <Button variant="contained" onClick={() => openRamp(direction)}>
-        {direction === 'off_ramp' ? 'Open demo cash out' : 'Open demo Add money'}
-      </Button>
+      <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+        Direction: {direction === 'off_ramp' ? 'cash out' : 'add money'}.
+      </Typography>
     </Stack>
   );
 }
@@ -86,7 +84,6 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
   const privy = useEchoPrivyWallet();
   const { fund: fundCard } = useFiatOnramp();
   const { token, session, activeAccount, canMoveMoney, refresh } = usePlatform();
-  const { openRamp } = useNativeUi();
   const [amount, setAmount] = useState('100.00');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -431,8 +428,8 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       {error ? <Alert severity="error">{error}</Alert> : null}
       {done ? <Alert severity="success">{done}</Alert> : null}
       {isPalisadeXrplEnabled() ? (
-        <Button variant="text" onClick={() => openRamp(direction)}>
-          Use XRPL demo ramp
+        <Button component={NextLink} href="/platform/crypto" variant="text">
+          XRPL demo is on Crypto
         </Button>
       ) : null}
       <Button component={NextLink} href="/platform/crypto" variant="text">

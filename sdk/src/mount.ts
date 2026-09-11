@@ -1,4 +1,9 @@
 import {
+  IFRAME_ALLOW,
+  IFRAME_SANDBOX,
+  assertMountOptions,
+  buildInitMessage,
+  isInboundFromWidget,
   isWidgetEventMessage,
   postAckToWidget,
   postInitToIframe,
@@ -6,8 +11,7 @@ import {
   resolveApiBaseUrl,
   resolveWidgetBaseUrl,
 } from './post-message.js';
-import type { InitMessage, MountHandle, MountOptions } from './types.js';
-import { SDK_MESSAGE_PREFIX } from './types.js';
+import type { MountHandle, MountOptions } from './types.js';
 
 function resolveContainer(container: string | HTMLElement): HTMLElement {
   if (typeof container === 'string') {
@@ -21,24 +25,19 @@ function resolveContainer(container: string | HTMLElement): HTMLElement {
 }
 
 export function mount(container: string | HTMLElement, options: MountOptions): MountHandle {
-  if (!options.clientToken) {
-    throw new Error('EchoRamp: clientToken is required');
-  }
+  assertMountOptions(options);
 
   const host = resolveContainer(container);
   const apiBaseUrl = resolveApiBaseUrl(options.environment, options.apiBaseUrl);
   const widgetBaseUrl = resolveWidgetBaseUrl(options.environment, options.widgetBaseUrl);
   const widgetOrigin = new URL(widgetBaseUrl).origin;
+  const parentOrigin = window.location.origin;
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('title', 'Echo Ramp');
-  // The embedded wallet opens a provider-hosted popup for passkey approval and
-  // keeps its session in a cookie on the widget origin, so the popup and
-  // same-origin tokens are required for wallet connect to work at all.
-  iframe.setAttribute(
-    'sandbox',
-    'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms',
-  );
+  // Nested Privy iframe + provider KYC popups need same-origin cookies and popups.
+  iframe.setAttribute('sandbox', IFRAME_SANDBOX);
+  iframe.setAttribute('allow', IFRAME_ALLOW);
   iframe.style.width = '100%';
   iframe.style.minHeight = '480px';
   iframe.style.border = 'none';
@@ -51,10 +50,7 @@ export function mount(container: string | HTMLElement, options: MountOptions): M
   let destroyed = false;
 
   const onMessage = (event: MessageEvent) => {
-    if (destroyed || event.source !== iframe.contentWindow) {
-      return;
-    }
-    if (event.origin !== widgetOrigin) {
+    if (destroyed || !isInboundFromWidget(event, widgetOrigin, iframe.contentWindow)) {
       return;
     }
     if (!isWidgetEventMessage(event.data)) {
@@ -74,14 +70,7 @@ export function mount(container: string | HTMLElement, options: MountOptions): M
     if (destroyed) {
       return;
     }
-    const initMessage: InitMessage = {
-      type: `${SDK_MESSAGE_PREFIX}init`,
-      clientToken: options.clientToken,
-      apiBaseUrl,
-      environment: options.environment,
-      theme: options.theme,
-      locale: options.locale ?? 'en',
-    };
+    const initMessage = buildInitMessage(options, apiBaseUrl, parentOrigin);
     postInitToIframe(iframe, widgetOrigin, initMessage);
     postAckToWidget(iframe, widgetOrigin);
   };

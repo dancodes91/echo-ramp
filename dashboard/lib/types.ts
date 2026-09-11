@@ -171,10 +171,14 @@ export interface MountHandle {
 }
 
 export interface MountOptions {
-  clientToken: string;
+  clientToken?: string;
+  authMode?: 'session' | 'privy';
   environment: 'sandbox' | 'production';
   apiBaseUrl?: string;
   widgetBaseUrl?: string;
+  direction?: 'on_ramp' | 'off_ramp' | 'wallet_to_wallet';
+  amount?: string;
+  currency?: string;
   onEvent?: (event: { type: string; [key: string]: unknown }) => void;
 }
 

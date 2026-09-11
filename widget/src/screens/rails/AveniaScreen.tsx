@@ -1,0 +1,173 @@
+import { useEffect, useState } from 'react';
+
+import type { ApiClient } from '../../api/client.js';
+import type { CorridorKyc, RailOrder, RailQuote } from '../../api/rails-types.js';
+import { emitWidgetEvent } from '../../bridge/post-message.js';
+import { Alert, Button, Card, Field, TextInput } from '../../components/ui.js';
+import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
+import { isValidAmount } from '../../lib/amount.js';
+import { openHostedUrl } from '../../lib/hosted.js';
+import { permitNonce, splitEip2612Signature } from '../../lib/permit.js';
+import { isPrivyConfigured } from '../../lib/privy/env.js';
+import { useEchoPrivyWallet } from '../../lib/privy/useEchoPrivyWallet.js';
+import { InstructionCard } from './InstructionCard.js';
+
+export function AveniaScreen({
+  api,
+  accountId,
+  direction,
+}: {
+  api: ApiClient;
+  accountId: string;
+  direction: 'onramp' | 'offramp';
+}) {
+  if (direction === 'offramp' && isPrivyConfigured()) {
+    return <AveniaOfframpWithPermit api={api} accountId={accountId} />;
+  }
+  return <AveniaForm api={api} accountId={accountId} direction={direction} signPermit={null} />;
+}
+
+function AveniaOfframpWithPermit({ api, accountId }: { api: ApiClient; accountId: string }) {
+  const privy = useEchoPrivyWallet();
+  const signPermit = async (typedData: Record<string, unknown>) => {
+    const result = await privy.signTypedData(typedData as never);
+    const signature = typeof result === 'string' ? result : String((result as { signature?: string }).signature ?? '');
+    return splitEip2612Signature(signature);
+  };
+  return <AveniaForm api={api} accountId={accountId} direction="offramp" signPermit={signPermit} />;
+}
+
+function AveniaForm({
+  api,
+  accountId,
+  direction,
+  signPermit,
+}: {
+  api: ApiClient;
+  accountId: string;
+  direction: 'onramp' | 'offramp';
+  signPermit: ((typedData: Record<string, unknown>) => Promise<{ r: string; s: string; v: number }>) | null;
+}) {
+  const [amount, setAmount] = useState(direction === 'onramp' ? '110' : '20');
+  const [pixKey, setPixKey] = useState('');
+  const [kyc, setKyc] = useState<CorridorKyc | null>(null);
+  const [quote, setQuote] = useState<RailQuote | null>(null);
+  const [order, setOrder] = useState<RailOrder | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const live = useRailOrderPoll(api, accountId, order);
+
+  useEffect(() => {
+    void api.getAveniaKyc(accountId).then(setKyc).catch(() => setKyc(null));
+  }, [api, accountId]);
+
+  const onStartKyc = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.startAveniaKyc(accountId, window.location.href);
+      setKyc(next);
+      emitWidgetEvent({ type: 'kyc_started', detail: { provider: 'avenia' } });
+      if (next.hosted_url) {
+        openHostedUrl(next.hosted_url);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'KYC start failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onQuote = async () => {
+    if (!isValidAmount(amount)) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.quoteAvenia(accountId, { direction, amount: amount.trim() });
+      setQuote(next);
+      emitWidgetEvent({ type: 'quote_ready', detail: { provider: 'avenia', quote_id: next.id } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Quote failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onCreate = async () => {
+    if (!quote) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      let permit: { r: string; s: string; v: number; nonce: number; deadline: number } | undefined;
+      if (direction === 'offramp') {
+        const typedData = quote.permit?.typed_data;
+        if (!typedData || !signPermit) {
+          throw new Error('A live wallet signature is required for Avenia cash-out. Stub permits are not sent.');
+        }
+        const split = await signPermit(typedData);
+        permit = {
+          ...split,
+          nonce: permitNonce(typedData),
+          deadline: quote.permit?.deadline ?? Math.floor(Date.now() / 1000) + 600,
+        };
+      }
+      const next = await api.createAveniaOrder(accountId, {
+        quote_id: quote.id,
+        idempotency_key: crypto.randomUUID(),
+        pix_key: direction === 'offramp' ? pixKey.trim() : undefined,
+        permit,
+      });
+      setOrder(next);
+      emitWidgetEvent({ type: 'order_submitted', detail: { provider: 'avenia', order_id: next.id } });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Create failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const current = live ?? order;
+
+  return (
+    <Card title="Avenia · Brazil PIX">
+      <Alert variant="info">Quotes last 15 seconds. Settlement is USDC on Base.</Alert>
+      <p className="echo-muted">KYC · {kyc?.status ?? 'not_started'}</p>
+      <Button variant="secondary" onClick={() => void onStartKyc()} disabled={busy}>
+        Start KYC
+      </Button>
+      {kyc?.hosted_url ? (
+        <Button variant="secondary" onClick={() => kyc.hosted_url && openHostedUrl(kyc.hosted_url)}>
+          Open KYC
+        </Button>
+      ) : null}
+      <Field label={direction === 'onramp' ? 'BRL amount' : 'USDC amount'}>
+        <TextInput value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
+      </Field>
+      {direction === 'offramp' ? (
+        <Field label="PIX key">
+          <TextInput value={pixKey} onChange={(event) => setPixKey(event.target.value)} />
+        </Field>
+      ) : null}
+      {error ? <Alert variant="error">{error}</Alert> : null}
+      {quote ? (
+        <Alert variant="success">
+          {quote.fiat_amount} {quote.fiat_currency} ↔ {quote.crypto_amount} {quote.asset}
+        </Alert>
+      ) : null}
+      {current ? <InstructionCard instruction={current.instruction} /> : null}
+      <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
+        Quote
+      </Button>
+      <Button
+        onClick={() => void onCreate()}
+        disabled={busy || !quote || (direction === 'offramp' && !pixKey.trim())}
+      >
+        Create order
+      </Button>
+    </Card>
+  );
+}

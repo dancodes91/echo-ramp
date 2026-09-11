@@ -7,7 +7,7 @@ export function WidgetStage({ hasSession }: { hasSession: boolean }) {
     <Card
       className="widget-stage"
       title="Embedded widget"
-      hint="Mounted via the real EchoRamp.mount SDK — the integrator path."
+      hint="Mounted via EchoRamp.mount. Default sessions are USDC rails; Palisade is opt-in."
     >
       <div className="widget-frame">
         {/* The SDK owns #echo-ramp and rewrites its DOM (innerHTML/iframe), so

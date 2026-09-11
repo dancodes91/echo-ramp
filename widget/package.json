@@ -12,10 +12,12 @@
   },
   "dependencies": {
     "@palisadeinc/identity-sdk": "^1.2.3",
+    "@privy-io/react-auth": "^3.40.0",
     "@sumsub/websdk": "^2.3.11",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-plaid-link": "^4.0.1",
+    "viem": "^2.56.0",
     "xrpl": "^4.6.0"
   },
   "devDependencies": {
@@ -25,6 +27,7 @@
     "happy-dom": "^20.11.1",
     "typescript": "^5.8.2",
     "vite": "^6.2.2",
+    "vite-plugin-node-polyfills": "^0.24.0",
     "vitest": "^3.0.9"
   }
 }

@@ -33,6 +33,16 @@ interface ImportMetaEnv {
   readonly VITE_XRPL_FAUCET_URL?: string;
   /** Enable faucet funding UI (never on mainnet). */
   readonly VITE_XRPL_FAUCET_ENABLED?: string;
+  /** Enable Palisade XRPL/RLUSD legacy journey (default off). */
+  readonly VITE_ENABLE_PALISADE_XRPL?: string;
+  /** Public Privy app id. Never put the app secret here. */
+  readonly VITE_PRIVY_APP_ID?: string;
+  /** 8453 Base (default) | 1 mainnet | 11155111 Sepolia */
+  readonly VITE_PRIVY_CHAIN_ID?: string;
+  /** Space-separated origins allowed to iframe this widget (CSP frame-ancestors). */
+  readonly VITE_WIDGET_FRAME_ANCESTORS?: string;
+  /** Extra connect-src origins for the Echo API. */
+  readonly VITE_WIDGET_API_CONNECT_SRC?: string;
 }
 
 interface ImportMeta {
