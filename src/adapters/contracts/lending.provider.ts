@@ -22,9 +22,11 @@ export interface LendingVault {
   readonly name: string;
   readonly asset: AssetRef;
   /** Annualised yield in basis points, as reported by the provider. */
-  readonly apyBps: number;
+  readonly apyBps: number | null;
   readonly apyObservedAt: Date;
   readonly minimumDeposit: Money | null;
+  /** USD liquidity available to withdraw, when the provider reports it. */
+  readonly availableLiquidityUsd: string | null;
   /** Whether a withdrawal settles immediately or queues. */
   readonly withdrawalDelaySeconds: number | null;
 }

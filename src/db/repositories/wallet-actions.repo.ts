@@ -75,6 +75,7 @@ export class WalletActionsRepository {
     txHash?: string | null;
     fiatDepositAccountId?: string | null;
     fiatPayoutAccountId?: string | null;
+    earnPositionId?: string | null;
     idempotencyKey?: string | null;
     failureReason?: string | null;
     metadata?: Record<string, unknown>;
@@ -85,11 +86,12 @@ export class WalletActionsRepository {
          account_id, user_id, wallet_id, provider, provider_action_id, kind,
          chain, asset, amount, decimals, target_asset, target_chain, target_amount,
          target_decimals, status, provider_status, tx_hash, fiat_deposit_account_id,
-         fiat_payout_account_id, idempotency_key, failure_reason, metadata, submitted_at
+         fiat_payout_account_id, earn_position_id, idempotency_key, failure_reason,
+         metadata, submitted_at
        )
        VALUES (
          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-         $17, $18, $19, $20, $21, $22::jsonb, $23
+         $17, $18, $19, $20, $21, $22, $23::jsonb, $24
        )
        RETURNING *`,
       [
@@ -112,6 +114,7 @@ export class WalletActionsRepository {
         input.txHash ?? null,
         input.fiatDepositAccountId ?? null,
         input.fiatPayoutAccountId ?? null,
+        input.earnPositionId ?? null,
         input.idempotencyKey ?? null,
         input.failureReason ?? null,
         JSON.stringify(input.metadata ?? {}),

@@ -1,5 +1,8 @@
 import { getPrivyKycAdapter } from '../adapters/privy/privy-kyc.adapter.js';
 import { getPrivyFiatAdapter } from '../adapters/privy/privy-fiat.adapter.js';
+import { getPrivySwapAdapter } from '../adapters/privy/privy-swap.adapter.js';
+import { getPrivyTransferAdapter } from '../adapters/privy/privy-transfer.adapter.js';
+import { getPrivyEarnAdapter } from '../adapters/privy/privy-earn.adapter.js';
 import { extractPrivyEventId } from '../adapters/privy/privy-webhook.js';
 import { webhooksRepo } from '../db/repositories/webhooks.repo.js';
 import { WebhookSource } from '../types/index.js';
@@ -8,6 +11,9 @@ import { QUEUE_NAMES } from '../queue/types.js';
 import { withClaimedInbox } from './webhook-inbox.js';
 import { verificationService } from './verification.service.js';
 import { fiatService } from './fiat.service.js';
+import { swapService } from './swap.service.js';
+import { walletTransferService } from './wallet-transfer.service.js';
+import { earnService } from './earn.service.js';
 import { auditService } from './audit.service.js';
 
 export class PrivyWebhookError extends Error {
@@ -37,6 +43,24 @@ export async function processPrivyInbox(inboxId: string): Promise<boolean> {
     const fiatEvent = getPrivyFiatAdapter().parseWebhook(inbox.payload);
     if (fiatEvent) {
       await fiatService.applyPrivyEvent(fiatEvent);
+      return;
+    }
+
+    const swapEvent = getPrivySwapAdapter().parseWebhook(inbox.payload);
+    if (swapEvent) {
+      await swapService.applyPrivyEvent(swapEvent);
+      return;
+    }
+
+    const transferEvent = getPrivyTransferAdapter().parseWebhook(inbox.payload);
+    if (transferEvent) {
+      await walletTransferService.applyPrivyEvent(transferEvent);
+      return;
+    }
+
+    const earnEvent = getPrivyEarnAdapter().parseWebhook(inbox.payload);
+    if (earnEvent) {
+      await earnService.applyPrivyEvent(earnEvent);
       return;
     }
 

@@ -212,6 +212,16 @@ const envSchema = z.object({
   PRIVY_DEFAULT_KEY_QUORUM_ID: z.string().min(1).optional(),
   /** Comma-separated Bridge endorsements. `base` unlocks Base USDC rails. */
   PRIVY_KYC_ENDORSEMENTS: z.string().min(1).default('base'),
+  /**
+   * Privy Earn vault ids copied from the dashboard after a fee wrapper is
+   * deployed. Empty means listVaults returns nothing outside stub mode.
+   */
+  PRIVY_EARN_VAULT_IDS: z.string().default('').transform((value) => splitList(value)),
+  /**
+   * Cross-chain swap/transfer developer fee cap in basis points. `0` omits
+   * `fee_configuration` so we never invent a fee Privy has not enabled.
+   */
+  PRIVY_DEVELOPER_FEE_BPS: z.coerce.number().int().min(0).max(10_000).default(0),
 
   /** Integrator that owns users who log in through Privy on the Echo platform. */
   PLATFORM_INTEGRATOR_ID: z.string().uuid().optional(),

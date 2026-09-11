@@ -23,6 +23,7 @@ import { ActivityList } from '@/components/native/ActivityList';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
+import { PrivyTransferPanel } from '@/components/native/PrivyTransferPanel';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { isPalisadeConfigured, usePalisadeWallet } from '@/lib/palisade';
@@ -208,6 +209,12 @@ export default function MovePage() {
             onClick={() => openCashOut()}
           />
         </Box>
+        <Card>
+          <CardContent>
+            <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Send from your Privy wallet</Typography>
+            <PrivyTransferPanel />
+          </CardContent>
+        </Card>
         {!canMoveMoney ? (
           <Alert severity="warning">View-only access cannot send or cash out. Ask an owner to grant admin.</Alert>
         ) : null}

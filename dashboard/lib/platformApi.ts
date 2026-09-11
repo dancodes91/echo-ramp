@@ -209,11 +209,47 @@ export interface PlatformWalletAction {
   amount: string | null;
   asset: string | null;
   decimals: number | null;
+  target_amount?: string | null;
+  target_asset?: string | null;
+  target_decimals?: number | null;
+  target_chain?: string | null;
+  chain?: string | null;
   tx_hash: string | null;
   failure_reason: string | null;
   retryable: boolean;
+  expires_at?: string | null;
   created_at: string;
   confirmed_at: string | null;
+}
+
+export interface PlatformEarnVault {
+  id: string;
+  protocol: string;
+  name: string;
+  asset: string;
+  decimals: number;
+  chain: string;
+  apy_bps: number | null;
+  apy_observed_at: string;
+  minimum_deposit: string | null;
+  available_liquidity_usd: string | null;
+}
+
+export interface PlatformEarnPosition {
+  id: string;
+  vault_id: string;
+  vault_name: string | null;
+  protocol: string;
+  chain: string;
+  asset: string;
+  decimals: number;
+  principal: string;
+  balance: string;
+  yield_amount: string;
+  apy_bps: number | null;
+  apy_observed_at: string | null;
+  status: string;
+  last_synced_at: string | null;
 }
 
 export interface PlatformCardOnramp {
@@ -480,6 +516,120 @@ export function retryBusinessKyb(token: string, accountId: string) {
   return clientApi<BusinessApplication>(token, `/v1/client/business-applications/${accountId}/retry`, {
     method: 'POST',
     body: JSON.stringify({}),
+  });
+}
+
+export function quotePlatformSwap(
+  token: string,
+  accountId: string,
+  input: {
+    from_asset: string;
+    to_asset: string;
+    amount: string;
+    slippage_bps: number;
+    from_chain?: string;
+    to_chain?: string;
+    amount_side?: 'from' | 'to';
+  },
+) {
+  return clientApi<PlatformWalletAction>(token, `/v1/client/accounts/${accountId}/swaps/quote`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function executePlatformSwap(
+  token: string,
+  accountId: string,
+  input: { quote_id: string; user_token: string; idempotency_key: string },
+) {
+  return clientApi<PlatformWalletAction>(token, `/v1/client/accounts/${accountId}/swaps`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function quotePlatformWalletTransfer(
+  token: string,
+  accountId: string,
+  input: {
+    amount: string;
+    asset: string;
+    to_address: string;
+    destination_chain?: string;
+    destination_asset?: string;
+    slippage_bps?: number;
+  },
+) {
+  return clientApi<PlatformWalletAction>(
+    token,
+    `/v1/client/accounts/${accountId}/wallet-transfers/quote`,
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function executePlatformWalletTransfer(
+  token: string,
+  accountId: string,
+  input: {
+    user_token: string;
+    idempotency_key: string;
+    quote_id?: string;
+    amount?: string;
+    asset?: string;
+    to_address?: string;
+  },
+) {
+  return clientApi<PlatformWalletAction>(token, `/v1/client/accounts/${accountId}/wallet-transfers`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function listPlatformEarnVaults(token: string, accountId: string) {
+  return clientApi<{ vaults: PlatformEarnVault[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/earn/vaults`,
+  );
+}
+
+export function listPlatformEarnPositions(token: string, accountId: string) {
+  return clientApi<{ positions: PlatformEarnPosition[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/earn/positions`,
+  );
+}
+
+export function createPlatformEarnDeposit(
+  token: string,
+  accountId: string,
+  input: { vault_id: string; amount: string; user_token: string; idempotency_key: string },
+) {
+  return clientApi<PlatformWalletAction>(token, `/v1/client/accounts/${accountId}/earn/deposits`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function createPlatformEarnWithdraw(
+  token: string,
+  accountId: string,
+  input: { vault_id: string; amount: string; user_token: string; idempotency_key: string },
+) {
+  return clientApi<PlatformWalletAction>(token, `/v1/client/accounts/${accountId}/earn/withdrawals`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function createPlatformEarnClaim(
+  token: string,
+  accountId: string,
+  input: { vault_id: string; user_token: string; idempotency_key: string },
+) {
+  return clientApi<PlatformWalletAction>(token, `/v1/client/accounts/${accountId}/earn/claims`, {
+    method: 'POST',
+    body: JSON.stringify(input),
   });
 }
 

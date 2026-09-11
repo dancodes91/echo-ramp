@@ -26,13 +26,13 @@ const YIELD = [
   {
     id: 'aave',
     name: 'Aave',
-    blurb: 'Lend and borrow on EVM markets. In-app flow comes after wallet + funding.',
+    blurb: 'External Aave app. In-app yield uses Privy Earn on the Earn tab.',
     href: 'https://app.aave.com',
   },
   {
     id: 'curve',
     name: 'Curve',
-    blurb: 'Stable-swap pools. Placeholder until Interest/Yield is wired in-app.',
+    blurb: 'External Curve app. In-app swaps use Privy on the Swap tab.',
     href: 'https://curve.fi',
   },
   {

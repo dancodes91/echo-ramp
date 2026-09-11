@@ -8,7 +8,9 @@ import {
   ChevronRight,
   Home,
   ReceiptLong,
+  Savings,
   SwapHoriz,
+  SwapVert,
 } from '@mui/icons-material';
 import {
   Box,
@@ -29,6 +31,8 @@ const NAV = [
   { href: '/platform/activity', label: 'Activity', icon: ReceiptLong },
   { href: '/platform/cash', label: 'Cash', icon: AccountBalance },
   { href: '/platform/crypto', label: 'Crypto', icon: AccountBalanceWallet },
+  { href: '/platform/swap', label: 'Swap', icon: SwapVert },
+  { href: '/platform/earn', label: 'Earn', icon: Savings },
   { href: '/platform/move', label: 'Move', icon: SwapHoriz },
 ];
 

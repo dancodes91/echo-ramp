@@ -19,12 +19,26 @@ import { BankLinkStatus } from '../../types/index.js';
 import { balanceService } from '../../services/balance.service.js';
 import { verificationService } from '../../services/verification.service.js';
 import { fiatService } from '../../services/fiat.service.js';
+import { swapService } from '../../services/swap.service.js';
+import { walletTransferService } from '../../services/wallet-transfer.service.js';
+import { earnService } from '../../services/earn.service.js';
 import {
   createPayoutSchema,
   ensureDepositAccountSchema,
   payoutActionParamsSchema,
   registerPayoutAccountSchema,
 } from '../../schemas/fiat.schema.js';
+import {
+  defiActionParamsSchema,
+  earnActionSchema,
+  earnClaimSchema,
+  earnVaultParamsSchema,
+  executeSwapSchema,
+  executeWalletTransferSchema,
+  quoteSwapSchema,
+  quoteWalletTransferSchema,
+} from '../../schemas/defi.schema.js';
+import type { WalletActionView } from '../../services/wallet-action-lifecycle.js';
 
 function principal(request: FastifyRequest) {
   if (!request.principal) {
@@ -73,7 +87,10 @@ function toPayoutAccountPayload(account: Awaited<ReturnType<typeof fiatService.r
   };
 }
 
-function toWalletActionPayload(action: Awaited<ReturnType<typeof fiatService.createPayout>>) {
+function toWalletActionPayload(
+  action: Awaited<ReturnType<typeof fiatService.createPayout>> | WalletActionView,
+) {
+  const defi = action as WalletActionView;
   return {
     id: action.id,
     kind: action.kind,
@@ -82,9 +99,15 @@ function toWalletActionPayload(action: Awaited<ReturnType<typeof fiatService.cre
     amount: action.amount,
     asset: action.asset,
     decimals: action.decimals,
+    target_amount: defi.targetAmount ?? null,
+    target_asset: defi.targetAsset ?? null,
+    target_decimals: defi.targetDecimals ?? null,
+    target_chain: defi.targetChain ?? null,
+    chain: defi.chain ?? null,
     tx_hash: action.txHash,
     failure_reason: action.failureReason,
     retryable: action.retryable,
+    expires_at: defi.expiresAt ?? null,
     created_at: action.createdAt.toISOString(),
     confirmed_at: action.confirmedAt?.toISOString() ?? null,
   };
@@ -353,6 +376,175 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
     return reply.status(200).send({
       payouts: payouts.map(toWalletActionPayload),
     });
+  });
+
+  app.post('/:accountId/swaps/quote', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(quoteSwapSchema, request.body ?? {});
+    const action = await swapService.quote({
+      userId: actor.userId,
+      accountId,
+      fromAsset: body.from_asset,
+      fromChain: body.from_chain,
+      toAsset: body.to_asset,
+      toChain: body.to_chain,
+      amount: body.amount,
+      amountSide: body.amount_side ?? 'from',
+      slippageBps: body.slippage_bps,
+    });
+    return reply.status(200).send(toWalletActionPayload(action));
+  });
+
+  app.post('/:accountId/swaps', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(executeSwapSchema, request.body ?? {});
+    const action = await swapService.execute({
+      userId: actor.userId,
+      accountId,
+      quoteId: body.quote_id,
+      userToken: body.user_token,
+      idempotencyKey: body.idempotency_key,
+    });
+    return reply.status(201).send(toWalletActionPayload(action));
+  });
+
+  app.get('/:accountId/swaps', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const swaps = await swapService.list({ userId: actor.userId, accountId });
+    return reply.status(200).send({ swaps: swaps.map(toWalletActionPayload) });
+  });
+
+  app.get('/:accountId/swaps/:actionId', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, actionId } = parseParams(defiActionParamsSchema, request.params);
+    const action = await swapService.get({ userId: actor.userId, accountId, actionId });
+    return reply.status(200).send(toWalletActionPayload(action));
+  });
+
+  app.post('/:accountId/wallet-transfers/quote', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(quoteWalletTransferSchema, request.body ?? {});
+    const action = await walletTransferService.quote({
+      userId: actor.userId,
+      accountId,
+      amount: body.amount,
+      asset: body.asset,
+      chain: body.chain,
+      toAddress: body.to_address,
+      destinationChain: body.destination_chain,
+      destinationAsset: body.destination_asset,
+      amountType: body.amount_type,
+      slippageBps: body.slippage_bps,
+    });
+    return reply.status(200).send(toWalletActionPayload(action));
+  });
+
+  app.post('/:accountId/wallet-transfers', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(executeWalletTransferSchema, request.body ?? {});
+    const action = await walletTransferService.execute({
+      userId: actor.userId,
+      accountId,
+      quoteId: body.quote_id,
+      amount: body.amount,
+      asset: body.asset,
+      chain: body.chain,
+      toAddress: body.to_address,
+      userToken: body.user_token,
+      idempotencyKey: body.idempotency_key,
+    });
+    return reply.status(201).send(toWalletActionPayload(action));
+  });
+
+  app.get('/:accountId/wallet-transfers', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const transfers = await walletTransferService.list({ userId: actor.userId, accountId });
+    return reply.status(200).send({ transfers: transfers.map(toWalletActionPayload) });
+  });
+
+  app.get('/:accountId/wallet-transfers/:actionId', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, actionId } = parseParams(defiActionParamsSchema, request.params);
+    const action = await walletTransferService.get({ userId: actor.userId, accountId, actionId });
+    return reply.status(200).send(toWalletActionPayload(action));
+  });
+
+  app.get('/:accountId/earn/vaults', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const vaults = await earnService.listVaults({ userId: actor.userId, accountId });
+    return reply.status(200).send({ vaults });
+  });
+
+  app.get('/:accountId/earn/vaults/:vaultId', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, vaultId } = parseParams(earnVaultParamsSchema, request.params);
+    const vault = await earnService.getVault({ userId: actor.userId, accountId, vaultId });
+    return reply.status(200).send(vault);
+  });
+
+  app.get('/:accountId/earn/positions', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const positions = await earnService.listPositions({ userId: actor.userId, accountId });
+    return reply.status(200).send({ positions });
+  });
+
+  app.post('/:accountId/earn/deposits', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(earnActionSchema, request.body ?? {});
+    const action = await earnService.deposit({
+      userId: actor.userId,
+      accountId,
+      vaultId: body.vault_id,
+      amount: body.amount,
+      userToken: body.user_token,
+      idempotencyKey: body.idempotency_key,
+    });
+    return reply.status(201).send(toWalletActionPayload(action));
+  });
+
+  app.post('/:accountId/earn/withdrawals', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(earnActionSchema, request.body ?? {});
+    const action = await earnService.withdraw({
+      userId: actor.userId,
+      accountId,
+      vaultId: body.vault_id,
+      amount: body.amount,
+      userToken: body.user_token,
+      idempotencyKey: body.idempotency_key,
+    });
+    return reply.status(201).send(toWalletActionPayload(action));
+  });
+
+  app.post('/:accountId/earn/claims', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(earnClaimSchema, request.body ?? {});
+    const action = await earnService.claim({
+      userId: actor.userId,
+      accountId,
+      vaultId: body.vault_id,
+      userToken: body.user_token,
+      idempotencyKey: body.idempotency_key,
+    });
+    return reply.status(201).send(toWalletActionPayload(action));
+  });
+
+  app.get('/:accountId/earn/actions/:actionId', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, actionId } = parseParams(defiActionParamsSchema, request.params);
+    const action = await earnService.getAction({ userId: actor.userId, accountId, actionId });
+    return reply.status(200).send(toWalletActionPayload(action));
   });
 
   app.get('/:accountId/fiat/payouts/:actionId', async (request, reply) => {
