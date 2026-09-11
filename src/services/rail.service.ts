@@ -1,8 +1,8 @@
 /**
- * Corridor rail engine. Honeycoin and Avenia share `rail_quotes` / `rail_orders`;
- * the client picks the provider. Creates send a unique externalReference and
- * are never retried blindly (rule 17). Money state changes only after a
- * provider GET, not from the webhook body.
+ * Corridor rail engine. Honeycoin, Avenia and OnMeta share `rail_quotes` /
+ * `rail_orders`; the client picks the provider. Creates send a unique
+ * externalReference and are never retried blindly (rule 17). Money state
+ * changes only after a provider GET, not from the webhook body.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -30,6 +30,19 @@ import {
   normaliseHoneycoinCountry,
   serializeInstruction,
 } from '../adapters/honeycoin/honeycoin-map.js';
+import {
+  getOnmetaAdapter,
+  type OnmetaBankDetails,
+  type OnmetaUpiDetails,
+} from '../adapters/onmeta/onmeta.adapter.js';
+import { OnmetaApiError } from '../adapters/onmeta/onmeta.client.js';
+import {
+  CORRIDOR as ONMETA_CORRIDOR,
+  PROVIDER as ONMETA,
+  mapOnmetaStatus,
+  serializeOnmetaInstruction,
+  type OnmetaPaymentMode,
+} from '../adapters/onmeta/onmeta-map.js';
 import { isProviderEnabled } from '../adapters/registry.js';
 import type { ProviderQuote } from '../adapters/contracts/common.js';
 import type { RampMovement } from '../adapters/contracts/ramp.provider.js';
@@ -53,11 +66,12 @@ import {
 } from '../types/index.js';
 import { accountService } from './account.service.js';
 import { aveniaKycService } from './avenia-kyc.service.js';
+import { OnmetaKycError, onmetaKycService } from './onmeta-kyc.service.js';
 import { requirePrivyMoneyContext } from './privy-account-context.js';
 import { applyRailOrderStatus, enqueueRailOrderPoll } from './rail-lifecycle.js';
 import { auditService } from './audit.service.js';
 
-export type RailProviderId = typeof HONEYCOIN | typeof AVENIA;
+export type RailProviderId = typeof HONEYCOIN | typeof AVENIA | typeof ONMETA;
 
 export class RailError extends AppError {
   constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
@@ -128,17 +142,57 @@ function assertAveniaReady(): void {
   }
 }
 
-function mapProviderStatus(provider: string, raw: string | null | undefined) {
+function assertOnmetaReady(): void {
+  if (!isStubMode() && !isProviderEnabled(ONMETA)) {
+    throw new RailError('provider_disabled', 'OnMeta is not enabled for this deployment', 503);
+  }
+}
+
+function railProviderOf(value: string): RailProviderId {
+  if (value === AVENIA) {
+    return AVENIA;
+  }
+  if (value === ONMETA) {
+    return ONMETA;
+  }
+  if (value === HONEYCOIN) {
+    return HONEYCOIN;
+  }
+  throw new RailError('unsupported_provider', `Unknown rail provider ${value}`, 422);
+}
+
+function mapProviderStatus(
+  provider: string,
+  raw: string | null | undefined,
+  direction?: MovementDirection,
+) {
+  if (provider === ONMETA) {
+    return mapOnmetaStatus(raw, direction);
+  }
   return provider === AVENIA ? mapAveniaTicketStatus(raw) : mapHoneycoinStatus(raw);
 }
 
 function serializeProviderInstruction(provider: string, instruction: RampMovement['instruction']) {
+  if (provider === ONMETA) {
+    return serializeOnmetaInstruction(instruction);
+  }
   return provider === AVENIA ? serializeAveniaInstruction(instruction) : serializeInstruction(instruction);
 }
 
 function isNetworkUnknown(error: unknown): boolean {
   return (
-    (error instanceof HoneycoinApiError || error instanceof AveniaApiError) && error.statusCode === 0
+    (error instanceof HoneycoinApiError ||
+      error instanceof AveniaApiError ||
+      error instanceof OnmetaApiError) &&
+    error.statusCode === 0
+  );
+}
+
+function isRetryableProviderRead(error: unknown): boolean {
+  return (
+    (error instanceof HoneycoinApiError && error.retryable) ||
+    (error instanceof AveniaApiError && error.retryable) ||
+    (error instanceof OnmetaApiError && error.retryable)
   );
 }
 
@@ -245,6 +299,9 @@ export class RailService {
     const provider = input.provider ?? HONEYCOIN;
     if (provider === AVENIA) {
       return this.quoteAvenia(input);
+    }
+    if (provider === ONMETA) {
+      return this.quoteOnmeta(input);
     }
     return this.quoteHoneycoin(input);
   }
@@ -409,6 +466,78 @@ export class RailService {
     return toQuoteView(stored);
   }
 
+  private async quoteOnmeta(input: {
+    userId: string;
+    accountId: string;
+    direction: MovementDirection;
+    fiatCurrency: string;
+    amount: string;
+    method?: string;
+    asset?: string;
+  }): Promise<RailQuoteView> {
+    assertOnmetaReady();
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
+    await accountService.requireActiveAccount(input.accountId);
+    await this.requirePrivyWallet(input.accountId);
+    const email = await onmetaKycService.requireApproved(input.accountId);
+
+    const asset = (input.asset ?? 'USDC').toUpperCase();
+    if (asset !== 'USDC') {
+      throw new RailError(
+        'unsupported_asset',
+        'OnMeta settlement on Base is USDC-only in this deployment',
+        422,
+      );
+    }
+    const fiatCurrency = input.fiatCurrency.toUpperCase();
+    if (fiatCurrency !== 'INR') {
+      throw new RailError('unsupported_currency', 'Phase 3c OnMeta corridor is INR only', 422);
+    }
+    const token = requireToken(CHAIN_BASE, asset);
+    const adapter = getOnmetaAdapter();
+    let quoted;
+    try {
+      quoted = await adapter.quote({
+        direction: input.direction,
+        fiatCurrency,
+        crypto: { asset: token.symbol, decimals: token.decimals, chain: CHAIN_BASE },
+        ...(input.direction === MovementDirection.FiatToCrypto
+          ? { fiatAmount: moneyFromDecimalString(input.amount, 2, fiatCurrency) }
+          : { cryptoAmount: moneyFromDecimalString(input.amount, token.decimals, token.symbol) }),
+        subject: { provider: ONMETA, id: email },
+        method: input.method,
+      });
+    } catch (error) {
+      if (error instanceof AdapterError) {
+        throw new RailError(error.code ?? 'provider_error', error.message, error.statusCode ?? 502);
+      }
+      throw error;
+    }
+
+    const stored = await railQuotesRepo.create({
+      accountId: input.accountId,
+      userId: input.userId,
+      provider: ONMETA,
+      direction: input.direction,
+      corridor: ONMETA_CORRIDOR,
+      fiat: quoted.fiatAmount,
+      crypto: quoted.cryptoAmount,
+      rate: quoted.rate,
+      feeTotal: zeroMoney(quoted.fiatAmount.decimals, quoted.fiatAmount.asset),
+      asset: quoted.cryptoAmount.asset,
+      chain: CHAIN_BASE,
+      providerQuoteRef: quoted.ref.id,
+      providerSnapshot: {
+        provider_token: quoted.providerToken,
+        method: input.method ?? 'INR_UPI',
+        country: ONMETA_CORRIDOR,
+        email,
+      },
+      expiresAt: quoted.expiresAt,
+    });
+    return toQuoteView(stored);
+  }
+
   async createOrder(input: {
     userId: string;
     accountId: string;
@@ -419,6 +548,9 @@ export class RailService {
     permit?: AveniaPermit;
     pixDestination?: AveniaPixDestination;
     pixMessage?: string;
+    paymentMode?: OnmetaPaymentMode;
+    bankDetails?: OnmetaBankDetails;
+    upi?: OnmetaUpiDetails;
   }): Promise<RailOrderView> {
     const quote = await railQuotesRepo.findById(input.quoteId);
     if (!quote || quote.accountId !== input.accountId) {
@@ -427,11 +559,13 @@ export class RailService {
     if (quote.userId !== input.userId) {
       throw new RailError('quote_not_found', 'Rail quote was not found', 404);
     }
-    const provider = quote.provider === AVENIA ? AVENIA : HONEYCOIN;
+    const provider = railProviderOf(quote.provider);
     if (provider === HONEYCOIN) {
       assertHoneycoinReady();
-    } else {
+    } else if (provider === AVENIA) {
       assertAveniaReady();
+    } else {
+      assertOnmetaReady();
     }
 
     const existing = await railOrdersRepo.findByIdempotencyKey(provider, input.idempotencyKey);
@@ -460,16 +594,18 @@ export class RailService {
     const wallet =
       provider === AVENIA
         ? await this.requireAveniaWallet(input)
-        : (
-            await requirePrivyMoneyContext({
-              userId: input.userId,
-              accountId: input.accountId,
-              capability:
-                quote.direction === MovementDirection.FiatToCrypto
-                  ? MovementCapability.CryptoIn
-                  : MovementCapability.CryptoOut,
-            })
-          ).wallet;
+        : provider === ONMETA
+          ? await this.requireOnmetaWallet(input)
+          : (
+              await requirePrivyMoneyContext({
+                userId: input.userId,
+                accountId: input.accountId,
+                capability:
+                  quote.direction === MovementDirection.FiatToCrypto
+                    ? MovementCapability.CryptoIn
+                    : MovementCapability.CryptoOut,
+              })
+            ).wallet;
 
     const externalReference = `echo_${randomUUID()}`;
     let order: RailOrder;
@@ -509,34 +645,25 @@ export class RailService {
     await railQuotesRepo.markAccepted(quote.id);
 
     try {
-      const movement =
-        provider === AVENIA
-          ? await getAveniaAdapter().createMovement({
-              quote: toProviderQuote(quote),
-              direction: quote.direction,
-              subject: {
-                provider: AVENIA,
-                id: String(quote.providerSnapshot.sub_account_id ?? ''),
-              },
-              destinationAddress: wallet.address,
-              refundAddress: wallet.address,
-              externalReference: order.externalReference,
-              idempotencyKey: input.idempotencyKey,
-              permit: input.permit,
-              pixDestination: input.pixDestination,
-              pixMessage: input.pixMessage,
-            })
-          : await getHoneycoinAdapter().createMovement({
-              quote: toProviderQuote(quote),
-              direction: quote.direction,
-              subject: { provider: HONEYCOIN, id: input.userId },
-              destinationAddress: wallet.address,
-              refundAddress: wallet.address,
-              externalReference: order.externalReference,
-              idempotencyKey: input.idempotencyKey,
-              chargeDetails: input.chargeDetails,
-              payoutMethod: input.payoutMethod,
-            });
+      const movement = await this.createProviderMovement({
+        provider,
+        quote,
+        userId: input.userId,
+        walletAddress: wallet.address,
+        externalReference: order.externalReference,
+        idempotencyKey: input.idempotencyKey,
+        chargeDetails: input.chargeDetails,
+        payoutMethod: input.payoutMethod,
+        permit: input.permit,
+        pixDestination: input.pixDestination,
+        pixMessage: input.pixMessage,
+        paymentMode: input.paymentMode,
+        bankDetails: input.bankDetails,
+        upi: input.upi,
+      });
+      if (provider === ONMETA) {
+        await this.bindOnmetaEmail(order, movement.ref.id);
+      }
       order = await applyRailOrderStatus(order, {
         target: movement.status === MovementStatus.Submitted ? MovementStatus.Submitted : MovementStatus.Pending,
         reason: 'provider_accepted',
@@ -616,20 +743,19 @@ export class RailService {
     if (!order) {
       throw new RailError('order_not_found', 'Rail order was not found', 404);
     }
-    const provider = order.provider === AVENIA ? AVENIA : HONEYCOIN;
+    const provider = railProviderOf(order.provider);
     let movement: RampMovement | null = null;
     if (order.providerRef) {
       try {
+        if (provider === ONMETA) {
+          await this.bindOnmetaEmail(order, order.providerRef);
+        }
         movement = await this.rampAdapter(provider).getMovement({
           provider,
           id: order.providerRef,
         });
       } catch (error) {
-        if (
-          isNetworkUnknown(error) ||
-          (error instanceof HoneycoinApiError && error.retryable) ||
-          (error instanceof AveniaApiError && error.retryable)
-        ) {
+        if (isNetworkUnknown(error) || isRetryableProviderRead(error)) {
           await enqueueRailOrderPoll(order);
           return order;
         }
@@ -649,7 +775,7 @@ export class RailService {
     movement: RampMovement,
     webhookInboxId?: string,
   ): Promise<RailOrder> {
-    const mapped = mapProviderStatus(order.provider, movement.providerStatus);
+    const mapped = mapProviderStatus(order.provider, movement.providerStatus, order.direction);
     if (
       order.status === mapped.status &&
       movement.refundTxHash &&
@@ -768,6 +894,12 @@ export class RailService {
         await this.subAccountIdForOrder(order),
       );
     }
+    if (order.provider === ONMETA) {
+      return getOnmetaAdapter().getMovementByExternalReference(
+        order.externalReference,
+        await this.emailForOrder(order),
+      );
+    }
     return getHoneycoinAdapter().getMovementByExternalReference(order.externalReference);
   }
 
@@ -781,7 +913,13 @@ export class RailService {
   }
 
   private rampAdapter(provider: RailProviderId) {
-    return provider === AVENIA ? getAveniaAdapter() : getHoneycoinAdapter();
+    if (provider === AVENIA) {
+      return getAveniaAdapter();
+    }
+    if (provider === ONMETA) {
+      return getOnmetaAdapter();
+    }
+    return getHoneycoinAdapter();
   }
 
   private async requirePrivyWallet(accountId: string) {
@@ -789,7 +927,7 @@ export class RailService {
     if (!wallet) {
       throw new RailError(
         'wallet_missing',
-        'A Privy embedded wallet must be provisioned before Avenia quotes',
+        'A Privy embedded wallet must be provisioned before this corridor can quote',
         409,
       );
     }
@@ -801,6 +939,185 @@ export class RailService {
     await accountService.requireActiveAccount(input.accountId);
     await aveniaKycService.requireApproved(input.accountId);
     return this.requirePrivyWallet(input.accountId);
+  }
+
+  private async requireOnmetaWallet(input: { userId: string; accountId: string }) {
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
+    await accountService.requireActiveAccount(input.accountId);
+    await onmetaKycService.requireApproved(input.accountId);
+    return this.requirePrivyWallet(input.accountId);
+  }
+
+  private async emailForOrder(order: RailOrder): Promise<string | undefined> {
+    if (order.railQuoteId) {
+      const quote = await railQuotesRepo.findById(order.railQuoteId);
+      const email = quote?.providerSnapshot.email;
+      if (typeof email === 'string' && email.includes('@')) {
+        return email;
+      }
+    }
+    try {
+      return await onmetaKycService.requireEmail(order.accountId);
+    } catch (error) {
+      if (error instanceof OnmetaKycError) {
+        return undefined;
+      }
+      throw error;
+    }
+  }
+
+  private async bindOnmetaEmail(order: RailOrder, orderId: string): Promise<void> {
+    const email = await this.emailForOrder(order);
+    if (email) {
+      getOnmetaAdapter().rememberEmail(orderId, email);
+    }
+  }
+
+  private async createProviderMovement(input: {
+    provider: RailProviderId;
+    quote: RailQuote;
+    userId: string;
+    walletAddress: string;
+    externalReference: string;
+    idempotencyKey: string;
+    chargeDetails?: HoneycoinChargeDetails;
+    payoutMethod?: HoneycoinPayoutMethod;
+    permit?: AveniaPermit;
+    pixDestination?: AveniaPixDestination;
+    pixMessage?: string;
+    paymentMode?: OnmetaPaymentMode;
+    bankDetails?: OnmetaBankDetails;
+    upi?: OnmetaUpiDetails;
+  }): Promise<RampMovement> {
+    const quote = toProviderQuote(input.quote);
+    if (input.provider === ONMETA) {
+      const email =
+        typeof input.quote.providerSnapshot.email === 'string'
+          ? input.quote.providerSnapshot.email
+          : '';
+      return getOnmetaAdapter().createMovement({
+        quote,
+        direction: input.quote.direction,
+        subject: { provider: ONMETA, id: email },
+        destinationAddress: input.walletAddress,
+        refundAddress: input.walletAddress,
+        externalReference: input.externalReference,
+        idempotencyKey: input.idempotencyKey,
+        paymentMode: input.paymentMode,
+        bankDetails: input.bankDetails,
+        upi: input.upi,
+      });
+    }
+    if (input.provider === AVENIA) {
+      return getAveniaAdapter().createMovement({
+        quote,
+        direction: input.quote.direction,
+        subject: {
+          provider: AVENIA,
+          id: String(input.quote.providerSnapshot.sub_account_id ?? ''),
+        },
+        destinationAddress: input.walletAddress,
+        refundAddress: input.walletAddress,
+        externalReference: input.externalReference,
+        idempotencyKey: input.idempotencyKey,
+        permit: input.permit,
+        pixDestination: input.pixDestination,
+        pixMessage: input.pixMessage,
+      });
+    }
+    return getHoneycoinAdapter().createMovement({
+      quote,
+      direction: input.quote.direction,
+      subject: { provider: HONEYCOIN, id: input.userId },
+      destinationAddress: input.walletAddress,
+      refundAddress: input.walletAddress,
+      externalReference: input.externalReference,
+      idempotencyKey: input.idempotencyKey,
+      chargeDetails: input.chargeDetails,
+      payoutMethod: input.payoutMethod,
+    });
+  }
+
+  async attachPayment(input: {
+    userId: string;
+    accountId: string;
+    orderId: string;
+    utr?: string;
+    txHash?: string;
+  }): Promise<RailOrderView> {
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
+    const order = await railOrdersRepo.findById(input.orderId);
+    if (!order || order.accountId !== input.accountId) {
+      throw new RailError('order_not_found', 'Rail order was not found', 404);
+    }
+    if (order.provider !== ONMETA) {
+      throw new RailError('unsupported_provider', 'UTR and tx-hash attach are OnMeta-only', 422);
+    }
+    if (!order.providerRef) {
+      throw new RailError('order_not_ready', 'OnMeta has not issued an order id yet', 409);
+    }
+    if (!input.utr && !input.txHash) {
+      throw new RailError('payment_reference_required', 'Submit a UTR or a transaction hash', 422);
+    }
+    assertOnmetaReady();
+    await this.bindOnmetaEmail(order, order.providerRef);
+    let movement: RampMovement;
+    try {
+      movement = await getOnmetaAdapter().attachUserPayment({
+        ref: { provider: ONMETA, id: order.providerRef },
+        paymentReference: input.utr,
+        txHash: input.txHash,
+      });
+    } catch (error) {
+      if (error instanceof AdapterError) {
+        throw new RailError(error.code ?? 'provider_error', error.message, error.statusCode ?? 502);
+      }
+      throw error;
+    }
+    return toOrderView(await this.applyFetchedMovement(order, movement));
+  }
+
+  async listOnmetaBanks(userId: string, accountId: string) {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
+    assertOnmetaReady();
+    const email = await onmetaKycService.requireEmail(accountId);
+    return getOnmetaAdapter().listBanks(email);
+  }
+
+  async linkOnmetaBank(userId: string, accountId: string, details: OnmetaBankDetails) {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Admin);
+    await accountService.requireActiveAccount(accountId);
+    assertOnmetaReady();
+    const email = await onmetaKycService.requireApproved(accountId);
+    return getOnmetaAdapter().linkBank(email, details);
+  }
+
+  async listOnmetaUpis(userId: string, accountId: string) {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
+    assertOnmetaReady();
+    const email = await onmetaKycService.requireEmail(accountId);
+    return getOnmetaAdapter().listUpis(email);
+  }
+
+  async linkOnmetaUpi(userId: string, accountId: string, details: OnmetaUpiDetails) {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Admin);
+    await accountService.requireActiveAccount(accountId);
+    assertOnmetaReady();
+    const email = await onmetaKycService.requireApproved(accountId);
+    return getOnmetaAdapter().linkUpi(email, details);
+  }
+
+  async onmetaLimits(userId: string, accountId: string) {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
+    assertOnmetaReady();
+    const email = await onmetaKycService.requireEmail(accountId);
+    return getOnmetaAdapter().userLimits(email);
+  }
+
+  async onmetaCurrencies(userId: string, accountId: string) {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
+    assertOnmetaReady();
+    return getOnmetaAdapter().listCurrencies();
   }
 }
 

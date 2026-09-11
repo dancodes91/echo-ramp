@@ -256,6 +256,8 @@ const envSchema = z.object({
   /** Signs the trusted-issuance login. Must never reach the browser. */
   ONMETA_API_SECRET: z.string().min(1).optional(),
   ONMETA_WEBHOOK_SECRET: z.string().min(1).optional(),
+  /** Standalone KYC widget origin. Defaults from the API host (stg vs prod). */
+  ONMETA_KYC_WIDGET_BASE_URL: z.string().url().optional(),
 });
 
 export type Config = z.infer<typeof envSchema> & { JWT_SECRET: string };

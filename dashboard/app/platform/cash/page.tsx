@@ -98,6 +98,22 @@ export default function CashPage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardContent>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Box>
+              <Typography variant="h6">India corridor</Typography>
+              <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                OnMeta UPI/IMPS to USDC on Base. UTR required after pay. Basic KYC limits apply.
+              </Typography>
+            </Box>
+            <Button size="small" variant="outlined" component={Link} href="/platform/corridors">
+              Open corridor
+            </Button>
+          </Stack>
+        </CardContent>
+      </Card>
+
       {named ? (
         <MoneyHero
           label={`${named.currency} available`}

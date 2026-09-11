@@ -883,6 +883,130 @@ export function createAveniaOrder(
   );
 }
 
+export interface PlatformOnmetaKyc {
+  subject_type: string;
+  status: string;
+  provider_status: string;
+  hosted_url: string | null;
+  email: string | null;
+  capabilities: string[];
+  outstanding_requirements: string[];
+  rejection_reason: string | null;
+  retryable: boolean;
+}
+
+export interface PlatformOnmetaLimits {
+  user_limit: string;
+  remaining_amount: string;
+  note: string;
+}
+
+export function getOnmetaKyc(token: string, accountId: string) {
+  return clientApi<PlatformOnmetaKyc>(token, `/v1/client/accounts/${accountId}/corridors/onmeta/kyc`);
+}
+
+export function startOnmetaKyc(
+  token: string,
+  accountId: string,
+  input: { email: string; redirect_url?: string },
+) {
+  return clientApi<PlatformOnmetaKyc>(token, `/v1/client/accounts/${accountId}/corridors/onmeta/kyc`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function quoteOnmetaRail(
+  token: string,
+  accountId: string,
+  input: { direction: 'onramp' | 'offramp'; amount: string; method?: 'INR_UPI' | 'INR_IMPS' },
+) {
+  return clientApi<PlatformRailQuote>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/onmeta/quote`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function createOnmetaOrder(
+  token: string,
+  accountId: string,
+  input: {
+    quote_id: string;
+    idempotency_key: string;
+    payment_mode?: 'INR_UPI' | 'INR_IMPS';
+    bank_details?: { account_number: string; ifsc: string; account_name?: string };
+    upi?: { upi_id: string; name?: string };
+  },
+) {
+  return clientApi<PlatformRailOrder>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/onmeta/orders`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function submitOnmetaUtr(token: string, accountId: string, orderId: string, utr: string) {
+  return clientApi<PlatformRailOrder>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/onmeta/orders/${orderId}/utr`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ utr }),
+    },
+  );
+}
+
+export function submitOnmetaTxHash(token: string, accountId: string, orderId: string, txHash: string) {
+  return clientApi<PlatformRailOrder>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/onmeta/orders/${orderId}/tx-hash`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ tx_hash: txHash }),
+    },
+  );
+}
+
+export function getOnmetaLimits(token: string, accountId: string) {
+  return clientApi<PlatformOnmetaLimits>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/onmeta/limits`,
+  );
+}
+
+export function linkOnmetaBank(
+  token: string,
+  accountId: string,
+  input: { account_number: string; ifsc: string; account_name?: string },
+) {
+  return clientApi<{ status: string; reference_number: string | null }>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/onmeta/banks`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function linkOnmetaUpi(token: string, accountId: string, input: { upi_id: string; name?: string }) {
+  return clientApi<{ status: string; upi_id: string }>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/onmeta/upi`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+}
+
 export function lookupAveniaPix(token: string, accountId: string, pixKey: string) {
   return clientApi<PlatformAveniaPixInfo>(
     token,

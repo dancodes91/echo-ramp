@@ -72,6 +72,7 @@ function defaultJobOptions(queueName: QueueName): JobsOptions {
     queueName === 'inbound-privy' ||
     queueName === 'inbound-honeycoin' ||
     queueName === 'inbound-avenia' ||
+    queueName === 'inbound-onmeta' ||
     queueName === 'inbound-bank-aggregator' ||
     queueName === 'inbound-lydiam' ||
     queueName === 'transfer-confirm' ||

@@ -6,6 +6,7 @@ export const QUEUE_NAMES = {
   INBOUND_PRIVY: 'inbound-privy',
   INBOUND_HONEYCOIN: 'inbound-honeycoin',
   INBOUND_AVENIA: 'inbound-avenia',
+  INBOUND_ONMETA: 'inbound-onmeta',
   INBOUND_BANK: 'inbound-bank-aggregator',
   INBOUND_LYDIAM: 'inbound-lydiam',
   TRANSFER_CONFIRM: 'transfer-confirm',

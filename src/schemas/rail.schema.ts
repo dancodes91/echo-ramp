@@ -120,3 +120,46 @@ export const aveniaPixInfoQuerySchema = z.object({
   pix_key: z.string().trim().min(1).max(512),
   decode: z.enum(['true', 'false']).optional(),
 });
+
+export const onmetaKycStartSchema = z.object({
+  email: z.string().trim().email().max(254),
+  redirect_url: z.string().url().optional(),
+});
+
+export const onmetaQuoteSchema = z.object({
+  direction: z.enum(['onramp', 'offramp']),
+  amount: decimalAmount,
+  method: z.enum(['INR_UPI', 'INR_IMPS', 'UPI', 'IMPS', 'BANK']).optional(),
+  asset: z.string().trim().min(3).max(16).optional(),
+});
+
+const onmetaBankDetailsSchema = z.object({
+  account_number: z.string().trim().min(6).max(32),
+  ifsc: z.string().trim().min(4).max(16),
+  account_name: z.string().trim().min(1).max(200).optional(),
+});
+
+const onmetaUpiSchema = z.object({
+  upi_id: z.string().trim().min(5).max(128).regex(/^\S+@\S+$/, 'UPI ID must look like handle@psp'),
+  name: z.string().trim().min(1).max(200).optional(),
+});
+
+export const onmetaOrderSchema = z.object({
+  quote_id: z.string().uuid(),
+  idempotency_key: z.string().uuid(),
+  payment_mode: z.enum(['INR_UPI', 'INR_IMPS']).optional(),
+  bank_details: onmetaBankDetailsSchema.optional(),
+  upi: onmetaUpiSchema.optional(),
+});
+
+export const onmetaUtrSchema = z.object({
+  utr: z.string().trim().min(6).max(64),
+});
+
+export const onmetaTxHashSchema = z.object({
+  tx_hash: z.string().trim().regex(/^0x[a-fA-F0-9]{64}$/, 'Transaction hash must be a 32-byte hex string'),
+});
+
+export const onmetaBankLinkSchema = onmetaBankDetailsSchema;
+
+export const onmetaUpiLinkSchema = onmetaUpiSchema;

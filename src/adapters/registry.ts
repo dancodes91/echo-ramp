@@ -100,7 +100,7 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
       ProviderCapability.Kyc,
       ProviderCapability.BankAccount,
     ],
-    assets: ['USDC', 'USDT'],
+    assets: ['USDC'],
     fiatCurrencies: ['INR'],
     catalogSource: 'static',
     ownsEndUserKyc: true,
