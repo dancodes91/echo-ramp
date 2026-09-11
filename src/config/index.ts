@@ -242,6 +242,12 @@ const envSchema = z.object({
   AVENIA_API_KEY: z.string().min(1).optional(),
   /** RSA private key used to sign request headers. */
   AVENIA_API_PRIVATE_KEY: z.string().min(1).optional(),
+  /**
+   * EIP-2612 permit spender. Avenia has not published the puller address or
+   * domain; this is the flag to set once support confirms it. Off-ramp tickets
+   * still accept a client-supplied permit if this is unset.
+   */
+  AVENIA_PERMIT_SPENDER: z.string().regex(/^0x[a-fA-F0-9]{40}$/).optional(),
 
   // ─── OnMeta (India) ────────────────────────────────────────────────────────
 

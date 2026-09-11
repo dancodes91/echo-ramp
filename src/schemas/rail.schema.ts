@@ -73,3 +73,50 @@ export const honeycoinRateQuerySchema = z.object({
   to: z.string().trim().min(3).max(8),
   amount: decimalAmount.optional(),
 });
+
+export const aveniaQuoteSchema = z.object({
+  direction: z.enum(['onramp', 'offramp']),
+  amount: decimalAmount,
+  asset: z.string().trim().min(3).max(16).optional(),
+});
+
+export const aveniaOrderSchema = z.object({
+  quote_id: z.string().uuid(),
+  idempotency_key: z.string().uuid(),
+  pix_key: z.string().trim().min(1).max(128).optional(),
+  pix_message: z.string().trim().min(1).max(140).optional(),
+  pix_destination: z
+    .object({
+      pix_key: z.string().trim().min(1).max(128).optional(),
+      pix_message: z.string().trim().min(1).max(140).optional(),
+      user_name: z.string().trim().min(1).max(200).optional(),
+      bank_code: z.string().trim().min(1).max(64).optional(),
+      branch_code: z.string().trim().min(1).max(64).optional(),
+      account_number: z.string().trim().min(1).max(64).optional(),
+      account_type: z.string().trim().min(1).max(32).optional(),
+      tax_id: z.string().trim().min(1).max(32).optional(),
+    })
+    .optional(),
+  permit: z
+    .object({
+      r: z.string().regex(/^0x[a-fA-F0-9]+$/),
+      s: z.string().regex(/^0x[a-fA-F0-9]+$/),
+      v: z.number().int(),
+      nonce: z.number().int().min(0),
+      deadline: z.number().int().min(1),
+    })
+    .optional(),
+});
+
+export const aveniaKycStartSchema = z.object({
+  redirect_url: z.string().url().optional(),
+});
+
+export const aveniaKycImportSchema = z.object({
+  import_token: z.string().trim().min(1).max(2048),
+});
+
+export const aveniaPixInfoQuerySchema = z.object({
+  pix_key: z.string().trim().min(1).max(512),
+  decode: z.enum(['true', 'false']).optional(),
+});

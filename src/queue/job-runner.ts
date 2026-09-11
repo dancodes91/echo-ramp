@@ -29,6 +29,11 @@ export async function runJobInline(queueName: QueueName, payload: unknown): Prom
       await processHoneycoinInbox((payload as { inboxId: string }).inboxId);
       break;
     }
+    case 'inbound-avenia': {
+      const { processAveniaInbox } = await import('../services/avenia-webhook.service.js');
+      await processAveniaInbox((payload as { inboxId: string }).inboxId);
+      break;
+    }
     case 'inbound-bank-aggregator': {
       const { processBankAggregatorInbox } = await import(
         '../services/bank-aggregator-webhook.service.js'

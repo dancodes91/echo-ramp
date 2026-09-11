@@ -649,6 +649,33 @@ export interface PlatformRailQuote {
   rate_denominator: string;
   expires_at: string;
   status: string;
+  permit?: {
+    token_address: string;
+    spender: string | null;
+    amount: string;
+    deadline: number;
+    typed_data: Record<string, unknown> | null;
+  } | null;
+}
+
+export interface PlatformAveniaKyc {
+  subject_type: string;
+  status: string;
+  provider_status: string;
+  hosted_url: string | null;
+  sub_account_id: string | null;
+  capabilities: string[];
+  outstanding_requirements: string[];
+  rejection_reason: string | null;
+  retryable: boolean;
+}
+
+export interface PlatformAveniaPixInfo {
+  name: string | null;
+  tax_id: string | null;
+  bank_name: string | null;
+  ispb: string | null;
+  amount: string | null;
 }
 
 export interface PlatformRailOrder {
@@ -789,6 +816,77 @@ export function listHoneycoinUptime(token: string, accountId: string, currency?:
   return clientApi<{ currencies: Array<{ currency: string; overallStatus: string }> }>(
     token,
     `/v1/client/accounts/${accountId}/corridors/honeycoin/uptime${query}`,
+  );
+}
+
+export function getAveniaKyc(token: string, accountId: string) {
+  return clientApi<PlatformAveniaKyc>(token, `/v1/client/accounts/${accountId}/corridors/avenia/kyc`);
+}
+
+export function startAveniaKyc(token: string, accountId: string, redirectUrl?: string) {
+  return clientApi<PlatformAveniaKyc>(token, `/v1/client/accounts/${accountId}/corridors/avenia/kyc`, {
+    method: 'POST',
+    body: JSON.stringify(redirectUrl ? { redirect_url: redirectUrl } : {}),
+  });
+}
+
+export function importAveniaKyc(token: string, accountId: string, importToken: string) {
+  return clientApi<PlatformAveniaKyc>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/avenia/kyc/import`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ import_token: importToken }),
+    },
+  );
+}
+
+export function quoteAveniaRail(
+  token: string,
+  accountId: string,
+  input: { direction: 'onramp' | 'offramp'; amount: string; asset?: string },
+) {
+  return clientApi<PlatformRailQuote>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/avenia/quote`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function createAveniaOrder(
+  token: string,
+  accountId: string,
+  input: {
+    quote_id: string;
+    idempotency_key: string;
+    pix_key?: string;
+    pix_message?: string;
+    permit?: {
+      r: string;
+      s: string;
+      v: number;
+      nonce: number;
+      deadline: number;
+    };
+  },
+) {
+  return clientApi<PlatformRailOrder>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/avenia/orders`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function lookupAveniaPix(token: string, accountId: string, pixKey: string) {
+  return clientApi<PlatformAveniaPixInfo>(
+    token,
+    `/v1/client/accounts/${accountId}/corridors/avenia/pix-info?pix_key=${encodeURIComponent(pixKey)}`,
   );
 }
 

@@ -82,6 +82,22 @@ export default function CashPage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardContent>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Box>
+              <Typography variant="h6">LATAM corridor</Typography>
+              <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                Avenia PIX in Brazil to USDC on Base. Quotes last 15 seconds.
+              </Typography>
+            </Box>
+            <Button size="small" variant="outlined" component={Link} href="/platform/corridors">
+              Open corridor
+            </Button>
+          </Stack>
+        </CardContent>
+      </Card>
+
       {named ? (
         <MoneyHero
           label={`${named.currency} available`}

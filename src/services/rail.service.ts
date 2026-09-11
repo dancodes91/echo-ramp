@@ -1,13 +1,23 @@
 /**
- * Corridor rail engine for Honeycoin. Phase 3a dispatches only to Honeycoin;
- * Avenia and OnMeta plug in later without changing these routes.
- *
- * Quotes are ours — Honeycoin has no reserved quote. Creates send a unique
- * externalReference and are never retried blindly (rule 17). Webhook payloads
- * are a hint: money state changes only after GET /transactions/{id}.
+ * Corridor rail engine. Honeycoin and Avenia share `rail_quotes` / `rail_orders`;
+ * the client picks the provider. Creates send a unique externalReference and
+ * are never retried blindly (rule 17). Money state changes only after a
+ * provider GET, not from the webhook body.
  */
 import { randomUUID } from 'node:crypto';
 
+import {
+  getAveniaAdapter,
+  type AveniaPermit,
+  type AveniaPixDestination,
+} from '../adapters/avenia/avenia.adapter.js';
+import { AveniaApiError } from '../adapters/avenia/avenia.client.js';
+import {
+  CORRIDOR as AVENIA_CORRIDOR,
+  PROVIDER as AVENIA,
+  mapAveniaTicketStatus,
+  serializeAveniaInstruction,
+} from '../adapters/avenia/avenia-map.js';
 import {
   getHoneycoinAdapter,
   type HoneycoinChargeDetails,
@@ -15,7 +25,7 @@ import {
 } from '../adapters/honeycoin/honeycoin.adapter.js';
 import { HoneycoinApiError } from '../adapters/honeycoin/honeycoin.client.js';
 import {
-  PROVIDER,
+  PROVIDER as HONEYCOIN,
   mapHoneycoinStatus,
   normaliseHoneycoinCountry,
   serializeInstruction,
@@ -29,6 +39,7 @@ import { formatMoney, moneyFromDecimalString, zeroMoney } from '../domain/money.
 import { isStubMode } from '../lib/adapter-mode.js';
 import { CHAIN_BASE } from '../lib/chains.js';
 import { requireToken } from '../lib/tokens.js';
+import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { railOrdersRepo } from '../db/repositories/rail-orders.repo.js';
 import { railQuotesRepo } from '../db/repositories/rail-quotes.repo.js';
 import {
@@ -41,9 +52,12 @@ import {
   type RailQuote,
 } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { aveniaKycService } from './avenia-kyc.service.js';
 import { requirePrivyMoneyContext } from './privy-account-context.js';
 import { applyRailOrderStatus, enqueueRailOrderPoll } from './rail-lifecycle.js';
 import { auditService } from './audit.service.js';
+
+export type RailProviderId = typeof HONEYCOIN | typeof AVENIA;
 
 export class RailError extends AppError {
   constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
@@ -68,6 +82,13 @@ export interface RailQuoteView {
   readonly rate_denominator: string;
   readonly expires_at: string;
   readonly status: RailQuoteStatus;
+  readonly permit?: {
+    readonly token_address: string;
+    readonly spender: string | null;
+    readonly amount: string;
+    readonly deadline: number;
+    readonly typed_data: Record<string, unknown> | null;
+  } | null;
 }
 
 export interface RailOrderView {
@@ -96,9 +117,29 @@ export interface RailOrderView {
 }
 
 function assertHoneycoinReady(): void {
-  if (!isStubMode() && !isProviderEnabled(PROVIDER)) {
+  if (!isStubMode() && !isProviderEnabled(HONEYCOIN)) {
     throw new RailError('provider_disabled', 'Honeycoin is not enabled for this deployment', 503);
   }
+}
+
+function assertAveniaReady(): void {
+  if (!isStubMode() && !isProviderEnabled(AVENIA)) {
+    throw new RailError('provider_disabled', 'Avenia is not enabled for this deployment', 503);
+  }
+}
+
+function mapProviderStatus(provider: string, raw: string | null | undefined) {
+  return provider === AVENIA ? mapAveniaTicketStatus(raw) : mapHoneycoinStatus(raw);
+}
+
+function serializeProviderInstruction(provider: string, instruction: RampMovement['instruction']) {
+  return provider === AVENIA ? serializeAveniaInstruction(instruction) : serializeInstruction(instruction);
+}
+
+function isNetworkUnknown(error: unknown): boolean {
+  return (
+    (error instanceof HoneycoinApiError || error instanceof AveniaApiError) && error.statusCode === 0
+  );
 }
 
 function toQuoteView(quote: RailQuote): RailQuoteView {
@@ -118,6 +159,28 @@ function toQuoteView(quote: RailQuote): RailQuoteView {
     rate_denominator: quote.rate.denominator.toString(),
     expires_at: quote.expiresAt.toISOString(),
     status: quote.status,
+    permit: permitFromSnapshot(quote.providerSnapshot),
+  };
+}
+
+function permitFromSnapshot(snapshot: Record<string, unknown>): RailQuoteView['permit'] {
+  const permit = snapshot.permit;
+  if (!permit || typeof permit !== 'object') {
+    return null;
+  }
+  const row = permit as Record<string, unknown>;
+  if (typeof row.token_address !== 'string') {
+    return null;
+  }
+  return {
+    token_address: row.token_address,
+    spender: typeof row.spender === 'string' ? row.spender : null,
+    amount: typeof row.amount === 'string' ? row.amount : '',
+    deadline: typeof row.deadline === 'number' ? row.deadline : 0,
+    typed_data:
+      row.typed_data && typeof row.typed_data === 'object'
+        ? (row.typed_data as Record<string, unknown>)
+        : null,
   };
 }
 
@@ -152,7 +215,7 @@ function toProviderQuote(quote: RailQuote): ProviderQuote {
   const snapshot = quote.providerSnapshot;
   const token = typeof snapshot.provider_token === 'string' ? snapshot.provider_token : null;
   return {
-    ref: { provider: PROVIDER, id: quote.providerQuoteRef ?? quote.id },
+    ref: { provider: quote.provider as RailProviderId, id: quote.providerQuoteRef ?? quote.id },
     direction: quote.direction,
     fiatAmount: quote.fiat,
     cryptoAmount: quote.crypto,
@@ -169,6 +232,24 @@ function isUniqueViolation(error: unknown): boolean {
 
 export class RailService {
   async quote(input: {
+    userId: string;
+    accountId: string;
+    direction: MovementDirection;
+    fiatCurrency: string;
+    amount: string;
+    method?: string;
+    countryCode?: string;
+    asset?: string;
+    provider?: RailProviderId;
+  }): Promise<RailQuoteView> {
+    const provider = input.provider ?? HONEYCOIN;
+    if (provider === AVENIA) {
+      return this.quoteAvenia(input);
+    }
+    return this.quoteHoneycoin(input);
+  }
+
+  private async quoteHoneycoin(input: {
     userId: string;
     accountId: string;
     direction: MovementDirection;
@@ -223,7 +304,7 @@ export class RailService {
     const stored = await railQuotesRepo.create({
       accountId: input.accountId,
       userId: input.userId,
-      provider: PROVIDER,
+      provider: HONEYCOIN,
       direction: input.direction,
       corridor,
       fiat: quoted.fiatAmount,
@@ -243,6 +324,91 @@ export class RailService {
     return toQuoteView(stored);
   }
 
+  private async quoteAvenia(input: {
+    userId: string;
+    accountId: string;
+    direction: MovementDirection;
+    fiatCurrency: string;
+    amount: string;
+    asset?: string;
+  }): Promise<RailQuoteView> {
+    assertAveniaReady();
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
+    await accountService.requireActiveAccount(input.accountId);
+    const wallet = await this.requirePrivyWallet(input.accountId);
+    const subAccountId = await aveniaKycService.ensureSubaccount({
+      userId: input.userId,
+      accountId: input.accountId,
+    });
+
+    const asset = (input.asset ?? 'USDC').toUpperCase();
+    if (asset !== 'USDC') {
+      throw new RailError(
+        'unsupported_asset',
+        'Avenia settlement on Base is USDC-only in this deployment',
+        422,
+      );
+    }
+    const token = requireToken(CHAIN_BASE, asset);
+    const adapter = getAveniaAdapter();
+    let quoted;
+    try {
+      quoted = await adapter.quote({
+        direction: input.direction,
+        fiatCurrency: input.fiatCurrency,
+        crypto: { asset: token.symbol, decimals: token.decimals, chain: CHAIN_BASE },
+        ...(input.direction === MovementDirection.FiatToCrypto
+          ? { fiatAmount: moneyFromDecimalString(input.amount, 2, input.fiatCurrency.toUpperCase()) }
+          : { cryptoAmount: moneyFromDecimalString(input.amount, token.decimals, token.symbol) }),
+        subject: { provider: AVENIA, id: subAccountId },
+      });
+    } catch (error) {
+      if (error instanceof AdapterError) {
+        throw new RailError(error.code ?? 'provider_error', error.message, error.statusCode ?? 502);
+      }
+      throw error;
+    }
+
+    const permit =
+      input.direction === MovementDirection.CryptoToFiat
+        ? adapter.permitPreview({ owner: wallet.address, amount: quoted.cryptoAmount })
+        : null;
+
+    const stored = await railQuotesRepo.create({
+      accountId: input.accountId,
+      userId: input.userId,
+      provider: AVENIA,
+      direction: input.direction,
+      corridor: AVENIA_CORRIDOR,
+      fiat: quoted.fiatAmount,
+      crypto: quoted.cryptoAmount,
+      rate: quoted.rate,
+      feeTotal: zeroMoney(quoted.fiatAmount.decimals, quoted.fiatAmount.asset),
+      asset: quoted.cryptoAmount.asset,
+      chain: CHAIN_BASE,
+      providerQuoteRef: quoted.ref.id,
+      providerSnapshot: {
+        provider_token: quoted.providerToken,
+        method: 'pix',
+        country: AVENIA_CORRIDOR,
+        sub_account_id: subAccountId,
+        ...(permit
+          ? {
+              permit: {
+                token_address: permit.tokenAddress,
+                spender: permit.spender,
+                amount: permit.amount,
+                deadline: permit.deadline,
+                typed_data: permit.typedData,
+              },
+            }
+          : {}),
+      },
+      expiresAt: quoted.expiresAt,
+    });
+    return toQuoteView(stored);
+  }
+
   async createOrder(input: {
     userId: string;
     accountId: string;
@@ -250,9 +416,25 @@ export class RailService {
     idempotencyKey: string;
     chargeDetails?: HoneycoinChargeDetails;
     payoutMethod?: HoneycoinPayoutMethod;
+    permit?: AveniaPermit;
+    pixDestination?: AveniaPixDestination;
+    pixMessage?: string;
   }): Promise<RailOrderView> {
-    assertHoneycoinReady();
-    const existing = await railOrdersRepo.findByIdempotencyKey(PROVIDER, input.idempotencyKey);
+    const quote = await railQuotesRepo.findById(input.quoteId);
+    if (!quote || quote.accountId !== input.accountId) {
+      throw new RailError('quote_not_found', 'Rail quote was not found', 404);
+    }
+    if (quote.userId !== input.userId) {
+      throw new RailError('quote_not_found', 'Rail quote was not found', 404);
+    }
+    const provider = quote.provider === AVENIA ? AVENIA : HONEYCOIN;
+    if (provider === HONEYCOIN) {
+      assertHoneycoinReady();
+    } else {
+      assertAveniaReady();
+    }
+
+    const existing = await railOrdersRepo.findByIdempotencyKey(provider, input.idempotencyKey);
     if (existing) {
       if (existing.accountId !== input.accountId) {
         throw new RailError('idempotency_conflict', 'Idempotency key belongs to another account', 409);
@@ -263,13 +445,6 @@ export class RailService {
       return toOrderView(existing);
     }
 
-    const quote = await railQuotesRepo.findById(input.quoteId);
-    if (!quote || quote.accountId !== input.accountId) {
-      throw new RailError('quote_not_found', 'Rail quote was not found', 404);
-    }
-    if (quote.userId !== input.userId) {
-      throw new RailError('quote_not_found', 'Rail quote was not found', 404);
-    }
     if (quote.expiresAt.getTime() <= Date.now() || quote.status === RailQuoteStatus.Expired) {
       if (quote.status === RailQuoteStatus.Active) {
         await railQuotesRepo.markExpired(quote.id);
@@ -282,15 +457,19 @@ export class RailService {
       return toOrderView(byQuote);
     }
 
-    const capability =
-      quote.direction === MovementDirection.FiatToCrypto
-        ? MovementCapability.CryptoIn
-        : MovementCapability.CryptoOut;
-    const { wallet } = await requirePrivyMoneyContext({
-      userId: input.userId,
-      accountId: input.accountId,
-      capability,
-    });
+    const wallet =
+      provider === AVENIA
+        ? await this.requireAveniaWallet(input)
+        : (
+            await requirePrivyMoneyContext({
+              userId: input.userId,
+              accountId: input.accountId,
+              capability:
+                quote.direction === MovementDirection.FiatToCrypto
+                  ? MovementCapability.CryptoIn
+                  : MovementCapability.CryptoOut,
+            })
+          ).wallet;
 
     const externalReference = `echo_${randomUUID()}`;
     let order: RailOrder;
@@ -299,7 +478,7 @@ export class RailService {
         accountId: input.accountId,
         userId: input.userId,
         railQuoteId: quote.id,
-        provider: PROVIDER,
+        provider,
         direction: quote.direction,
         corridor: quote.corridor,
         fiat: quote.fiat,
@@ -313,7 +492,7 @@ export class RailService {
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        const replay = await railOrdersRepo.findByIdempotencyKey(PROVIDER, input.idempotencyKey);
+        const replay = await railOrdersRepo.findByIdempotencyKey(provider, input.idempotencyKey);
         if (replay) {
           return toOrderView(replay);
         }
@@ -329,29 +508,45 @@ export class RailService {
     });
     await railQuotesRepo.markAccepted(quote.id);
 
-    const adapter = getHoneycoinAdapter();
     try {
-      const movement = await adapter.createMovement({
-        quote: toProviderQuote(quote),
-        direction: quote.direction,
-        subject: { provider: PROVIDER, id: input.userId },
-        destinationAddress: wallet.address,
-        refundAddress: wallet.address,
-        externalReference: order.externalReference,
-        idempotencyKey: input.idempotencyKey,
-        chargeDetails: input.chargeDetails,
-        payoutMethod: input.payoutMethod,
-      });
+      const movement =
+        provider === AVENIA
+          ? await getAveniaAdapter().createMovement({
+              quote: toProviderQuote(quote),
+              direction: quote.direction,
+              subject: {
+                provider: AVENIA,
+                id: String(quote.providerSnapshot.sub_account_id ?? ''),
+              },
+              destinationAddress: wallet.address,
+              refundAddress: wallet.address,
+              externalReference: order.externalReference,
+              idempotencyKey: input.idempotencyKey,
+              permit: input.permit,
+              pixDestination: input.pixDestination,
+              pixMessage: input.pixMessage,
+            })
+          : await getHoneycoinAdapter().createMovement({
+              quote: toProviderQuote(quote),
+              direction: quote.direction,
+              subject: { provider: HONEYCOIN, id: input.userId },
+              destinationAddress: wallet.address,
+              refundAddress: wallet.address,
+              externalReference: order.externalReference,
+              idempotencyKey: input.idempotencyKey,
+              chargeDetails: input.chargeDetails,
+              payoutMethod: input.payoutMethod,
+            });
       order = await applyRailOrderStatus(order, {
-        target: MovementStatus.Pending,
+        target: movement.status === MovementStatus.Submitted ? MovementStatus.Submitted : MovementStatus.Pending,
         reason: 'provider_accepted',
         providerStatus: movement.providerStatus,
         providerRef: movement.ref.id,
-        instructions: serializeInstruction(movement.instruction),
+        instructions: serializeProviderInstruction(provider, movement.instruction),
         instructionsExpireAt: movement.expiresAt,
       });
     } catch (error) {
-      if (error instanceof HoneycoinApiError && error.statusCode === 0) {
+      if (isNetworkUnknown(error)) {
         await this.reconcileCreated(order);
         order = (await railOrdersRepo.findById(order.id)) ?? order;
       } else if (error instanceof AdapterError || error instanceof AppError) {
@@ -381,7 +576,7 @@ export class RailService {
       action: 'rail.order_created',
       resourceType: 'rail_order',
       resourceId: order.id,
-      changes: { provider: PROVIDER, direction: quote.direction, corridor: quote.corridor },
+      changes: { provider, direction: quote.direction, corridor: quote.corridor },
     });
     return toOrderView(order);
   }
@@ -407,10 +602,13 @@ export class RailService {
     userId: string;
     accountId: string;
     direction?: MovementDirection;
+    provider?: RailProviderId;
   }): Promise<RailOrderView[]> {
     await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Viewer);
     const orders = await railOrdersRepo.listByAccountId(input.accountId, input.direction);
-    return orders.map(toOrderView);
+    return orders
+      .filter((order) => !input.provider || order.provider === input.provider)
+      .map(toOrderView);
   }
 
   async refreshOrder(orderId: string): Promise<RailOrder> {
@@ -418,20 +616,27 @@ export class RailService {
     if (!order) {
       throw new RailError('order_not_found', 'Rail order was not found', 404);
     }
-    const adapter = getHoneycoinAdapter();
+    const provider = order.provider === AVENIA ? AVENIA : HONEYCOIN;
     let movement: RampMovement | null = null;
     if (order.providerRef) {
       try {
-        movement = await adapter.getMovement({ provider: PROVIDER, id: order.providerRef });
+        movement = await this.rampAdapter(provider).getMovement({
+          provider,
+          id: order.providerRef,
+        });
       } catch (error) {
-        if (error instanceof HoneycoinApiError && error.retryable) {
+        if (
+          isNetworkUnknown(error) ||
+          (error instanceof HoneycoinApiError && error.retryable) ||
+          (error instanceof AveniaApiError && error.retryable)
+        ) {
           await enqueueRailOrderPoll(order);
           return order;
         }
         throw error;
       }
     } else {
-      movement = await adapter.getMovementByExternalReference(order.externalReference);
+      movement = await this.lookupCreatedMovement(order);
     }
     if (!movement) {
       return order;
@@ -444,7 +649,7 @@ export class RailService {
     movement: RampMovement,
     webhookInboxId?: string,
   ): Promise<RailOrder> {
-    const mapped = mapHoneycoinStatus(movement.providerStatus);
+    const mapped = mapProviderStatus(order.provider, movement.providerStatus);
     if (
       order.status === mapped.status &&
       movement.refundTxHash &&
@@ -468,11 +673,25 @@ export class RailService {
       failureReason: movement.failureReason,
       webhookInboxId,
       settledAmount: movement.settledAmount,
-      instructions: Object.keys(order.instructions).length === 0 && movement.instruction
-        ? serializeInstruction(movement.instruction)
-        : undefined,
+      instructions:
+        Object.keys(order.instructions).length === 0 && movement.instruction
+          ? serializeProviderInstruction(order.provider, movement.instruction)
+          : undefined,
       instructionsExpireAt: movement.expiresAt,
     });
+  }
+
+  async lookupPix(userId: string, accountId: string, pixKey: string, decode = true) {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
+    assertAveniaReady();
+    return getAveniaAdapter().lookupPix(pixKey, decode);
+  }
+
+  async listBlockedIspbs(userId: string, accountId: string) {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
+    assertAveniaReady();
+    const connection = await aveniaKycService.getVerification({ userId, accountId });
+    return getAveniaAdapter().listBlockedIspbs(connection.subAccountId ?? undefined);
   }
 
   async listBanks(userId: string, accountId: string, country: string) {
@@ -534,12 +753,54 @@ export class RailService {
   }
 
   private async reconcileCreated(order: RailOrder): Promise<RailOrder> {
-    const movement = await getHoneycoinAdapter().getMovementByExternalReference(order.externalReference);
+    const movement = await this.lookupCreatedMovement(order);
     if (!movement) {
       await enqueueRailOrderPoll(order);
       return order;
     }
     return this.applyFetchedMovement(order, movement);
+  }
+
+  private async lookupCreatedMovement(order: RailOrder): Promise<RampMovement | null> {
+    if (order.provider === AVENIA) {
+      return getAveniaAdapter().getMovementByExternalReference(
+        order.externalReference,
+        await this.subAccountIdForOrder(order),
+      );
+    }
+    return getHoneycoinAdapter().getMovementByExternalReference(order.externalReference);
+  }
+
+  private async subAccountIdForOrder(order: RailOrder): Promise<string | undefined> {
+    if (!order.railQuoteId) {
+      return undefined;
+    }
+    const quote = await railQuotesRepo.findById(order.railQuoteId);
+    const id = quote?.providerSnapshot.sub_account_id;
+    return typeof id === 'string' && id.length > 0 ? id : undefined;
+  }
+
+  private rampAdapter(provider: RailProviderId) {
+    return provider === AVENIA ? getAveniaAdapter() : getHoneycoinAdapter();
+  }
+
+  private async requirePrivyWallet(accountId: string) {
+    const wallet = await walletsRepo.findPrimaryEvmByAccountId(accountId);
+    if (!wallet) {
+      throw new RailError(
+        'wallet_missing',
+        'A Privy embedded wallet must be provisioned before Avenia quotes',
+        409,
+      );
+    }
+    return wallet;
+  }
+
+  private async requireAveniaWallet(input: { userId: string; accountId: string }) {
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
+    await accountService.requireActiveAccount(input.accountId);
+    await aveniaKycService.requireApproved(input.accountId);
+    return this.requirePrivyWallet(input.accountId);
   }
 }
 
