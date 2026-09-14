@@ -20,6 +20,12 @@ export function useRailOrderPoll(
     if (!order) {
       return;
     }
+    const terminal = ['completed', 'failed', 'cancelled', 'expired', 'settled'].includes(
+      order.status.toLowerCase(),
+    );
+    if (terminal) {
+      return;
+    }
     const tick = async () => {
       try {
         const next = await api.getRailOrder(accountId, order.id);

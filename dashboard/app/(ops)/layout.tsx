@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import '../globals.css';
 import { AppShell } from '@/components/AppShell';
 import { OpsChrome } from '@/components/ops/OpsChrome';
 

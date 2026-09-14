@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Card, CardContent, Stack, Typography } from '@mui/material';
+import { Button, Stack, Typography } from '@mui/material';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
@@ -45,17 +45,11 @@ export function RailMoneyFlow({
       <SettlementNotice direction={direction} />
       <MoneyFlowStepper activeStep={step} />
       {!rail ? (
-        <Card>
-          <CardContent>
-            <Typography variant="h6" sx={{ mb: 1 }}>
-              {title}
-            </Typography>
-            <Typography color="text.secondary" sx={{ mb: 2, fontSize: '0.9rem' }}>
-              {subtitle}
-            </Typography>
-            <RailPicker direction={direction} onChoose={choose} />
-          </CardContent>
-        </Card>
+        <Stack spacing={2}>
+          <Typography variant="h6">{title}</Typography>
+          <Typography color="text.secondary">{subtitle}</Typography>
+          <RailPicker direction={direction} onChoose={choose} />
+        </Stack>
       ) : (
         <Stack spacing={2}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">

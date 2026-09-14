@@ -2,6 +2,7 @@
 
 import {
   Alert,
+  Box,
   Button,
   CircularProgress,
   Stack,
@@ -15,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
 import {
   createAveniaOrder,
@@ -59,6 +61,7 @@ export function AveniaCorridorPanel({
   const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const accountId = activeAccount?.account_id ?? null;
   const locked = !canMoveMoney;
@@ -230,19 +233,30 @@ export function AveniaCorridorPanel({
         </ToggleButtonGroup>
       ) : null}
 
-      <AmountField
-        label={direction === 'onramp' ? 'BRL amount' : 'USDC amount'}
-        value={amount}
-        onChange={setAmount}
-      />
-
-      {direction === 'offramp' ? (
-        <>
+      <Typography sx={{ fontWeight: 700 }}>Payment details</Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+          gap: 2,
+        }}
+      >
+        <AmountField
+          label={direction === 'onramp' ? 'BRL amount' : 'USDC amount'}
+          value={amount}
+          onChange={setAmount}
+        />
+        {direction === 'offramp' ? (
           <TextField
             label="PIX key"
             value={pixKey}
             onChange={(event) => setPixKey(event.target.value)}
           />
+        ) : null}
+      </Box>
+
+      {direction === 'offramp' ? (
+        <>
           <Button variant="text" onClick={() => void onLookupPix()} disabled={busy || locked || !pixKey.trim()}>
             Look up PIX
           </Button>
@@ -267,18 +281,37 @@ export function AveniaCorridorPanel({
       ) : null}
       {order ? <RailOrderReceipt order={order} /> : null}
 
-      <Stack direction="row" spacing={1}>
+      <Stack spacing={1.5}>
         <Button variant="outlined" onClick={() => void onQuote()} disabled={busy || locked || !isValidAmount(amount)}>
           {busy ? <CircularProgress size={18} /> : 'Quote'}
         </Button>
         <Button
           variant="contained"
-          onClick={() => void onCreate()}
+          onClick={() => setConfirmOpen(true)}
           disabled={busy || locked || !quote || quoteExpired || (direction === 'offramp' && !pixKey.trim())}
         >
           Create order
         </Button>
       </Stack>
+      <ConfirmMoneyDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Create order"
+        rows={[
+          { label: 'Rail', value: 'Avenia' },
+          { label: 'Direction', value: direction === 'onramp' ? 'Add money' : 'Cash out' },
+          { label: 'Amount', value: amount },
+          ...(direction === 'offramp' ? [{ label: 'PIX key', value: pixKey }] : []),
+          ...(quote
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            : []),
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void onCreate();
+        }}
+      />
     </Stack>
   );
 }

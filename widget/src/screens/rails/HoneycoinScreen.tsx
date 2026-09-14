@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ApiClient } from '../../api/client.js';
 import type { RailOrder, RailQuote } from '../../api/rails-types.js';
 import { emitWidgetEvent } from '../../bridge/post-message.js';
-import { Alert, Button, Card, Field, Select, TextInput } from '../../components/ui.js';
+import { Alert, Button, Card, ConfirmDialog, Field, Select, TextInput } from '../../components/ui.js';
 import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
 import { isValidAmount } from '../../lib/amount.js';
 import { InstructionCard } from './InstructionCard.js';
@@ -44,6 +44,7 @@ export function HoneycoinScreen({
   const [order, setOrder] = useState<RailOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const live = useRailOrderPoll(api, accountId, order);
 
   useEffect(() => {
@@ -214,12 +215,32 @@ export function HoneycoinScreen({
         </Alert>
       ) : null}
       {current ? <InstructionCard instruction={current.instruction} /> : null}
-      <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
-        Quote
-      </Button>
-      <Button onClick={() => void onCreate()} disabled={busy || !quote}>
-        Create order
-      </Button>
+      <div className="echo-btn-stack">
+        <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
+          Quote
+        </Button>
+        <Button onClick={() => setConfirmOpen(true)} disabled={busy || !quote}>
+          Create order
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Create order"
+        rows={[
+          { label: 'Rail', value: 'Honeycoin' },
+          { label: 'Amount', value: amount },
+          { label: 'Currency', value: currency },
+          ...(quote
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            : []),
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void onCreate();
+        }}
+      />
     </Card>
   );
 }

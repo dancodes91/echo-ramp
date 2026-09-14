@@ -1,19 +1,19 @@
 'use client';
 
-import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
 import HomeIcon from '@mui/icons-material/Home';
+import PaymentsIcon from '@mui/icons-material/Payments';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
-import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
+import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import { BottomNavigation, BottomNavigationAction, Paper } from '@mui/material';
 import { usePathname, useRouter } from 'next/navigation';
 
 const ITEMS = [
   { href: '/platform', label: 'Home', icon: HomeIcon, exact: true },
+  { href: '/platform/corridors', label: 'Pay', icon: PaymentsIcon },
   { href: '/platform/activity', label: 'Activity', icon: ReceiptLongIcon },
-  { href: '/platform/cash', label: 'Cash', icon: AccountBalanceIcon },
-  { href: '/platform/crypto', label: 'Crypto', icon: AccountBalanceWalletIcon },
-  { href: '/platform/move', label: 'Move', icon: SwapHorizIcon },
+  { href: '/platform/verification', label: 'Business', icon: VerifiedUserIcon },
+  { href: '/platform/crypto', label: 'Wallet', icon: AccountBalanceWalletIcon },
 ];
 
 export function NativeBottomNav() {

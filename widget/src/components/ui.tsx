@@ -1,11 +1,61 @@
 import type { ReactNode } from 'react';
 
-export function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, children }: { title?: string; children: ReactNode }) {
   return (
-    <section className="echo-card">
-      <h2 className="echo-card__title">{title}</h2>
+    <div className="echo-card">
+      {title ? <h2 className="echo-card__title">{title}</h2> : null}
       {children}
-    </section>
+    </div>
+  );
+}
+
+export function Panel({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <div className="echo-panel">
+      {title ? <h3 className="echo-panel__title">{title}</h3> : null}
+      {children}
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  title = 'Review this payment',
+  description = 'Check the amount, rail, and destination before you continue.',
+  rows,
+  confirmLabel = 'Confirm',
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  title?: string;
+  description?: string;
+  rows: Array<{ label: string; value: string }>;
+  confirmLabel?: string;
+  busy?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  if (!open) {
+    return null;
+  }
+  return (
+    <div className="echo-modal" role="dialog" aria-modal="true" aria-labelledby="echo-confirm-title">
+      <div className="echo-modal__card">
+        <h3 id="echo-confirm-title">{title}</h3>
+        <p>{description}</p>
+        <KeyValueList rows={rows} />
+        <div className="echo-btn-stack">
+          <Button onClick={onConfirm} disabled={busy}>
+            {confirmLabel}
+          </Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 

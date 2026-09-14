@@ -5,7 +5,6 @@ import type { ReactNode } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { PageSkeleton } from '@/components/system/QueryState';
-import { isEvmChain } from '@/lib/wallets';
 
 import { AppsShelf } from './AppsShelf';
 import { FundsModal } from './FundsModal';
@@ -15,9 +14,8 @@ import { NativeTopBar } from './NativeTopBar';
 import { NativeUiProvider, useNativeUi } from './NativeUiContext';
 
 function ShellChrome({ children }: { children: ReactNode }) {
-  const { loading, error, session } = usePlatform();
+  const { loading, error } = usePlatform();
   const { appsOpen, closeApps } = useNativeUi();
-  const evmReady = (session?.wallets ?? []).some((wallet) => isEvmChain(wallet.chain));
 
   return (
     <>
@@ -48,7 +46,7 @@ function ShellChrome({ children }: { children: ReactNode }) {
       </Box>
       <NativeBottomNav />
       <FundsModal />
-      <AppsShelf open={appsOpen} onClose={closeApps} evmReady={evmReady} />
+      <AppsShelf open={appsOpen} onClose={closeApps} />
     </>
   );
 }

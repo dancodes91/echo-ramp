@@ -31,7 +31,7 @@ export function EchoPrivyProviders({ children }: { children: ReactNode }) {
       config={{
         appearance: {
           theme: 'dark',
-          accentColor: '#2dd4bf',
+          accentColor: '#F919FA',
           walletChainType: 'ethereum-only',
         },
         defaultChain: defaultChain(),

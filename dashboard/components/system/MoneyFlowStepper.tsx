@@ -2,7 +2,7 @@
 
 import { Step, StepLabel, Stepper } from '@mui/material';
 
-const STEPS = ['Choose rail', 'Pay or send', 'Confirmation'] as const;
+const STEPS = ['Choose rail', 'Review details', 'Confirmed'] as const;
 
 export function MoneyFlowStepper({ activeStep }: { activeStep: 0 | 1 | 2 }) {
   return (

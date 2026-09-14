@@ -66,13 +66,17 @@ export function MoneyHero({
   return (
     <Box
       sx={{
-        p: 2.5,
-        borderRadius: 3,
-        bgcolor: 'background.paper',
-        border: '1px solid',
-        borderColor: 'divider',
+        p: 3,
+        borderRadius: 2.5,
         minWidth: 280,
         flex: '1 1 320px',
+        border: '1px solid',
+        borderColor: 'divider',
+        backgroundImage: (theme) =>
+          theme.palette.mode === 'dark'
+            ? 'linear-gradient(160deg, rgba(249, 25, 250, 0.28) 0%, rgba(71, 121, 246, 0.12) 42%, rgba(13, 6, 20, 0.9) 100%)'
+            : 'linear-gradient(160deg, rgba(249, 25, 250, 0.12), #FFFFFF)',
+        bgcolor: 'background.paper',
       }}
     >
       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>

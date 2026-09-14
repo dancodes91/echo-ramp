@@ -6,11 +6,13 @@ import {
   Card,
   CardContent,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from '@mui/material';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { EchoKybPackCard } from '@/components/native/EchoKybPackCard';
 import { PageHeader } from '@/components/native/PageHeader';
@@ -50,39 +52,52 @@ export default function VerificationPage() {
 function VerificationBody() {
   const searchParams = useSearchParams();
   const focus = searchParams.get('provider');
-  const aveniaRef = useRef<HTMLDivElement | null>(null);
-  const onmetaRef = useRef<HTMLDivElement | null>(null);
+  const initialTab = focus === 'avenia' || focus === 'onmeta' ? 'rails' : focus ? 'identity' : 'pack';
+  const [tab, setTab] = useState(initialTab);
 
   useEffect(() => {
-    if (focus === 'avenia') {
-      aveniaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-    if (focus === 'onmeta') {
-      onmetaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (focus === 'avenia' || focus === 'onmeta') {
+      setTab('rails');
+    } else if (focus === 'privy' || focus === 'sumsub') {
+      setTab('identity');
     }
   }, [focus]);
 
   return (
     <Stack spacing={3}>
       <PageHeader
-        title="Verification"
+        title="Business"
         subtitle="Complete the Echo pack once. Each rail still has to accept you — a pending Avenia case does not block Honeycoin or Privy."
       />
-      <EchoKybPackCard />
       <PendingBusinessPanel />
-      <Alert severity="info">
-        Honeycoin does not KYC the end user. Echo records provider verdicts; it does not approve
-        anyone itself. Sumsub is optional when a provider needs it — not the default intake.
-      </Alert>
-      <EchoPersonKycCard />
-      <PrivyVerificationCard />
-      <div ref={aveniaRef}>
-        <AveniaVerificationCard />
-      </div>
-      <div ref={onmetaRef}>
-        <OnMetaVerificationCard />
-      </div>
-      <ConnectionStatuses />
+      <Tabs
+        value={tab}
+        onChange={(_, next: string) => setTab(next)}
+        variant="scrollable"
+        allowScrollButtonsMobile
+      >
+        <Tab value="pack" label="Echo pack" />
+        <Tab value="identity" label="Identity" />
+        <Tab value="rails" label="Rails" />
+      </Tabs>
+      {tab === 'pack' ? <EchoKybPackCard /> : null}
+      {tab === 'identity' ? (
+        <Stack spacing={3}>
+          <Alert severity="info">
+            Honeycoin does not KYC the end user. Echo records provider verdicts; it does not approve
+            anyone itself. Sumsub is optional when a provider needs it — not the default intake.
+          </Alert>
+          <EchoPersonKycCard />
+          <PrivyVerificationCard />
+        </Stack>
+      ) : null}
+      {tab === 'rails' ? (
+        <Stack spacing={3}>
+          <AveniaVerificationCard />
+          <OnMetaVerificationCard />
+          <ConnectionStatuses />
+        </Stack>
+      ) : null}
     </Stack>
   );
 }

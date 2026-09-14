@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
 import Link from 'next/link';
 import { useState } from 'react';
 
@@ -34,23 +34,26 @@ export function RailPicker({
         You pick the rail. Echo never auto-routes. A pending or failed connection on one
         provider does not disable another.
       </Alert>
-      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-        <AmountField
-          label={direction === 'onramp' ? 'Fiat amount' : 'USDC amount'}
-          value={amount}
-          onChange={setAmount}
-        />
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'flex-end' }}>
+        <Box sx={{ flex: 1, minWidth: 160 }}>
+          <AmountField
+            label={direction === 'onramp' ? 'Fiat amount' : 'USDC amount'}
+            value={amount}
+            onChange={setAmount}
+          />
+        </Box>
         <TextField
           label="Fiat currency"
           placeholder="KES / BRL / INR / USD"
           value={currency}
           onChange={(event) => setCurrency(event.target.value.toUpperCase())}
-          size="small"
+          sx={{ flex: 1, minWidth: 160 }}
         />
         <Button
           variant="outlined"
           onClick={() => setCompare(true)}
           disabled={!isValidAmount(amount)}
+          sx={{ flexShrink: 0 }}
         >
           Compare quotes
         </Button>
@@ -64,62 +67,65 @@ export function RailPicker({
         emptyTitle="No rails listed"
         emptyDescription="The picker should always list capable rails. Retry if this is empty."
       >
-        {rails.map((rail) => (
-          <Card key={`${rail.provider}:${rail.capability}`} variant="outlined">
-            <CardContent>
-              <Stack spacing={0.75}>
+        <Stack spacing={1.5}>
+          {rails.map((rail) => (
+            <Box
+              key={`${rail.provider}:${rail.capability}`}
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: '1.4fr 1fr 1fr auto' },
+                gap: 1.5,
+                alignItems: 'center',
+                p: 2,
+                borderRadius: 2.5,
+                border: '1px solid',
+                borderColor: 'divider',
+                bgcolor: 'background.paperElevation',
+              }}
+            >
+              <Box>
                 <Typography sx={{ fontWeight: 700 }}>
                   {rail.display_name} · {rail.region}
                 </Typography>
-                <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                  Fee band · {rail.fee_band} · {rail.settlement_hint}
-                </Typography>
-                <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                <Typography color="text.secondary">
                   Connection · {rail.connection_status}
                   {rail.blocker ? ` · ${rail.blocker.replaceAll('_', ' ')}` : ''}
                 </Typography>
-                {rail.quote ? (
-                  <Typography sx={{ fontSize: '0.9rem' }}>
-                    {rail.quote.fiat_amount} {rail.quote.fiat_currency} ↔ {rail.quote.crypto_amount}{' '}
-                    {rail.quote.asset}
-                    {rail.quote.expires_at
-                      ? ` · expires ${new Date(rail.quote.expires_at).toLocaleTimeString()}`
-                      : ''}
-                  </Typography>
-                ) : null}
-                {rail.uptime ? (
-                  <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                    Uptime · {rail.uptime.currency} · {rail.uptime.overall_status}
-                  </Typography>
-                ) : null}
-                {rail.limits?.note ? (
-                  <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                    Limits · remaining {rail.limits.remaining_amount ?? 'n/a'} · {rail.limits.note}
-                  </Typography>
-                ) : null}
-                {rail.quote_error ? <Alert severity="warning">{rail.quote_error}</Alert> : null}
-                {onChoose ? (
-                  <Button
-                    size="small"
-                    variant={rail.selectable ? 'contained' : 'outlined'}
-                    onClick={() => onChoose(rail)}
-                  >
-                    {rail.selectable ? 'Use this rail' : 'View'}
-                  </Button>
-                ) : (
-                  <Button
-                    size="small"
-                    variant={rail.selectable ? 'contained' : 'outlined'}
-                    component={Link}
-                    href={rail.href}
-                  >
-                    {rail.selectable ? 'Use this rail' : 'View'}
-                  </Button>
-                )}
-              </Stack>
-            </CardContent>
-          </Card>
-        ))}
+              </Box>
+              <Typography color="text.secondary">
+                Fee · {rail.fee_band}
+                {rail.settlement_hint ? ` · ${rail.settlement_hint}` : ''}
+              </Typography>
+              <Typography
+                sx={{
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                  fontVariantNumeric: 'tabular-nums',
+                  textAlign: { md: 'right' },
+                }}
+              >
+                {rail.quote
+                  ? `${rail.quote.fiat_amount} ${rail.quote.fiat_currency} ↔ ${rail.quote.crypto_amount} ${rail.quote.asset}`
+                  : rail.quote_error ?? 'Quote after compare'}
+              </Typography>
+              {onChoose ? (
+                <Button
+                  variant={rail.selectable ? 'contained' : 'outlined'}
+                  onClick={() => onChoose(rail)}
+                >
+                  {rail.selectable ? 'Use this rail' : 'View'}
+                </Button>
+              ) : (
+                <Button
+                  variant={rail.selectable ? 'contained' : 'outlined'}
+                  component={Link}
+                  href={rail.href}
+                >
+                  {rail.selectable ? 'Use this rail' : 'View'}
+                </Button>
+              )}
+            </Box>
+          ))}
+        </Stack>
       </QueryState>
     </Stack>
   );

@@ -42,6 +42,8 @@ export function NativeTopBar() {
             onClick={() => openFunds()}
             aria-label="Move money"
             sx={{
+              width: 40,
+              height: 40,
               bgcolor: 'primary.main',
               color: 'primary.contrastText',
               '&:hover': { bgcolor: 'primary.main', opacity: 0.88 },

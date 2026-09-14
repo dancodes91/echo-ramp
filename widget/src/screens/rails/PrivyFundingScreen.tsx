@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 
 import type { ApiClient } from '../../api/client.js';
 import type { DepositAccount, PayoutAccount } from '../../api/rails-types.js';
-import { Alert, Button, Card, Field, TextInput } from '../../components/ui.js';
+import { Alert, Button, Card, ConfirmDialog, Field, Select, TextInput } from '../../components/ui.js';
 import { isValidAmount } from '../../lib/amount.js';
 import { isPrivyConfigured } from '../../lib/privy/env.js';
 import { useEchoPrivyWallet } from '../../lib/privy/useEchoPrivyWallet.js';
@@ -58,6 +58,7 @@ function ConfiguredPrivyFundingScreen({
   const [amount, setAmount] = useState('100.00');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmKind, setConfirmKind] = useState<'card' | 'cashout' | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [deposit, setDeposit] = useState<DepositAccount | null>(null);
   const [payoutAccounts, setPayoutAccounts] = useState<PayoutAccount[]>([]);
@@ -223,12 +224,14 @@ function ConfiguredPrivyFundingScreen({
       {done ? <Alert variant="success">{done}</Alert> : null}
       {direction === 'onramp' ? (
         <>
-          <Button onClick={() => void onCard()} disabled={busy}>
-            Add with card
-          </Button>
-          <Button variant="secondary" onClick={() => void onBank()} disabled={busy}>
-            Show bank details
-          </Button>
+          <div className="echo-btn-stack">
+            <Button onClick={() => setConfirmKind('card')} disabled={busy}>
+              Add with card
+            </Button>
+            <Button variant="secondary" onClick={() => void onBank()} disabled={busy}>
+              Show bank details
+            </Button>
+          </div>
         </>
       ) : (
         <>
@@ -258,8 +261,7 @@ function ConfiguredPrivyFundingScreen({
           </Button>
           {payoutAccounts.length > 0 ? (
             <Field label="Payout destination">
-              <select
-                className="echo-select"
+              <Select
                 value={selectedPayoutId}
                 onChange={(event) => setSelectedPayoutId(event.target.value)}
               >
@@ -268,15 +270,42 @@ function ConfiguredPrivyFundingScreen({
                     {account.masked_identifier}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           ) : null}
-          <Button onClick={() => void onCashOut()} disabled={busy}>
+          <Button onClick={() => setConfirmKind('cashout')} disabled={busy}>
             Cash out
           </Button>
         </>
       )}
       {deposit?.instruction ? <InstructionCard instruction={deposit.instruction} /> : null}
+      <ConfirmDialog
+        open={confirmKind !== null}
+        busy={busy}
+        confirmLabel={confirmKind === 'cashout' ? 'Cash out' : 'Open card checkout'}
+        rows={
+          confirmKind === 'cashout'
+            ? [
+                { label: 'Rail', value: 'Privy Bridge' },
+                { label: 'Amount', value: `${amount} USDC` },
+              ]
+            : [
+                { label: 'Rail', value: 'Privy card' },
+                { label: 'Amount', value: amount },
+                { label: 'Credits', value: 'USDC on Base' },
+              ]
+        }
+        onClose={() => setConfirmKind(null)}
+        onConfirm={() => {
+          const kind = confirmKind;
+          setConfirmKind(null);
+          if (kind === 'cashout') {
+            void onCashOut();
+          } else {
+            void onCard();
+          }
+        }}
+      />
     </Card>
   );
 }

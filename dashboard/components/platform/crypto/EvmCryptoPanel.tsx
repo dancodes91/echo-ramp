@@ -30,6 +30,7 @@ import {
 import { CopyField } from '@/components/native/CopyField';
 import { MoneyHero } from '@/components/native/MoneyHero';
 import { useNativeUi } from '@/components/native/NativeUiContext';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import {
   echoCaip2,
   echoChain,
@@ -115,6 +116,7 @@ function ConfiguredEvmCryptoPanel({
   const [amount, setAmount] = useState('');
   const [txHash, setTxHash] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
   const registerAttempted = useRef<string | null>(null);
 
   const registered = useMemo(() => {
@@ -436,11 +438,27 @@ function ConfiguredEvmCryptoPanel({
                 <Button
                   variant="contained"
                   disabled={busy || !canMoveMoney || !toAddress.trim() || !amount.trim()}
-                  onClick={() => void onSend()}
+                  onClick={() => setConfirmSend(true)}
                 >
                   {busy ? 'Sending…' : 'Send USDC'}
                 </Button>
               </Stack>
+              <ConfirmMoneyDialog
+                open={confirmSend}
+                busy={busy}
+                confirmLabel="Send USDC"
+                rows={[
+                  { label: 'Asset', value: 'USDC' },
+                  { label: 'Network', value: network },
+                  { label: 'Amount', value: amount },
+                  { label: 'Destination', value: toAddress },
+                ]}
+                onClose={() => setConfirmSend(false)}
+                onConfirm={() => {
+                  setConfirmSend(false);
+                  void onSend();
+                }}
+              />
               {txHash ? (
                 <Alert severity="success" sx={{ mt: 2 }}>
                   Sent.{' '}

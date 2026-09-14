@@ -25,14 +25,17 @@ const STORAGE_KEY = 'echo-theme-mode';
 
 function readStoredMode(): ThemeMode {
   if (typeof window === 'undefined') {
-    return 'light';
+    return 'dark';
   }
   const stored = localStorage.getItem(STORAGE_KEY);
-  return stored === 'dark' ? 'dark' : 'light';
+  if (stored === 'light') {
+    return 'light';
+  }
+  return 'dark';
 }
 
 export function EchoThemeProvider({ children }: { children: ReactNode }) {
-  const [mode, setMode] = useState<ThemeMode>('light');
+  const [mode, setMode] = useState<ThemeMode>('dark');
 
   useEffect(() => {
     const next = readStoredMode();

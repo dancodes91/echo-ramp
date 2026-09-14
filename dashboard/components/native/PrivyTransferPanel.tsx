@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { NotConfiguredState } from '@/components/system/NotConfiguredState';
 import { ReceiptCard } from '@/components/system/ReceiptCard';
 import { explorerTxUrl } from '@/lib/explorer';
@@ -34,6 +35,7 @@ export function PrivyTransferPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<PlatformWalletAction | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (!isPrivyConfigured()) {
     return (
@@ -138,7 +140,7 @@ export function PrivyTransferPanel() {
           explorerUrl={explorerTxUrl(done.target_chain ?? done.chain ?? destinationChain, done.tx_hash)}
         />
       ) : null}
-      <Stack direction="row" spacing={1}>
+      <Stack spacing={1.5}>
         <Button
           variant="outlined"
           onClick={() => void onQuote()}
@@ -148,12 +150,27 @@ export function PrivyTransferPanel() {
         </Button>
         <Button
           variant="contained"
-          onClick={() => void onSend()}
+          onClick={() => setConfirmOpen(true)}
           disabled={busy || !canMoveMoney || (destinationChain !== SOURCE_CHAIN && !quote)}
         >
           Send
         </Button>
       </Stack>
+      <ConfirmMoneyDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Send USDC"
+        rows={[
+          { label: 'Amount', value: `${amount} USDC` },
+          { label: 'To', value: toAddress || '—' },
+          { label: 'Destination chain', value: destinationChain },
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void onSend();
+        }}
+      />
     </Stack>
   );
 }

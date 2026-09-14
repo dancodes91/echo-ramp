@@ -2,9 +2,9 @@ import { Inter } from 'next/font/google';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 
-import './globals.css';
+import './reset.css';
 
-const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '700'] });
+const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
 
 export const metadata: Metadata = {
   title: 'Echo',

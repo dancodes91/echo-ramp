@@ -1,5 +1,6 @@
 import type { AccountSummary } from '../types.js';
 import { shouldShowAccountSwitcher } from '../lib/account-switcher.js';
+import { Select } from './ui.js';
 
 interface AccountSwitcherProps {
   accounts: AccountSummary[];
@@ -21,8 +22,7 @@ export function AccountSwitcher({
   return (
     <label className="echo-account-switcher">
       <span className="echo-account-switcher__label">Account</span>
-      <select
-        className="echo-select"
+      <Select
         value={activeAccountId ?? accounts[0]?.account_id ?? ''}
         disabled={disabled}
         onChange={(event) => {
@@ -37,7 +37,7 @@ export function AccountSwitcher({
             {account.display_name} ({account.type})
           </option>
         ))}
-      </select>
+      </Select>
     </label>
   );
 }

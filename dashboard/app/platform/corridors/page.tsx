@@ -63,7 +63,7 @@ function CorridorsBody() {
   return (
     <Stack spacing={3}>
       <PageHeader
-        title="Corridors"
+        title="Payments"
         subtitle="Region first, then the rail you pick. Echo never auto-routes across regions."
       />
       <PendingBusinessPanel />

@@ -37,7 +37,10 @@ const columns: GridColDef<PlatformActivityItem>[] = [
   {
     field: 'amount',
     headerName: 'Amount',
-    width: 140,
+    width: 160,
+    align: 'right',
+    headerAlign: 'right',
+    cellClassName: 'echo-grid-money',
     valueGetter: (_value, row) =>
       row.amount ? `${row.direction === 'out' ? '−' : row.direction === 'in' ? '+' : ''}${row.amount} ${row.asset ?? ''}` : '',
   },

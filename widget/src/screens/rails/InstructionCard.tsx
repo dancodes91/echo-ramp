@@ -1,4 +1,4 @@
-import { Alert, Button, Card, KeyValueList } from '../../components/ui.js';
+import { Alert, Button, KeyValueList, Panel } from '../../components/ui.js';
 import { openHostedUrl } from '../../lib/hosted.js';
 import { instructionRows } from '../../lib/instruction-rows.js';
 
@@ -16,7 +16,7 @@ export function InstructionCard({
     instruction.kind === 'hosted' && typeof instruction.url === 'string' ? instruction.url : '';
 
   return (
-    <Card title={title ?? 'Payment instructions'}>
+    <Panel title={title ?? 'Payment instructions'}>
       {rows.length === 0 ? (
         <Alert variant="info">Waiting for provider instructions.</Alert>
       ) : (
@@ -33,6 +33,6 @@ export function InstructionCard({
         </p>
       ) : null}
       {extra}
-    </Card>
+    </Panel>
   );
 }

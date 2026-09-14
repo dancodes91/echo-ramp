@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ApiClient } from '../../api/client.js';
 import type { CorridorKyc, RailOrder, RailQuote } from '../../api/rails-types.js';
 import { emitWidgetEvent } from '../../bridge/post-message.js';
-import { Alert, Button, Card, Field, TextInput } from '../../components/ui.js';
+import { Alert, Button, Card, ConfirmDialog, Field, TextInput } from '../../components/ui.js';
 import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
 import { isValidAmount } from '../../lib/amount.js';
 import { openHostedUrl } from '../../lib/hosted.js';
@@ -98,6 +98,7 @@ function AveniaForm({
   const [order, setOrder] = useState<RailOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const live = useRailOrderPoll(api, accountId, order);
 
   useEffect(() => {
@@ -186,14 +187,16 @@ function AveniaForm({
     <Card title="Avenia · Brazil PIX">
       <Alert variant="info">Quotes last 15 seconds. Settlement is USDC on Base.</Alert>
       <p className="echo-muted">KYC · {kyc?.status ?? 'not_started'}</p>
-      <Button variant="secondary" onClick={() => void onStartKyc()} disabled={busy}>
-        Start KYC
-      </Button>
-      {kyc?.hosted_url ? (
-        <Button variant="secondary" onClick={() => kyc.hosted_url && openHostedUrl(kyc.hosted_url)}>
-          Open KYC
+      <div className="echo-btn-stack">
+        <Button variant="secondary" onClick={() => void onStartKyc()} disabled={busy}>
+          Start KYC
         </Button>
-      ) : null}
+        {kyc?.hosted_url ? (
+          <Button variant="secondary" onClick={() => kyc.hosted_url && openHostedUrl(kyc.hosted_url)}>
+            Open KYC
+          </Button>
+        ) : null}
+      </div>
       <Field label={direction === 'onramp' ? 'BRL amount' : 'USDC amount'}>
         <TextInput value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
       </Field>
@@ -209,15 +212,35 @@ function AveniaForm({
         </Alert>
       ) : null}
       {current ? <InstructionCard instruction={current.instruction} /> : null}
-      <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
-        Quote
-      </Button>
-      <Button
-        onClick={() => void onCreate()}
-        disabled={busy || !quote || (direction === 'offramp' && !pixKey.trim())}
-      >
-        Create order
-      </Button>
+      <div className="echo-btn-stack">
+        <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
+          Quote
+        </Button>
+        <Button
+          onClick={() => setConfirmOpen(true)}
+          disabled={busy || !quote || (direction === 'offramp' && !pixKey.trim())}
+        >
+          Create order
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Create order"
+        rows={[
+          { label: 'Rail', value: 'Avenia' },
+          { label: 'Amount', value: amount },
+          ...(direction === 'offramp' ? [{ label: 'PIX key', value: pixKey }] : []),
+          ...(quote
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            : []),
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void onCreate();
+        }}
+      />
     </Card>
   );
 }

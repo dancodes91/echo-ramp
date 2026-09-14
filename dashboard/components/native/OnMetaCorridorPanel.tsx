@@ -2,6 +2,7 @@
 
 import {
   Alert,
+  Box,
   Button,
   CircularProgress,
   Stack,
@@ -15,6 +16,7 @@ import { useEffect, useState } from 'react';
 import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
 import {
   createOnmetaOrder,
@@ -60,6 +62,7 @@ export function OnMetaCorridorPanel({
   const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const accountId = activeAccount?.account_id ?? null;
   const locked = !canMoveMoney;
@@ -289,18 +292,33 @@ export function OnMetaCorridorPanel({
         </ToggleButtonGroup>
       ) : null}
 
-      <AmountField
-        label={direction === 'onramp' ? 'INR amount' : 'USDC amount'}
-        value={amount}
-        onChange={setAmount}
-      />
-
-      <TextField
-        label="Linked bank account number"
-        value={accountNumber}
-        onChange={(event) => setAccountNumber(event.target.value)}
-      />
-      <TextField label="IFSC" value={ifsc} onChange={(event) => setIfsc(event.target.value)} />
+      <Typography sx={{ fontWeight: 700 }}>Payment details</Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+          gap: 2,
+        }}
+      >
+        <AmountField
+          label={direction === 'onramp' ? 'INR amount' : 'USDC amount'}
+          value={amount}
+          onChange={setAmount}
+        />
+        <TextField
+          label="Linked bank account number"
+          value={accountNumber}
+          onChange={(event) => setAccountNumber(event.target.value)}
+        />
+        <TextField label="IFSC" value={ifsc} onChange={(event) => setIfsc(event.target.value)} />
+        {direction === 'onramp' && method === 'INR_UPI' ? (
+          <TextField
+            label="Linked UPI ID"
+            value={upiId}
+            onChange={(event) => setUpiId(event.target.value)}
+          />
+        ) : null}
+      </Box>
       <Button
         variant="text"
         onClick={() => void onLinkBank()}
@@ -310,16 +328,9 @@ export function OnMetaCorridorPanel({
       </Button>
 
       {direction === 'onramp' && method === 'INR_UPI' ? (
-        <>
-          <TextField
-            label="Linked UPI ID"
-            value={upiId}
-            onChange={(event) => setUpiId(event.target.value)}
-          />
-          <Button variant="text" onClick={() => void onLinkUpi()} disabled={busy || locked || !upiId.trim()}>
-            Link UPI
-          </Button>
-        </>
+        <Button variant="text" onClick={() => void onLinkUpi()} disabled={busy || locked || !upiId.trim()}>
+          Link UPI
+        </Button>
       ) : null}
 
       {error ? <Alert severity="error">{error}</Alert> : null}
@@ -373,18 +384,37 @@ export function OnMetaCorridorPanel({
         />
       ) : null}
 
-      <Stack direction="row" spacing={1}>
+      <Stack spacing={1.5}>
         <Button variant="outlined" onClick={() => void onQuote()} disabled={busy || locked || !isValidAmount(amount)}>
           {busy ? <CircularProgress size={18} /> : 'Quote'}
         </Button>
         <Button
           variant="contained"
-          onClick={() => void onCreate()}
+          onClick={() => setConfirmOpen(true)}
           disabled={busy || locked || !quote || quoteExpired}
         >
           Create order
         </Button>
       </Stack>
+      <ConfirmMoneyDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Create order"
+        rows={[
+          { label: 'Rail', value: 'OnMeta' },
+          { label: 'Direction', value: direction === 'onramp' ? 'Add money' : 'Cash out' },
+          { label: 'Amount', value: amount },
+          { label: 'Method', value: method.replace('INR_', '') },
+          ...(quote
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            : []),
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void onCreate();
+        }}
+      />
     </Stack>
   );
 }

@@ -23,6 +23,11 @@ export function EchoDataGrid<T extends GridValidRowModel>(props: DataGridProps<T
           border: 'none',
           '& .MuiDataGrid-cell': { fontSize: '0.85rem' },
           '& .MuiDataGrid-columnHeaderTitle': { fontWeight: 700 },
+          '& .echo-grid-money': {
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontVariantNumeric: 'tabular-nums',
+            justifyContent: 'flex-end',
+          },
           minWidth: 640,
         }}
         {...props}

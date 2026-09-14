@@ -1,7 +1,7 @@
 import { encodeFunctionData, erc20Abi } from 'viem';
 import { useState } from 'react';
 
-import { Alert, Button, Card } from '../../components/ui.js';
+import { Alert, Button, Card, ConfirmDialog } from '../../components/ui.js';
 import { chainIdFromCaip2, decimalToBaseUnits } from '../../lib/amount.js';
 import { isPrivyConfigured } from '../../lib/privy/env.js';
 import { useEchoPrivyWallet } from '../../lib/privy/useEchoPrivyWallet.js';
@@ -25,6 +25,7 @@ export function ForwardHopCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [txHash, setTxHash] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const send = async () => {
     setBusy(true);
@@ -66,10 +67,25 @@ export function ForwardHopCard({
       ) : txHash ? (
         <Alert variant="success">Sent · {truncateAddress(txHash)}</Alert>
       ) : (
-        <Button onClick={() => void send()} disabled={busy || !privy.authenticated}>
+        <Button onClick={() => setConfirmOpen(true)} disabled={busy || !privy.authenticated}>
           Send USDC
         </Button>
       )}
+      <ConfirmDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Send USDC"
+        rows={[
+          { label: 'Amount', value: `${amount} USDC` },
+          { label: 'Destination', value: truncateAddress(destinationAddress) },
+          { label: 'Chain', value: 'Base' },
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void send();
+        }}
+      />
       {error ? <Alert variant="error">{error}</Alert> : null}
     </Card>
   );

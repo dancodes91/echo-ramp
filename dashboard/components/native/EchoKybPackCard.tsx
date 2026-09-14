@@ -2,6 +2,7 @@
 
 import {
   Alert,
+  Box,
   Button,
   Card,
   CardContent,
@@ -16,6 +17,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import { useToast } from '@/components/system/ToastProvider';
 import { savePlatformKybPack } from '@/lib/platformApi';
@@ -80,6 +82,7 @@ export function EchoKybPackCard() {
     acceptTerms: false,
   });
   const [busy, setBusy] = useState(false);
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
 
   useEffect(() => {
     if (!packQuery.data) {
@@ -136,7 +139,13 @@ export function EchoKybPackCard() {
             ))}
           </Stepper>
           {step === 0 ? (
-            <Stack spacing={1.5}>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+                gap: 2,
+              }}
+            >
               <TextField
                 label="Legal business name"
                 value={pack.legalBusinessName ?? ''}
@@ -169,10 +178,16 @@ export function EchoKybPackCard() {
                 onChange={(event) => patch({ contactEmail: event.target.value })}
                 helperText="Used to prefill OnMeta and Privy/Bridge when those rails need an email."
               />
-            </Stack>
+            </Box>
           ) : null}
           {step === 1 ? (
-            <Stack spacing={1.5}>
+            <Box
+              sx={{
+                display: 'grid',
+                gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+                gap: 2,
+              }}
+            >
               <TextField
                 label="Address line 1"
                 value={pack.registeredAddress?.addressLine1 ?? ''}
@@ -207,7 +222,7 @@ export function EchoKybPackCard() {
                   })
                 }
               />
-            </Stack>
+            </Box>
           ) : null}
           {step === 2 ? (
             <Stack spacing={1.5}>
@@ -366,7 +381,7 @@ export function EchoKybPackCard() {
               <Button
                 variant="contained"
                 disabled={busy || !pack.acceptTerms}
-                onClick={() => void persist(true)}
+                onClick={() => setConfirmSubmit(true)}
               >
                 Submit pack
               </Button>
@@ -375,6 +390,23 @@ export function EchoKybPackCard() {
               Save draft
             </Button>
           </Stack>
+          <ConfirmMoneyDialog
+            open={confirmSubmit}
+            busy={busy}
+            title="Submit business pack"
+            description="This saves the Echo pack for this account. It is not a payment."
+            confirmLabel="Submit pack"
+            rows={[
+              { label: 'Business', value: pack.legalBusinessName || 'Unnamed business' },
+              { label: 'Country', value: pack.countryOfRegistration || '—' },
+              { label: 'Email', value: pack.contactEmail || '—' },
+            ]}
+            onClose={() => setConfirmSubmit(false)}
+            onConfirm={() => {
+              setConfirmSubmit(false);
+              void persist(true);
+            }}
+          />
         </Stack>
       </CardContent>
     </Card>

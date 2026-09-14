@@ -67,7 +67,12 @@ export function ActivityList({
           <Stack direction="row" spacing={1} alignItems="center" flexShrink={0}>
             {item.amount ? (
               <Typography
-                sx={{ fontFamily: 'ui-monospace, monospace', fontVariantNumeric: 'tabular-nums' }}
+                sx={{
+                  fontFamily: 'ui-monospace, monospace',
+                  fontVariantNumeric: 'tabular-nums',
+                  textAlign: 'right',
+                  minWidth: 96,
+                }}
               >
                 {item.direction === 'out' ? '−' : item.direction === 'in' ? '+' : ''}
                 {item.amount} {item.asset ?? ''}

@@ -24,7 +24,6 @@ export function AmountField({
       label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      size="small"
       disabled={disabled}
       error={Boolean(error)}
       helperText={error ?? helperText ?? 'Positive decimal, up to 6 fractional digits'}
@@ -57,7 +56,6 @@ export function AmountController<T extends FieldValues>({
         <TextField
           {...field}
           label={label}
-          size="small"
           error={Boolean(fieldState.error)}
           helperText={fieldState.error?.message ?? 'Positive decimal, up to 6 fractional digits'}
         />

@@ -2,6 +2,7 @@
 
 import {
   Alert,
+  Box,
   Button,
   CircularProgress,
   Stack,
@@ -13,6 +14,7 @@ import { useEffect, useState } from 'react';
 import { useFiatOnramp } from '@privy-io/react-auth';
 
 import { AmountField } from '@/components/system/AmountField';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
@@ -98,6 +100,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
   const [city, setCity] = useState('');
   const [stateCode, setStateCode] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [confirmKind, setConfirmKind] = useState<'card' | 'cashout' | null>(null);
 
   const accountId = activeAccount?.account_id ?? session?.account_id ?? null;
   const cashOutAmountOk = isValidAmount(amount);
@@ -324,7 +327,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       />
       {direction === 'on_ramp' ? (
         <Stack spacing={1}>
-          <Button variant="contained" disabled={busy || locked || !privy.address} onClick={() => void onCard()}>
+          <Button variant="contained" disabled={busy || locked || !privy.address} onClick={() => setConfirmKind('card')}>
             {busy ? 'Opening…' : 'Add funds with card'}
           </Button>
           <Button variant="outlined" disabled={busy || locked || !privy.address} onClick={() => void onBank()}>
@@ -370,56 +373,64 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
               ))}
             </TextField>
           ) : null}
-          <TextField
-            label="Account holder"
-            value={holderName}
-            onChange={(event) => setHolderName(event.target.value)}
-            disabled={busy || locked}
-          />
-          <TextField
-            label="Account number"
-            value={accountNumber}
-            onChange={(event) => setAccountNumber(event.target.value)}
-            disabled={busy || locked}
-          />
-          <TextField
-            label="Routing number"
-            value={routingNumber}
-            onChange={(event) => setRoutingNumber(event.target.value)}
-            disabled={busy || locked}
-          />
-          <TextField
-            label="Street address"
-            value={streetLine1}
-            onChange={(event) => setStreetLine1(event.target.value)}
-            disabled={busy || locked}
-          />
-          <TextField
-            label="City"
-            value={city}
-            onChange={(event) => setCity(event.target.value)}
-            disabled={busy || locked}
-          />
-          <TextField
-            label="State"
-            value={stateCode}
-            onChange={(event) => setStateCode(event.target.value)}
-            disabled={busy || locked}
-            helperText="Two-letter US state, as registered on the bank account"
-          />
-          <TextField
-            label="Postal code"
-            value={postalCode}
-            onChange={(event) => setPostalCode(event.target.value)}
-            disabled={busy || locked}
-          />
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+              gap: 2,
+            }}
+          >
+            <TextField
+              label="Account holder"
+              value={holderName}
+              onChange={(event) => setHolderName(event.target.value)}
+              disabled={busy || locked}
+            />
+            <TextField
+              label="Account number"
+              value={accountNumber}
+              onChange={(event) => setAccountNumber(event.target.value)}
+              disabled={busy || locked}
+            />
+            <TextField
+              label="Routing number"
+              value={routingNumber}
+              onChange={(event) => setRoutingNumber(event.target.value)}
+              disabled={busy || locked}
+            />
+            <TextField
+              label="Street address"
+              value={streetLine1}
+              onChange={(event) => setStreetLine1(event.target.value)}
+              disabled={busy || locked}
+            />
+            <TextField
+              label="City"
+              value={city}
+              onChange={(event) => setCity(event.target.value)}
+              disabled={busy || locked}
+            />
+            <TextField
+              label="State"
+              value={stateCode}
+              onChange={(event) => setStateCode(event.target.value)}
+              disabled={busy || locked}
+              helperText="Two-letter US state, as registered on the bank account"
+            />
+            <TextField
+              label="Postal code"
+              value={postalCode}
+              onChange={(event) => setPostalCode(event.target.value)}
+              disabled={busy || locked}
+            />
+          </Box>
           <Button variant="outlined" disabled={busy || locked} onClick={() => void onRegisterPayoutAccount()}>
             Save US bank destination
           </Button>
           <Button
             variant="contained"
             disabled={busy || locked || !privy.address || !cashOutAmountOk || !selectedPayoutId}
-            onClick={() => void onCashOut()}
+            onClick={() => setConfirmKind('cashout')}
           >
             {busy ? 'Sending…' : 'Pay out to bank'}
           </Button>
@@ -435,6 +446,34 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       <Button component={NextLink} href="/platform/crypto" variant="text">
         Open Crypto wallet
       </Button>
+      <ConfirmMoneyDialog
+        open={confirmKind !== null}
+        busy={busy}
+        confirmLabel={confirmKind === 'cashout' ? 'Pay out to bank' : 'Open card checkout'}
+        rows={
+          confirmKind === 'cashout'
+            ? [
+                { label: 'Rail', value: 'Privy Bridge' },
+                { label: 'Amount', value: `${amount} USDC` },
+                { label: 'Destination', value: selectedPayoutId || 'Registered bank' },
+              ]
+            : [
+                { label: 'Rail', value: 'Privy card' },
+                { label: 'Amount', value: amount || 'Checkout amount' },
+                { label: 'Credits', value: 'USDC on Base' },
+              ]
+        }
+        onClose={() => setConfirmKind(null)}
+        onConfirm={() => {
+          const kind = confirmKind;
+          setConfirmKind(null);
+          if (kind === 'cashout') {
+            void onCashOut();
+          } else {
+            void onCard();
+          }
+        }}
+      />
     </Stack>
   );
 }

@@ -2,6 +2,7 @@
 
 import {
   Alert,
+  Box,
   Button,
   CircularProgress,
   MenuItem,
@@ -16,6 +17,7 @@ import { useEffect, useState } from 'react';
 import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
 import {
   createPlatformOfframpOrder,
@@ -64,6 +66,7 @@ export function HoneycoinCorridorPanel({
   const [uptime, setUptime] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const accountId = activeAccount?.account_id ?? null;
   const locked = !canMoveMoney;
@@ -190,6 +193,14 @@ export function HoneycoinCorridorPanel({
         </ToggleButtonGroup>
       ) : null}
 
+      <Typography sx={{ fontWeight: 700 }}>Payment details</Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+          gap: 2,
+        }}
+      >
       <TextField select label="Currency" value={currency} onChange={(event) => setCurrency(event.target.value as (typeof FIATS)[number])}>
         {FIATS.map((item) => (
           <MenuItem key={item} value={item}>
@@ -281,6 +292,7 @@ export function HoneycoinCorridorPanel({
           ) : null}
         </>
       ) : null}
+      </Box>
 
       {error ? <Alert severity="error">{error}</Alert> : null}
       {quote ? (
@@ -291,14 +303,34 @@ export function HoneycoinCorridorPanel({
       ) : null}
       {order ? <RailOrderReceipt order={order} /> : null}
 
-      <Stack direction="row" spacing={1}>
+      <Stack spacing={1.5}>
         <Button variant="outlined" onClick={() => void onQuote()} disabled={busy || locked || !isValidAmount(amount)}>
           {busy ? <CircularProgress size={18} /> : 'Quote'}
         </Button>
-        <Button variant="contained" onClick={() => void onCreate()} disabled={busy || locked || !quote}>
+        <Button variant="contained" onClick={() => setConfirmOpen(true)} disabled={busy || locked || !quote}>
           Create order
         </Button>
       </Stack>
+      <ConfirmMoneyDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Create order"
+        rows={[
+          { label: 'Rail', value: 'Honeycoin' },
+          { label: 'Direction', value: direction === 'onramp' ? 'Add money' : 'Cash out' },
+          { label: 'Amount', value: amount },
+          { label: 'Currency', value: currency },
+          { label: 'Method', value: method },
+          ...(quote
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            : []),
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void onCreate();
+        }}
+      />
     </Stack>
   );
 }

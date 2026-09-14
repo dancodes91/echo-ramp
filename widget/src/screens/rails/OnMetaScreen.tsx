@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ApiClient } from '../../api/client.js';
 import type { CorridorKyc, RailOrder, RailQuote } from '../../api/rails-types.js';
 import { emitWidgetEvent } from '../../bridge/post-message.js';
-import { Alert, Button, Card, Field, TextInput } from '../../components/ui.js';
+import { Alert, Button, Card, ConfirmDialog, Field, Select, TextInput } from '../../components/ui.js';
 import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
 import { chainIdFromCaip2, decimalToBaseUnits, isValidAmount } from '../../lib/amount.js';
 import { openHostedUrl } from '../../lib/hosted.js';
@@ -128,6 +128,8 @@ function OnMetaForm({
   const [order, setOrder] = useState<RailOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [sendConfirmOpen, setSendConfirmOpen] = useState(false);
   const live = useRailOrderPoll(api, accountId, order);
   const current = live ?? order;
 
@@ -266,10 +268,10 @@ function OnMetaForm({
       ) : null}
       {direction === 'onramp' ? (
         <Field label="Method">
-          <select className="echo-select" value={method} onChange={(event) => setMethod(event.target.value as 'INR_UPI' | 'INR_IMPS')}>
+          <Select value={method} onChange={(event) => setMethod(event.target.value as 'INR_UPI' | 'INR_IMPS')}>
             <option value="INR_UPI">UPI</option>
             <option value="INR_IMPS">IMPS</option>
-          </select>
+          </Select>
         </Field>
       ) : null}
       <Field label={direction === 'onramp' ? 'INR amount' : 'USDC amount'}>
@@ -331,7 +333,7 @@ function OnMetaForm({
               ) : null}
               {current.instruction.requires_tx_hash || current.instruction.kind === 'evm_erc20' ? (
                 <>
-                  <Button onClick={() => void onSend()} disabled={busy || !sendErc20}>
+                  <Button onClick={() => setSendConfirmOpen(true)} disabled={busy || !sendErc20}>
                     Send USDC from wallet
                   </Button>
                   <Field label="Transaction hash">
@@ -352,12 +354,46 @@ function OnMetaForm({
           }
         />
       ) : null}
-      <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
-        Quote
-      </Button>
-      <Button onClick={() => void onCreate()} disabled={busy || !quote}>
-        Create order
-      </Button>
+      <div className="echo-btn-stack">
+        <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
+          Quote
+        </Button>
+        <Button onClick={() => setConfirmOpen(true)} disabled={busy || !quote}>
+          Create order
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Create order"
+        rows={[
+          { label: 'Rail', value: 'OnMeta' },
+          { label: 'Amount', value: amount },
+          { label: 'Method', value: method.replace('INR_', '') },
+          ...(quote
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            : []),
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void onCreate();
+        }}
+      />
+      <ConfirmDialog
+        open={sendConfirmOpen}
+        busy={busy}
+        confirmLabel="Send USDC"
+        rows={[
+          { label: 'Rail', value: 'OnMeta' },
+          { label: 'Action', value: 'Send USDC from wallet' },
+        ]}
+        onClose={() => setSendConfirmOpen(false)}
+        onConfirm={() => {
+          setSendConfirmOpen(false);
+          void onSend();
+        }}
+      />
     </Card>
   );
 }

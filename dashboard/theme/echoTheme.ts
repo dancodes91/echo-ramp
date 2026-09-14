@@ -28,11 +28,25 @@ declare module '@mui/material/styles' {
   }
 }
 
+const CONTROL_HEIGHT = 48;
+const FIELD_RADIUS = 16;
+const CARD_RADIUS = 20;
+
+const brand = {
+  magenta: '#F919FA',
+  magentaEnd: '#C026D3',
+  blue: '#4779F6',
+  surface: '#331D33',
+  bg: '#0D0614',
+  muted: '#8F8E8E',
+  white: '#FFFFFF',
+};
+
 const borderRadius = {
-  default: '1rem',
-  medium: '0.5rem',
-  small: '0.25rem',
-  tiny: '0.125rem',
+  default: '1.25rem',
+  medium: '1rem',
+  small: '0.5rem',
+  tiny: '0.25rem',
   full: '9999px',
 };
 
@@ -46,48 +60,48 @@ const gap = {
 const palettes = {
   light: {
     mode: 'light' as PaletteMode,
-    primary: { main: '#0F766E', contrastText: '#FFFFFF' },
-    secondary: { main: '#334155', contrastText: '#FFFFFF' },
+    primary: { main: brand.magenta, contrastText: brand.white },
+    secondary: { main: brand.blue, contrastText: brand.white },
     success: { main: '#047857' },
     error: { main: '#B91C1C' },
     warning: { main: '#B45309' },
-    info: { main: '#1D4ED8' },
-    divider: 'rgba(15, 23, 42, 0.08)',
-    text: { primary: '#0F172A', secondary: '#64748B' },
+    info: { main: brand.blue },
+    divider: 'rgba(51, 29, 51, 0.1)',
+    text: { primary: '#1A0A1C', secondary: '#6B5A6C' },
     action: {
-      hover: 'rgba(15, 23, 42, 0.04)',
-      selected: 'rgba(15, 23, 42, 0.06)',
-      disabled: 'rgba(15, 23, 42, 0.28)',
-      disabledBackground: 'rgba(15, 23, 42, 0.06)',
+      hover: 'rgba(249, 25, 250, 0.06)',
+      selected: 'rgba(249, 25, 250, 0.1)',
+      disabled: 'rgba(26, 10, 28, 0.28)',
+      disabledBackground: 'rgba(26, 10, 28, 0.06)',
     },
     background: {
-      default: '#F4F6F8',
-      paper: '#FFFFFF',
-      paperElevation: '#F8FAFC',
-      paperElevationHigher: '#EEF2F6',
+      default: '#F6F1F7',
+      paper: brand.white,
+      paperElevation: '#F3EAF4',
+      paperElevationHigher: '#EADFEE',
     },
   },
   dark: {
     mode: 'dark' as PaletteMode,
-    primary: { main: '#2DD4BF', contrastText: '#042F2E' },
-    secondary: { main: '#94A3B8', contrastText: '#0B1220' },
+    primary: { main: brand.magenta, contrastText: brand.white },
+    secondary: { main: brand.blue, contrastText: brand.white },
     success: { main: '#34D399' },
     error: { main: '#F87171' },
     warning: { main: '#FBBF24' },
-    info: { main: '#60A5FA' },
-    divider: 'rgba(148, 163, 184, 0.14)',
-    text: { primary: '#F8FAFC', secondary: '#94A3B8' },
+    info: { main: brand.blue },
+    divider: 'rgba(255, 255, 255, 0.1)',
+    text: { primary: brand.white, secondary: brand.muted },
     action: {
-      hover: 'rgba(248, 250, 252, 0.06)',
-      selected: 'rgba(248, 250, 252, 0.08)',
-      disabled: 'rgba(148, 163, 184, 0.4)',
-      disabledBackground: 'rgba(148, 163, 184, 0.08)',
+      hover: 'rgba(249, 25, 250, 0.1)',
+      selected: 'rgba(249, 25, 250, 0.16)',
+      disabled: 'rgba(143, 142, 142, 0.4)',
+      disabledBackground: 'rgba(143, 142, 142, 0.08)',
     },
     background: {
-      default: '#0B1220',
-      paper: '#111827',
-      paperElevation: '#1A2332',
-      paperElevationHigher: '#243044',
+      default: brand.bg,
+      paper: '#160A18',
+      paperElevation: brand.surface,
+      paperElevationHigher: '#4A2A4A',
     },
   },
 };
@@ -108,12 +122,38 @@ function alertTone(theme: Theme, color: string) {
   };
 }
 
+function primaryGradient(theme: Theme) {
+  return {
+    backgroundImage: `linear-gradient(135deg, ${brand.magenta} 0%, ${brand.magentaEnd} 58%, ${brand.blue} 160%)`,
+    backgroundColor: brand.magenta,
+    color: brand.white,
+    boxShadow:
+      theme.palette.mode === 'dark'
+        ? '0 10px 28px rgba(249, 25, 250, 0.28)'
+        : '0 8px 20px rgba(249, 25, 250, 0.22)',
+    '&:hover': {
+      backgroundImage: `linear-gradient(135deg, ${brand.magenta} 0%, ${brand.magentaEnd} 58%, ${brand.blue} 160%)`,
+      opacity: 0.92,
+      boxShadow:
+        theme.palette.mode === 'dark'
+          ? '0 12px 32px rgba(249, 25, 250, 0.34)'
+          : '0 10px 24px rgba(249, 25, 250, 0.28)',
+    },
+    '&.Mui-disabled': {
+      backgroundImage: 'none',
+      backgroundColor: theme.palette.action.disabledBackground,
+      color: theme.palette.action.disabled,
+      boxShadow: 'none',
+    },
+  };
+}
+
 export function createEchoTheme(mode: PaletteMode): Theme {
   const palette = palettes[mode];
 
   return createTheme({
     spacing: 8,
-    shape: { borderRadius: 12 },
+    shape: { borderRadius: CARD_RADIUS },
     borderRadius,
     gap,
     palette,
@@ -121,6 +161,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
       fontFamily:
         '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
       fontWeightRegular: 500,
+      h4: { fontWeight: 700, letterSpacing: '-0.03em' },
       h6: { fontSize: '1.125rem', fontWeight: 650, letterSpacing: '-0.01em' },
       button: { textTransform: 'none', fontWeight: 600 },
     },
@@ -134,101 +175,80 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         },
       },
       MuiButton: {
-        defaultProps: { disableRipple: true, size: 'small', disableElevation: true },
+        defaultProps: { disableRipple: true, size: 'medium', disableElevation: true },
         styleOverrides: {
           root: {
-            borderRadius: 8,
+            borderRadius: 9999,
             fontWeight: 600,
             textTransform: 'none',
             letterSpacing: '-0.01em',
-            minHeight: 36,
-            paddingLeft: 14,
-            paddingRight: 14,
+            minHeight: CONTROL_HEIGHT,
+            paddingLeft: 20,
+            paddingRight: 20,
             boxShadow: 'none',
             '&:hover': { boxShadow: 'none' },
             '& .MuiButton-startIcon, & .MuiButton-endIcon': { color: 'inherit' },
           },
+          sizeSmall: {
+            minHeight: 40,
+            paddingLeft: 16,
+            paddingRight: 16,
+          },
           contained: ({ theme, ownerState }) => {
-            if (ownerState.color === 'secondary') {
+            if (ownerState.color === 'secondary' || ownerState.color === 'inherit') {
               return {};
             }
-            return theme.palette.mode === 'light'
-              ? {
-                  backgroundColor: '#0F172A',
-                  color: '#FFFFFF',
-                  '&:hover': { backgroundColor: '#1E293B' },
-                  '&.Mui-disabled': {
-                    backgroundColor: '#E2E8F0',
-                    color: '#94A3B8',
-                  },
-                }
-              : {
-                  backgroundColor: '#F8FAFC',
-                  color: '#0B1220',
-                  '&:hover': { backgroundColor: '#E2E8F0' },
-                  '&.Mui-disabled': {
-                    backgroundColor: '#1A2332',
-                    color: '#64748B',
-                  },
-                };
+            return primaryGradient(theme);
           },
-          containedPrimary: ({ theme }) =>
-            theme.palette.mode === 'light'
-              ? {
-                  backgroundColor: '#0F172A',
-                  color: '#FFFFFF',
-                  '&:hover': { backgroundColor: '#1E293B' },
-                }
-              : {
-                  backgroundColor: '#F8FAFC',
-                  color: '#0B1220',
-                  '&:hover': { backgroundColor: '#E2E8F0' },
-                },
+          containedPrimary: ({ theme }) => primaryGradient(theme),
           containedSecondary: ({ theme }) => ({
+            backgroundImage: 'none',
             backgroundColor: theme.palette.background.paper,
             color: theme.palette.text.primary,
-            border: `1px solid ${theme.palette.mode === 'light' ? '#D0D5DD' : 'rgba(148, 163, 184, 0.22)'}`,
+            border: `1px solid ${theme.palette.divider}`,
+            boxShadow: 'none',
             '&:hover': {
               backgroundColor: theme.palette.background.paperElevation,
-              borderColor: theme.palette.mode === 'light' ? '#98A2B3' : 'rgba(148, 163, 184, 0.4)',
+              borderColor: alpha(theme.palette.primary.main, 0.4),
+              boxShadow: 'none',
             },
           }),
           outlined: ({ theme }) => ({
             backgroundColor: theme.palette.background.paper,
             borderWidth: 1,
-            borderColor: theme.palette.mode === 'light' ? '#D0D5DD' : 'rgba(148, 163, 184, 0.22)',
+            borderColor: theme.palette.divider,
             color: theme.palette.text.primary,
             '&:hover': {
               backgroundColor: theme.palette.background.paperElevation,
               borderWidth: 1,
-              borderColor: theme.palette.mode === 'light' ? '#98A2B3' : 'rgba(148, 163, 184, 0.4)',
+              borderColor: alpha(theme.palette.primary.main, 0.45),
             },
           }),
           outlinedPrimary: ({ theme }) => ({
             backgroundColor: theme.palette.background.paper,
-            borderColor: theme.palette.mode === 'light' ? '#D0D5DD' : 'rgba(148, 163, 184, 0.22)',
+            borderColor: alpha(theme.palette.primary.main, 0.4),
             color: theme.palette.text.primary,
             '&:hover': {
-              backgroundColor: theme.palette.background.paperElevation,
-              borderColor: theme.palette.mode === 'light' ? '#98A2B3' : 'rgba(148, 163, 184, 0.4)',
+              backgroundColor: theme.palette.action.hover,
+              borderColor: theme.palette.primary.main,
             },
           }),
           text: ({ theme }) => ({
             color: theme.palette.text.primary,
             backgroundColor: 'transparent',
-            minHeight: 32,
+            minHeight: 40,
             minWidth: 0,
-            paddingLeft: 8,
-            paddingRight: 8,
+            paddingLeft: 12,
+            paddingRight: 12,
             '&:hover': {
               color: theme.palette.text.primary,
               backgroundColor: theme.palette.action.hover,
             },
           }),
           textPrimary: ({ theme }) => ({
-            color: theme.palette.text.primary,
+            color: theme.palette.primary.main,
             '&:hover': {
-              color: theme.palette.text.primary,
+              color: theme.palette.primary.main,
               backgroundColor: theme.palette.action.hover,
             },
           }),
@@ -244,7 +264,9 @@ export function createEchoTheme(mode: PaletteMode): Theme {
       MuiIconButton: {
         styleOverrides: {
           root: ({ theme }) => ({
-            borderRadius: 10,
+            width: 40,
+            height: 40,
+            borderRadius: 9999,
             color: theme.palette.text.secondary,
             '&:hover': {
               backgroundColor: theme.palette.action.hover,
@@ -253,20 +275,53 @@ export function createEchoTheme(mode: PaletteMode): Theme {
           }),
         },
       },
+      MuiToggleButton: {
+        styleOverrides: {
+          root: ({ theme }) => ({
+            textTransform: 'none',
+            fontWeight: 600,
+            minHeight: CONTROL_HEIGHT,
+            borderRadius: FIELD_RADIUS,
+            paddingLeft: 16,
+            paddingRight: 16,
+            borderColor: theme.palette.divider,
+            '&.Mui-selected': {
+              backgroundColor: alpha(theme.palette.primary.main, 0.16),
+              color: theme.palette.text.primary,
+              borderColor: alpha(theme.palette.primary.main, 0.45),
+              '&:hover': {
+                backgroundColor: alpha(theme.palette.primary.main, 0.22),
+              },
+            },
+          }),
+        },
+      },
+      MuiToggleButtonGroup: {
+        defaultProps: { size: 'medium', exclusive: true },
+        styleOverrides: {
+          root: {
+            gap: 8,
+          },
+          grouped: {
+            borderRadius: `${FIELD_RADIUS}px !important`,
+            border: '1px solid !important',
+          },
+        },
+      },
       MuiAlert: {
         defaultProps: { variant: 'standard' },
         styleOverrides: {
           root: {
-            borderRadius: 10,
+            borderRadius: FIELD_RADIUS,
             alignItems: 'center',
             boxShadow: 'none',
           },
           standardWarning: ({ theme }) => alertTone(theme, theme.palette.warning.main),
-          standardInfo: ({ theme }) => alertTone(theme, theme.palette.primary.main),
+          standardInfo: ({ theme }) => alertTone(theme, theme.palette.info.main),
           standardError: ({ theme }) => alertTone(theme, theme.palette.error.main),
           standardSuccess: ({ theme }) => alertTone(theme, theme.palette.success.main),
           outlinedWarning: ({ theme }) => alertTone(theme, theme.palette.warning.main),
-          outlinedInfo: ({ theme }) => alertTone(theme, theme.palette.primary.main),
+          outlinedInfo: ({ theme }) => alertTone(theme, theme.palette.info.main),
           outlinedError: ({ theme }) => alertTone(theme, theme.palette.error.main),
           outlinedSuccess: ({ theme }) => alertTone(theme, theme.palette.success.main),
         },
@@ -276,7 +331,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: ({ theme }) => ({
             fontWeight: 600,
-            borderRadius: 8,
+            borderRadius: 9999,
             borderColor: theme.palette.divider,
             color: theme.palette.text.secondary,
             backgroundColor: 'transparent',
@@ -312,18 +367,21 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         defaultProps: { elevation: 0 },
         styleOverrides: {
           root: ({ theme }) => ({
-            borderRadius: 12,
+            borderRadius: CARD_RADIUS,
             border: `1px solid ${theme.palette.divider}`,
-            backgroundImage: 'none',
+            backgroundImage:
+              theme.palette.mode === 'dark'
+                ? 'linear-gradient(180deg, rgba(74, 42, 74, 0.35), rgba(22, 10, 24, 0.9))'
+                : 'none',
             boxShadow:
-              theme.palette.mode === 'light' ? '0 1px 2px rgba(15, 23, 42, 0.04)' : 'none',
+              theme.palette.mode === 'light' ? '0 1px 2px rgba(26, 10, 28, 0.06)' : 'none',
           }),
         },
       },
       MuiDialog: {
         styleOverrides: {
           paper: {
-            borderRadius: 16,
+            borderRadius: CARD_RADIUS,
             backgroundImage: 'none',
           },
         },
@@ -348,16 +406,18 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: ({ theme }) => ({
             color: theme.palette.text.primary,
+            borderRadius: 12,
           }),
         },
       },
       MuiTextField: {
-        defaultProps: { variant: 'filled' },
+        defaultProps: { variant: 'filled', size: 'medium', fullWidth: true },
       },
       MuiFilledInput: {
         styleOverrides: {
           root: ({ theme }) => ({
-            borderRadius: 10,
+            borderRadius: FIELD_RADIUS,
+            minHeight: CONTROL_HEIGHT,
             backgroundColor: theme.palette.background.paperElevation,
             color: theme.palette.text.primary,
             '&:before, &:after': { display: 'none' },
@@ -369,12 +429,35 @@ export function createEchoTheme(mode: PaletteMode): Theme {
               boxShadow: `inset 0 0 0 1px ${theme.palette.primary.main}`,
             },
           }),
+          input: {
+            paddingTop: 18,
+            paddingBottom: 10,
+          },
+        },
+      },
+      MuiInputLabel: {
+        styleOverrides: {
+          filled: {
+            transform: 'translate(12px, 14px) scale(1)',
+            '&.MuiInputLabel-shrink': {
+              transform: 'translate(12px, 6px) scale(0.75)',
+            },
+          },
+        },
+      },
+      MuiTab: {
+        styleOverrides: {
+          root: {
+            textTransform: 'none',
+            fontWeight: 600,
+            minHeight: 48,
+          },
         },
       },
     },
   });
 }
 
-export const echoTheme = createEchoTheme('light');
+export const echoTheme = createEchoTheme('dark');
 export const lightTheme = createEchoTheme('light');
 export const darkTheme = createEchoTheme('dark');

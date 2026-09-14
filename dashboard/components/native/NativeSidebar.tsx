@@ -1,18 +1,14 @@
 'use client';
 
 import {
-  AccountBalance,
   AccountBalanceWallet,
   Business,
   ChevronLeft,
   ChevronRight,
-  Hub,
   Home,
-  Public,
+  Payments,
   ReceiptLong,
-  Savings,
-  SwapHoriz,
-  SwapVert,
+  VerifiedUser,
 } from '@mui/icons-material';
 import {
   Box,
@@ -30,14 +26,10 @@ import { useEffect, useState } from 'react';
 
 const NAV = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
+  { href: '/platform/corridors', label: 'Payments', icon: Payments },
   { href: '/platform/activity', label: 'Activity', icon: ReceiptLong },
-  { href: '/platform/cash', label: 'Cash', icon: AccountBalance },
-  { href: '/platform/corridors', label: 'Corridors', icon: Public },
-  { href: '/platform/connections', label: 'Connections', icon: Hub },
-  { href: '/platform/crypto', label: 'Crypto', icon: AccountBalanceWallet },
-  { href: '/platform/swap', label: 'Swap', icon: SwapVert },
-  { href: '/platform/earn', label: 'Earn', icon: Savings },
-  { href: '/platform/move', label: 'Move', icon: SwapHoriz },
+  { href: '/platform/verification', label: 'Business', icon: VerifiedUser },
+  { href: '/platform/crypto', label: 'Wallet', icon: AccountBalanceWallet },
 ];
 
 export function NativeSidebar() {
@@ -175,11 +167,12 @@ export function NativeSidebar() {
                 py: collapsed ? 0 : 1.25,
                 px: collapsed ? 0 : 1.5,
                 justifyContent: collapsed ? 'center' : 'flex-start',
-                color: active ? 'text.primary' : 'text.secondary',
+                color: active ? 'primary.main' : 'text.secondary',
                 bgcolor: active ? 'action.selected' : 'transparent',
                 '&:hover': { bgcolor: 'action.hover' },
                 '&.Mui-selected': {
                   bgcolor: 'action.selected',
+                  color: 'primary.main',
                   '&:hover': { bgcolor: 'action.hover' },
                 },
               }}
