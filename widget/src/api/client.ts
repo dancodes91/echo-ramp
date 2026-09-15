@@ -31,7 +31,7 @@ export function userMessageFromProblem(problem: ApiProblem): string {
     case 'invalid_address':
       return 'Please enter a valid XRPL wallet address.';
     case 'identity_conflict':
-      return 'This wallet login is already linked to a different Echo account.';
+      return 'This wallet login is already linked to a different Rheza account.';
     default:
       return problem.detail || problem.title || 'Something went wrong. Please try again.';
   }

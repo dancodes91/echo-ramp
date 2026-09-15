@@ -26,7 +26,7 @@ export function NativeTopBar() {
         justifyContent: 'space-between',
         px: { xs: 2, md: 3 },
         py: 2,
-        bgcolor: 'background.paper',
+        bgcolor: 'background.default',
         borderBottom: '1px solid',
         borderColor: 'divider',
       }}

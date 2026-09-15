@@ -50,7 +50,7 @@ export interface AssetRef {
 /**
  * Proof that the wallet owner authorised an action.
  *
- * Echo cannot manufacture either field, which is what keeps the non-custodial
+ * Rheza cannot manufacture either field, which is what keeps the non-custodial
  * guarantee true at the type level: any provider call that moves user value
  * requires one of these, and it can only come from the client.
  */
@@ -170,7 +170,7 @@ export interface WebhookVerification {
   readonly reason?: string;
 }
 
-/** A movement update, already mapped onto Echo's canonical status. */
+/** A movement update, already mapped onto Rheza's canonical status. */
 export interface MovementEvent {
   readonly kind: 'movement';
   readonly ref: ProviderRef;

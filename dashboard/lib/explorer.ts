@@ -1,5 +1,5 @@
 /**
- * Block explorer URLs for Echo-supported EVM chains.
+ * Block explorer URLs for Rheza-supported EVM chains.
  *
  * Canonical chain keys are CAIP-2 ids (same as the API). Aliases exist only
  * so UI code can pass a wallet.chain or rail_orders.chain without guessing.

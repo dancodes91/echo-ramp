@@ -123,7 +123,7 @@ export function EchoKybPackCard() {
       <CardContent>
         <Stack spacing={2}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h6">Echo business pack</Typography>
+            <Typography variant="h6">Rheza business pack</Typography>
             <LiveStatusChip status={packQuery.data?.status ?? 'draft'} />
           </Stack>
           <Alert severity="info">
@@ -322,7 +322,7 @@ export function EchoKybPackCard() {
           {step === 4 ? (
             <Stack spacing={1.5}>
               <Alert severity="info">
-                Store document references only (type + file name). Echo does not upload files in
+                Store document references only (type + file name). Rheza does not upload files in
                 this cut.
               </Alert>
               <TextField
@@ -394,7 +394,7 @@ export function EchoKybPackCard() {
             open={confirmSubmit}
             busy={busy}
             title="Submit business pack"
-            description="This saves the Echo pack for this account. It is not a payment."
+            description="This saves the Rheza pack for this account. It is not a payment."
             confirmLabel="Submit pack"
             rows={[
               { label: 'Business', value: pack.legalBusinessName || 'Unnamed business' },

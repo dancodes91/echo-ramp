@@ -39,7 +39,7 @@ export default function CashPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Cash"
-        subtitle="Echo USD account, deposit details, and payout banks"
+        subtitle="Rheza USD account, deposit details, and payout banks"
         actions={
           <>
             <Button
@@ -147,8 +147,8 @@ export default function CashPage() {
               title="No USD account yet"
               description={
                 kycOk
-                  ? 'Add money to provision your Echo USD virtual account. You can still connect a payout bank below.'
-                  : 'Complete identity verification first, then add money to open your Echo USD account.'
+                  ? 'Add money to provision your Rheza USD virtual account. You can still connect a payout bank below.'
+                  : 'Complete identity verification first, then add money to open your Rheza USD account.'
               }
               actionLabel={kycOk ? 'Add money' : 'Continue verification'}
               onAction={
@@ -177,7 +177,7 @@ export default function CashPage() {
             <Stack spacing={0.5}>
               <DetailCopyRow
                 label="Beneficiary"
-                value={activeAccount?.display_name ?? 'Echo account'}
+                value={activeAccount?.display_name ?? 'Rheza account'}
               />
               <DetailCopyRow label="Account / IBAN" value={named.account_identifier} mono />
               {named.payment_reference ? (
@@ -220,7 +220,7 @@ export default function CashPage() {
             onRetry={() => void bankQuery.refetch()}
             isEmpty={links.length === 0}
             emptyTitle="No bank connected"
-            emptyDescription="You can still receive on your Echo account details. Connect a bank when you are ready to cash out."
+            emptyDescription="You can still receive on your Rheza account details. Connect a bank when you are ready to cash out."
           >
             <Stack spacing={1.5}>
               {links.map((link) => (
@@ -256,7 +256,7 @@ export default function CashPage() {
         open={wireOpen}
         onClose={() => setWireOpen(false)}
         title="Deposit details"
-        subtitle="Use these when wiring USD into Echo"
+        subtitle="Use these when wiring USD into Rheza"
         footer={
           <Alert severity="warning">
             Always include the payment reference so the deposit can be matched.
@@ -267,7 +267,7 @@ export default function CashPage() {
           <Stack spacing={0.5}>
             <DetailCopyRow
               label="Beneficiary"
-              value={activeAccount?.display_name ?? 'Echo account'}
+              value={activeAccount?.display_name ?? 'Rheza account'}
             />
             <DetailCopyRow label="Account / IBAN" value={named.account_identifier} mono />
             {named.payment_reference ? (

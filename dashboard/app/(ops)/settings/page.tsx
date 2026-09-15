@@ -81,7 +81,7 @@ export default function SettingsPage() {
             Clear admin key from this tab
           </button>
         </Card>
-        <Card title="Privy checklist" hint="Echo cannot read Dashboard-owned controls over an API.">
+        <Card title="Privy checklist" hint="Rheza cannot read Dashboard-owned controls over an API.">
           <p className="card__hint">
             Enabled: {checklist?.privy_enabled ? 'yes' : 'no'} · verification key:{' '}
             {checklist?.verification_key_configured ? 'set' : 'missing'} · webhook secret:{' '}

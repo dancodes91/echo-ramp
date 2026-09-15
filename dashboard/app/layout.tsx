@@ -7,8 +7,8 @@ import './reset.css';
 const inter = Inter({ subsets: ['latin'], weight: ['400', '500', '600', '700'] });
 
 export const metadata: Metadata = {
-  title: 'Echo',
-  description: 'Echo native platform, Ramp Console, and integrator ops',
+  title: 'Rheza',
+  description: 'Rheza native platform, Ramp Console, and integrator ops',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -33,12 +33,17 @@ const FIELD_RADIUS = 16;
 const CARD_RADIUS = 20;
 
 const brand = {
-  magenta: '#F919FA',
-  magentaEnd: '#C026D3',
-  blue: '#4779F6',
-  surface: '#331D33',
-  bg: '#0D0614',
-  muted: '#8F8E8E',
+  ground: '#100F26',
+  surface: '#15132A',
+  surfaceLift: '#1A1833',
+  surfaceHigher: '#22203E',
+  brand: '#2A2A7A',
+  brandLift: '#3A38A0',
+  accent: '#5D57E0',
+  gradientStart: '#1E3A8A',
+  secondary: '#8FA3E8',
+  muted: '#A8AABF',
+  ink: '#F4F5F8',
   white: '#FFFFFF',
 };
 
@@ -60,48 +65,48 @@ const gap = {
 const palettes = {
   light: {
     mode: 'light' as PaletteMode,
-    primary: { main: brand.magenta, contrastText: brand.white },
-    secondary: { main: brand.blue, contrastText: brand.white },
+    primary: { main: brand.accent, contrastText: brand.white },
+    secondary: { main: brand.secondary, contrastText: brand.ground },
     success: { main: '#047857' },
     error: { main: '#B91C1C' },
     warning: { main: '#B45309' },
-    info: { main: brand.blue },
-    divider: 'rgba(51, 29, 51, 0.1)',
-    text: { primary: '#1A0A1C', secondary: '#6B5A6C' },
+    info: { main: brand.secondary },
+    divider: 'rgba(16, 15, 38, 0.1)',
+    text: { primary: brand.ground, secondary: '#5C6080' },
     action: {
-      hover: 'rgba(249, 25, 250, 0.06)',
-      selected: 'rgba(249, 25, 250, 0.1)',
-      disabled: 'rgba(26, 10, 28, 0.28)',
-      disabledBackground: 'rgba(26, 10, 28, 0.06)',
+      hover: 'rgba(93, 87, 224, 0.06)',
+      selected: 'rgba(93, 87, 224, 0.1)',
+      disabled: 'rgba(16, 15, 38, 0.28)',
+      disabledBackground: 'rgba(16, 15, 38, 0.06)',
     },
     background: {
-      default: '#F6F1F7',
+      default: '#F4F5FB',
       paper: brand.white,
-      paperElevation: '#F3EAF4',
-      paperElevationHigher: '#EADFEE',
+      paperElevation: '#ECEEF8',
+      paperElevationHigher: '#E2E4F2',
     },
   },
   dark: {
     mode: 'dark' as PaletteMode,
-    primary: { main: brand.magenta, contrastText: brand.white },
-    secondary: { main: brand.blue, contrastText: brand.white },
+    primary: { main: brand.accent, contrastText: brand.white },
+    secondary: { main: brand.secondary, contrastText: brand.ground },
     success: { main: '#34D399' },
     error: { main: '#F87171' },
     warning: { main: '#FBBF24' },
-    info: { main: brand.blue },
+    info: { main: brand.secondary },
     divider: 'rgba(255, 255, 255, 0.1)',
-    text: { primary: brand.white, secondary: brand.muted },
+    text: { primary: brand.ink, secondary: brand.muted },
     action: {
-      hover: 'rgba(249, 25, 250, 0.1)',
-      selected: 'rgba(249, 25, 250, 0.16)',
-      disabled: 'rgba(143, 142, 142, 0.4)',
-      disabledBackground: 'rgba(143, 142, 142, 0.08)',
+      hover: 'rgba(93, 87, 224, 0.12)',
+      selected: 'rgba(93, 87, 224, 0.18)',
+      disabled: 'rgba(168, 170, 191, 0.4)',
+      disabledBackground: 'rgba(168, 170, 191, 0.08)',
     },
     background: {
-      default: brand.bg,
-      paper: '#160A18',
-      paperElevation: brand.surface,
-      paperElevationHigher: '#4A2A4A',
+      default: brand.ground,
+      paper: brand.surface,
+      paperElevation: brand.surfaceLift,
+      paperElevationHigher: brand.surfaceHigher,
     },
   },
 };
@@ -124,20 +129,20 @@ function alertTone(theme: Theme, color: string) {
 
 function primaryGradient(theme: Theme) {
   return {
-    backgroundImage: `linear-gradient(135deg, ${brand.magenta} 0%, ${brand.magentaEnd} 58%, ${brand.blue} 160%)`,
-    backgroundColor: brand.magenta,
+    backgroundImage: `linear-gradient(135deg, ${brand.gradientStart} 0%, ${brand.accent} 100%)`,
+    backgroundColor: brand.accent,
     color: brand.white,
     boxShadow:
       theme.palette.mode === 'dark'
-        ? '0 10px 28px rgba(249, 25, 250, 0.28)'
-        : '0 8px 20px rgba(249, 25, 250, 0.22)',
+        ? '0 10px 28px rgba(93, 87, 224, 0.32)'
+        : '0 8px 20px rgba(93, 87, 224, 0.22)',
     '&:hover': {
-      backgroundImage: `linear-gradient(135deg, ${brand.magenta} 0%, ${brand.magentaEnd} 58%, ${brand.blue} 160%)`,
+      backgroundImage: `linear-gradient(135deg, ${brand.gradientStart} 0%, ${brand.accent} 100%)`,
       opacity: 0.92,
       boxShadow:
         theme.palette.mode === 'dark'
-          ? '0 12px 32px rgba(249, 25, 250, 0.34)'
-          : '0 10px 24px rgba(249, 25, 250, 0.28)',
+          ? '0 12px 32px rgba(93, 87, 224, 0.4)'
+          : '0 10px 24px rgba(93, 87, 224, 0.28)',
     },
     '&.Mui-disabled': {
       backgroundImage: 'none',
@@ -177,7 +182,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
       MuiButton: {
         defaultProps: { disableRipple: true, size: 'medium', disableElevation: true },
         styleOverrides: {
-          root: {
+          root: ({ ownerState }) => ({
             borderRadius: 9999,
             fontWeight: 600,
             textTransform: 'none',
@@ -186,9 +191,11 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             paddingLeft: 20,
             paddingRight: 20,
             boxShadow: 'none',
+            width: ownerState.fullWidth ? '100%' : 'max-content',
+            maxWidth: '100%',
             '&:hover': { boxShadow: 'none' },
             '& .MuiButton-startIcon, & .MuiButton-endIcon': { color: 'inherit' },
-          },
+          }),
           sizeSmall: {
             minHeight: 40,
             paddingLeft: 16,
@@ -363,18 +370,23 @@ export function createEchoTheme(mode: PaletteMode): Theme {
           }),
         },
       },
+      MuiPaper: {
+        styleOverrides: {
+          root: {
+            backgroundImage: 'none',
+          },
+        },
+      },
       MuiCard: {
         defaultProps: { elevation: 0 },
         styleOverrides: {
           root: ({ theme }) => ({
             borderRadius: CARD_RADIUS,
             border: `1px solid ${theme.palette.divider}`,
-            backgroundImage:
-              theme.palette.mode === 'dark'
-                ? 'linear-gradient(180deg, rgba(74, 42, 74, 0.35), rgba(22, 10, 24, 0.9))'
-                : 'none',
+            backgroundImage: 'none',
+            backgroundColor: theme.palette.background.paper,
             boxShadow:
-              theme.palette.mode === 'light' ? '0 1px 2px rgba(26, 10, 28, 0.06)' : 'none',
+              theme.palette.mode === 'light' ? '0 1px 2px rgba(16, 15, 38, 0.06)' : 'none',
           }),
         },
       },

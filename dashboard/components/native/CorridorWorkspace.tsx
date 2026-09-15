@@ -37,7 +37,7 @@ export function CorridorWorkspace({
     return (
       <NotConfiguredState
         title={`${provider} is catalog-only`}
-        description="This rail is listed so you can choose it later. Echo does not auto-route onto another working rail while this one is pending."
+        description="This rail is listed so you can choose it later. Rheza does not auto-route onto another working rail while this one is pending."
         action={
           <Button size="small" variant="outlined" component={Link} href="/platform/connections">
             Open Connections

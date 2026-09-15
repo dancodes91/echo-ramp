@@ -1,19 +1,19 @@
 :root {
-  --echo-primary: #f919fa;
-  --echo-primary-end: #c026d3;
-  --echo-primary-soft: rgba(249, 25, 250, 0.16);
+  --echo-primary: #5d57e0;
+  --echo-primary-end: #1e3a8a;
+  --echo-primary-soft: rgba(93, 87, 224, 0.16);
   --echo-font: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   --echo-radius: 20px;
   --echo-control: 48px;
-  --echo-bg: #0d0614;
-  --echo-surface: #331d33;
-  --echo-surface-2: #1a0e1c;
-  --echo-text: #ffffff;
-  --echo-muted: #8f8e8e;
-  --echo-border: rgba(255, 255, 255, 0.12);
+  --echo-bg: #100f26;
+  --echo-surface: #15132a;
+  --echo-surface-2: #1a1833;
+  --echo-text: #f4f5f8;
+  --echo-muted: #a8aabf;
+  --echo-border: rgba(255, 255, 255, 0.1);
   --echo-success: #34d399;
   --echo-error: #f87171;
-  --echo-info: #4779f6;
+  --echo-info: #8fa3e8;
   --echo-warning: #fbbf24;
   --echo-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
 }
@@ -55,13 +55,17 @@ body {
 
 .echo-brand {
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--echo-primary);
-  font-weight: 700;
-  font-size: 0.95rem;
-  letter-spacing: 0.04em;
-  text-transform: lowercase;
+  flex-direction: column;
+  align-items: stretch;
+  color: var(--echo-text);
+  font-weight: 400;
+  font-size: 0.78rem;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  line-height: 1.45;
+  padding: 6px 0 5px 0.42em;
+  border-top: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
 }
 
 .echo-brand-row {
@@ -73,11 +77,7 @@ body {
 }
 
 .echo-brand__dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, var(--echo-primary), var(--echo-primary-end));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--echo-primary) 80%, transparent);
+  display: none;
 }
 
 .echo-powered {
@@ -96,13 +96,13 @@ body {
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--echo-primary);
+  color: var(--echo-muted);
   font-weight: 700;
   margin: 0 0 4px;
 }
 
 .echo-card {
-  background: linear-gradient(180deg, var(--echo-surface-2), var(--echo-surface));
+  background: var(--echo-surface);
   border: 1px solid var(--echo-border);
   border-radius: var(--echo-radius);
   padding: 18px;
@@ -144,7 +144,7 @@ body {
 }
 
 .echo-btn--primary {
-  background: linear-gradient(135deg, var(--echo-primary), var(--echo-primary-end));
+  background: linear-gradient(135deg, var(--echo-primary-end), var(--echo-primary));
   color: #ffffff;
   box-shadow: 0 8px 24px color-mix(in srgb, var(--echo-primary) 32%, transparent);
   width: 100%;
@@ -478,7 +478,7 @@ body {
 }
 
 .echo-stepper__item--done .echo-stepper__dot {
-  background: linear-gradient(135deg, var(--echo-primary), var(--echo-primary-end));
+  background: linear-gradient(135deg, var(--echo-primary-end), var(--echo-primary));
   border-color: transparent;
   color: #ffffff;
 }
@@ -512,7 +512,7 @@ body {
 .echo-progress__bar {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--echo-primary), var(--echo-primary-end));
+  background: linear-gradient(90deg, var(--echo-primary-end), var(--echo-primary));
 }
 
 .echo-list {

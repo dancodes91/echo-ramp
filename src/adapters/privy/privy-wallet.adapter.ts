@@ -3,7 +3,7 @@
  *
  * Production creates the wallet with `owner.user_id` set to the authenticated
  * Privy DID. Echo makes the API call so it can atomically set the write-once
- * `external_id`, but the user — not Echo's app key — controls the wallet.
+ * `external_id`, but the user — not Rheza's app key — controls the wallet.
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';

@@ -1,7 +1,7 @@
 /**
- * Turns a verified Privy login into an Echo platform session.
+ * Turns a verified Privy login into a Rheza platform session.
  *
- * The Privy DID is an external reference, never Echo's identifier for the
+ * The Privy DID is an external reference, never Rheza's identifier for the
  * person (rule 4): `privy_identities` owns the DID-to-user link and the
  * internal `end_users.id` stays primary throughout. Swapping Privy for another
  * IdP later replaces that link table and nothing else.
@@ -57,7 +57,7 @@ function pickActiveAccount(
 
 export class PlatformAuthService {
   /**
-   * Resolves the Echo user behind a Privy DID, creating them and their personal
+   * Resolves the Rheza user behind a Privy DID, creating them and their personal
    * account on first login, and issues a platform token.
    */
   async signIn(input: {

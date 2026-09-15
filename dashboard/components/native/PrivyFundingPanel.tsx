@@ -55,7 +55,7 @@ export function FeeBandNotice() {
     <Alert severity="warning">
       This is the <strong>fast retail path</strong> via Privy Stripe/Bridge. All-in cost can be around{' '}
       <strong>100bp</strong>. Lydiam/BCB is the cheap HNW majors rail (~single-digit bp) and is{' '}
-      <strong>not live here</strong>. Echo does not auto-pick the cheapest route.
+      <strong>not live here</strong>. Rheza does not auto-pick the cheapest route.
     </Alert>
   );
 }
@@ -120,7 +120,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
 
   const ensureFundingWallet = async () => {
     if (!token || !accountId) {
-      throw new Error('Sign in to an Echo account first.');
+      throw new Error('Sign in to a Rheza account first.');
     }
     const address = privy.address ?? (await privy.ensureWallet());
     if (!address) {
@@ -137,7 +137,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     setDone(null);
     try {
       if (!token || !accountId) {
-        throw new Error('Sign in to an Echo account first.');
+        throw new Error('Sign in to a Rheza account first.');
       }
       await ensureFundingWallet();
       const onramp = await getPlatformCardOnramp(token, accountId);
@@ -165,7 +165,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     setDone(null);
     try {
       if (!token || !accountId) {
-        throw new Error('Sign in to an Echo account first.');
+        throw new Error('Sign in to a Rheza account first.');
       }
       await ensureFundingWallet();
       const account = await ensurePlatformDepositAccount(token, accountId, 'USD');
@@ -180,7 +180,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
 
   const onRegisterPayoutAccount = async () => {
     if (!token || !accountId) {
-      setError('Sign in to an Echo account first.');
+      setError('Sign in to a Rheza account first.');
       return;
     }
     if (!holderName.trim() || !accountNumber.trim() || !routingNumber.trim()) {
@@ -236,7 +236,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     setDone(null);
     try {
       if (!token || !accountId) {
-        throw new Error('Sign in to an Echo account first.');
+        throw new Error('Sign in to a Rheza account first.');
       }
       await ensureFundingWallet();
       const userToken = await privy.getAccessToken();
@@ -252,7 +252,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       setDone(
         action.status === 'confirmed'
           ? `${action.amount} USDC payout settled to the bank.`
-          : `${action.amount} USDC payout ${action.status}. Echo will track it until the bank settles.`,
+          : `${action.amount} USDC payout ${action.status}. Rheza will track it until the bank settles.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cash out request failed');
@@ -308,7 +308,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       )}
       {privy.address && canMoveMoney ? (
         <Alert severity="info">
-          Continue provisions the Echo-linked Privy wallet on Base if it is missing.
+          Continue provisions the Rheza-linked Privy wallet on Base if it is missing.
         </Alert>
       ) : null}
       {locked ? (
@@ -354,7 +354,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       ) : (
         <Stack spacing={1}>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            Payouts convert USDC in your wallet to a registered bank. You authorise the move; Echo
+            Payouts convert USDC in your wallet to a registered bank. You authorise the move; Rheza
             cannot send it without your Privy session.
           </Typography>
           {payoutAccounts.length > 0 ? (

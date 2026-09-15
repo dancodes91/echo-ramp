@@ -110,7 +110,7 @@ export function WalletScreen({ api, session, accountName, onDone }: WalletScreen
       return;
     }
     if (!isValidXrplAddress(connectedAddress)) {
-      setError('Your wallet returned an address Echo cannot use yet — v1 supports XRPL only.');
+      setError('Your wallet returned an address Rheza cannot use yet — v1 supports XRPL only.');
       return;
     }
     if (session.wallets.some((w) => w.address === connectedAddress)) {
@@ -137,12 +137,12 @@ export function WalletScreen({ api, session, accountName, onDone }: WalletScreen
 
   const intro = isW2w
     ? session.wallets.length === 0
-      ? 'Add a source XRPL wallet, then a destination. Echo never holds your keys or funds.'
+      ? 'Add a source XRPL wallet, then a destination. Rheza never holds your keys or funds.'
       : session.wallets.length === 1
-        ? 'Now add the destination wallet (a second passkey). Echo never holds your keys or funds.'
-        : 'Both wallets are registered. Echo never holds your keys or funds.'
+        ? 'Now add the destination wallet (a second passkey). Rheza never holds your keys or funds.'
+        : 'Both wallets are registered. Rheza never holds your keys or funds.'
     : palisade.configured
-      ? 'Create a passkey-secured wallet or sign in, then confirm the address. Echo never holds your keys or funds.'
+      ? 'Create a passkey-secured wallet or sign in, then confirm the address. Rheza never holds your keys or funds.'
       : 'Provide the XRPL wallet you control. You will send or receive RLUSD from this address.';
 
   const createLabel =
@@ -159,7 +159,7 @@ export function WalletScreen({ api, session, accountName, onDone }: WalletScreen
         : 'Sign in';
 
   return (
-    <Card title={isW2w ? 'Register wallets' : 'Your Echo wallet'}>
+    <Card title={isW2w ? 'Register wallets' : 'Your Rheza wallet'}>
       <ActiveAccountBanner name={accountName ?? null} />
       <div className="echo-stack">
         <p className="echo-lede">{intro}</p>
@@ -382,7 +382,7 @@ export function WalletScreen({ api, session, accountName, onDone }: WalletScreen
                       ? 'Destination wallet is ready — confirm to register it for this session.'
                       : nextWalletLabel === 'source'
                         ? 'Source wallet is ready — confirm to register it for this session.'
-                        : 'Your Echo wallet is ready — confirm to register it for this session.'}
+                        : 'Your Rheza wallet is ready — confirm to register it for this session.'}
                   </p>
                 )}
                 <div className="echo-btn-stack">

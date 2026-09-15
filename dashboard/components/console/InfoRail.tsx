@@ -224,7 +224,7 @@ export function InfoRail({
 
       {tab === 'webhooks' && (
         <div className="evidence-list">
-          <h3 className="evidence-subhead">Inbound (partner → Echo)</h3>
+          <h3 className="evidence-subhead">Inbound (partner → Rheza)</h3>
           {inbound.length === 0 ? (
             <p className="card__hint">No inbound webhooks yet — use Simulate controls.</p>
           ) : (
@@ -245,7 +245,7 @@ export function InfoRail({
             ))
           )}
 
-          <h3 className="evidence-subhead">Outbound (Echo → integrator)</h3>
+          <h3 className="evidence-subhead">Outbound (Rheza → integrator)</h3>
           {outbound.length === 0 ? (
             <p className="card__hint">No outbound deliveries for this session yet.</p>
           ) : (

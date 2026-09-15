@@ -34,7 +34,7 @@ export function mount(container: string | HTMLElement, options: MountOptions): M
   const parentOrigin = window.location.origin;
 
   const iframe = document.createElement('iframe');
-  iframe.setAttribute('title', 'Echo Ramp');
+  iframe.setAttribute('title', 'Rheza');
   // Nested Privy iframe + provider KYC popups need same-origin cookies and popups.
   iframe.setAttribute('sandbox', IFRAME_SANDBOX);
   iframe.setAttribute('allow', IFRAME_ALLOW);

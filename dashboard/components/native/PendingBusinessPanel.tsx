@@ -57,7 +57,7 @@ function statusCopy(application: BusinessApplication): string {
       return 'Additional information is required. Fix the flagged items and resubmit.';
     case 'sumsub_approved':
     case 'partner_review':
-      return 'Company verification passed. Echo is waiting on partner programme approval before this account can move money.';
+      return 'Company verification passed. Rheza is waiting on partner programme approval before this account can move money.';
     case 'rejected':
       return application.rejection_reason ?? 'This business application was not approved.';
     default:

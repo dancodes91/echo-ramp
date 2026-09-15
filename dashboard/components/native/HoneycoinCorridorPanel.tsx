@@ -166,7 +166,7 @@ export function HoneycoinCorridorPanel({
       <Alert severity="info">
         Honeycoin is the Africa corridor. Settlement is USDC on Base. On-ramp can land on a host
         exchange deposit when settlement is configured; off-ramp always starts from the user Privy
-        wallet. Bank details are one-time. Echo does not auto-pick a rail.
+        wallet. Bank details are one-time. Rheza does not auto-pick a rail.
       </Alert>
       {uptime ? (
         <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>

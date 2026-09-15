@@ -13,7 +13,7 @@ function CashOutBody() {
     <RailMoneyFlow
       direction="offramp"
       title="Choose how money leaves"
-      subtitle="You pick the rail. Echo never auto-routes. Send the exact amount from your Privy wallet when the rail asks for it."
+      subtitle="You pick the rail. Rheza never auto-routes. Send the exact amount from your Privy wallet when the rail asks for it."
     />
   );
 }

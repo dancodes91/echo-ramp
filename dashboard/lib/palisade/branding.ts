@@ -10,8 +10,8 @@ import type { Locale } from '@palisadeinc/identity-sdk';
 
 import { palisadePublicEnv } from './env';
 
-export const DEFAULT_PASSKEY_NAME = 'Echo Ramp';
-export const DEFAULT_LOGO_ALT = 'Echo Ramp';
+export const DEFAULT_PASSKEY_NAME = 'Rheza';
+export const DEFAULT_LOGO_ALT = 'Rheza';
 
 /** Public paths served from widget/public (absolute URL resolved at runtime). */
 export const DEFAULT_LOGO_PATH = '/branding/logo.png';

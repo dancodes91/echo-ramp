@@ -18,7 +18,7 @@ export type ConfirmMoneyRow = {
 export function ConfirmMoneyDialog({
   open,
   title = 'Review this payment',
-  description = 'Check the amount, rail, and destination before you continue. This cannot be undone from Echo.',
+  description = 'Check the amount, rail, and destination before you continue. This cannot be undone from Rheza.',
   rows,
   confirmLabel = 'Confirm',
   busy,

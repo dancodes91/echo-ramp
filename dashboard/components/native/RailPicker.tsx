@@ -31,10 +31,10 @@ export function RailPicker({
   return (
     <Stack spacing={2}>
       <Alert severity="info">
-        You pick the rail. Echo never auto-routes. A pending or failed connection on one
+        You pick the rail. Rheza never auto-routes. A pending or failed connection on one
         provider does not disable another.
       </Alert>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'flex-end' }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems="flex-start">
         <Box sx={{ flex: 1, minWidth: 160 }}>
           <AmountField
             label={direction === 'onramp' ? 'Fiat amount' : 'USDC amount'}
@@ -47,16 +47,25 @@ export function RailPicker({
           placeholder="KES / BRL / INR / USD"
           value={currency}
           onChange={(event) => setCurrency(event.target.value.toUpperCase())}
+          helperText=" "
           sx={{ flex: 1, minWidth: 160 }}
         />
-        <Button
-          variant="outlined"
-          onClick={() => setCompare(true)}
-          disabled={!isValidAmount(amount)}
-          sx={{ flexShrink: 0 }}
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            flexShrink: 0,
+            height: 48,
+          }}
         >
-          Compare quotes
-        </Button>
+          <Button
+            variant="outlined"
+            onClick={() => setCompare(true)}
+            disabled={!isValidAmount(amount)}
+          >
+            Compare quotes
+          </Button>
+        </Box>
       </Stack>
       <QueryState
         isPending={railsQuery.isPending}

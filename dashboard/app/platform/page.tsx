@@ -104,7 +104,7 @@ export default function PlatformHomePage() {
             label: 'Ready to pay',
             detail: dest?.destination_address
               ? 'Settlement destination is locked for on-ramp. Off-ramp still uses your Privy wallet.'
-              : 'USDC on Base settles to your Echo wallet unless a host destination is locked.',
+              : 'USDC on Base settles to your Rheza wallet unless a host destination is locked.',
           };
 
   return (
@@ -120,18 +120,27 @@ export default function PlatformHomePage() {
 
       <PendingBusinessPanel />
 
-      <ReadinessMeter {...readiness} />
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.15fr) minmax(0, 1fr)' },
+          gap: 2,
+          alignItems: 'stretch',
+        }}
+      >
+        <ReadinessMeter {...readiness} />
 
-      <MoneyHero
-        label={wallet ? `Wallet · ${shortAddress(wallet.address, 6)}` : 'Wallet'}
-        amount={cryptoAmount}
-        currency={usdc?.asset ?? (wallet && isEvmChain(wallet.chain) ? 'USDC' : 'USDC')}
-        subtitle={
-          wallet
-            ? `${isEvmChain(wallet.chain) ? 'USDC on Base' : wallet.chain}`
-            : 'Create an Echo wallet to hold USDC'
-        }
-      />
+        <MoneyHero
+          label={wallet ? `Wallet · ${shortAddress(wallet.address, 6)}` : 'Wallet'}
+          amount={cryptoAmount}
+          currency={usdc?.asset ?? (wallet && isEvmChain(wallet.chain) ? 'USDC' : 'USDC')}
+          subtitle={
+            wallet
+              ? `${isEvmChain(wallet.chain) ? 'USDC on Base' : wallet.chain}`
+              : 'Create a Rheza wallet to hold USDC'
+          }
+        />
+      </Box>
 
       <QuickActions
         payDisabled={sendDisabled}
@@ -145,11 +154,17 @@ export default function PlatformHomePage() {
         <Typography color="text.secondary">{sendReason}</Typography>
       ) : null}
 
-      <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(4, minmax(0, 1fr))' },
+          gap: 2,
+        }}
+      >
         <MetricTile
           label="Cash"
           value={named ? formatMoney(named.available_balance, named.currency ?? 'USD') : '—'}
-          hint={named ? `Echo USD · ${named.status}` : 'Opens when you add money'}
+          hint={named ? `Rheza USD · ${named.status}` : 'Opens when you add money'}
         />
         <MetricTile
           label="In flight"

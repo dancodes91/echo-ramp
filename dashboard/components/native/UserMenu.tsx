@@ -16,8 +16,8 @@ import { usePlatform } from '@/components/platform/PlatformProvider';
 export function UserMenu() {
   const { activeAccount } = usePlatform();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
-  const name = activeAccount?.display_name ?? 'Echo';
-  const initial = name.trim().charAt(0).toUpperCase() || 'E';
+  const name = activeAccount?.display_name ?? 'Rheza';
+  const initial = name.trim().charAt(0).toUpperCase() || 'R';
 
   return (
     <>

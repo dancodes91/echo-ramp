@@ -45,7 +45,7 @@ export default function BusinessApplicationStatusPage() {
                 <Typography><strong>Country</strong> · {application.country}</Typography>
                 <Typography><strong>Your role</strong> · {application.applicant_relationship}</Typography>
                 <Typography color="text.secondary">
-                  Associated-party completion is handled inside Sumsub. Echo does not store director
+                  Associated-party completion is handled inside Sumsub. Rheza does not store director
                   or UBO documents locally.
                 </Typography>
                 {application.rejection_reason ? (

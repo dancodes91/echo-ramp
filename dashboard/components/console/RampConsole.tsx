@@ -200,7 +200,7 @@ export function RampConsole() {
       />
       <main className="main">
         <Topbar
-          title="Echo Ramp demo console"
+          title="Rheza demo console"
           subtitle="Integrator embed preview. Rails sessions are USDC; Palisade XRPL is optional."
         />
         <DemoJourney steps={journey} />

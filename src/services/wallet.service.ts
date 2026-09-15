@@ -180,8 +180,8 @@ export class WalletService {
    * Provision or persist the user's Privy embedded wallet.
    *
    * Echo calls Privy server-side so the write-once `external_id` can be the
-   * Echo account id. The wallet owner is the authenticated user's DID, not
-   * Echo's app key, so control stays with the user.
+   * Rheza account id. The wallet owner is the authenticated user's DID, not
+   * Rheza's app key, so control stays with the user.
    */
   async synchronizePrivyWallet(input: SynchronizePrivyWalletInput): Promise<UserWallet> {
     await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
@@ -236,7 +236,7 @@ export class WalletService {
     if (providerWallet.externalId !== input.accountId) {
       throw new WalletError(
         'wallet_external_id_mismatch',
-        'Privy wallet external ID does not match the Echo account',
+        'Privy wallet external ID does not match the Rheza account',
         409,
       );
     }

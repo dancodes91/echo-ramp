@@ -52,7 +52,7 @@ export function RailPickerScreen({
 
   return (
     <Card title="Choose a rail">
-      <Alert variant="info">You pick the rail. Echo never auto-routes.</Alert>
+      <Alert variant="info">You pick the rail. Rheza never auto-routes.</Alert>
       <Field label={direction === 'onramp' ? 'Fiat amount' : 'USDC amount'}>
         <TextInput value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
       </Field>

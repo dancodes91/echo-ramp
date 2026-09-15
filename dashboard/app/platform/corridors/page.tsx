@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button, Card, CardContent, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Stack, Typography } from '@mui/material';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
@@ -42,7 +42,7 @@ const REGIONS: Array<{
   {
     id: 'majors',
     title: 'Majors',
-    body: 'Lydiam/BCB cheap FX. Catalog-only until onboarded. Echo will not auto-pick this over Bridge.',
+    body: 'Lydiam/BCB cheap FX. Catalog-only until onboarded. Rheza will not auto-pick this over Bridge.',
     provider: 'Coming soon',
   },
 ];
@@ -64,13 +64,11 @@ function CorridorsBody() {
     <Stack spacing={3}>
       <PageHeader
         title="Payments"
-        subtitle="Region first, then the rail you pick. Echo never auto-routes across regions."
+        subtitle="Region first, then the rail you pick. Rheza never auto-routes across regions."
       />
       <PendingBusinessPanel />
 
-      <Stack
-        direction={{ xs: 'column', md: 'row' }}
-        spacing={2}
+      <Box
         sx={{
           display: 'grid',
           gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
@@ -97,7 +95,7 @@ function CorridorsBody() {
             </CardContent>
           </Card>
         ))}
-      </Stack>
+      </Box>
 
       {!region ? (
         <Alert severity="info">

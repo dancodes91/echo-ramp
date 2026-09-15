@@ -1,7 +1,7 @@
 /**
- * Thin wrapper around @palisadeinc/identity-sdk for the Echo Ramp widget.
+ * Thin wrapper around @palisadeinc/identity-sdk for the Rheza widget.
  *
- * Palisade Embedded Wallets is client-side only (passkey + MPC). Echo never
+ * Palisade Embedded Wallets is client-side only (passkey + MPC). Rheza never
  * holds keys; the user must approve each transaction via passkey.
  *
  * Requires VITE_PALISADE_CLIENT_ID (issued by Ripple after domain onboarding).

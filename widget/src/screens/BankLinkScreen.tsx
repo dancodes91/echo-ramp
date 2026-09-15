@@ -62,7 +62,7 @@ export function BankLinkScreen({ api, accountName, onDone }: BankLinkScreenProps
     <Card title="Link your bank">
       <ActiveAccountBanner name={accountName ?? null} />
       <Alert variant="info">
-        Connect the bank account you will use to send or receive fiat. You authorise each payment — Echo does not
+        Connect the bank account you will use to send or receive fiat. You authorise each payment — Rheza does not
         pull funds without your approval.
       </Alert>
       {error && <Alert variant="error">{error}</Alert>}

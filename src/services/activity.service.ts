@@ -81,10 +81,10 @@ export class ActivityService {
         title: outbound
           ? counterparty
             ? `Sent to ${counterparty}`
-            : 'Sent to Echo account'
+            : 'Sent to Rheza account'
           : counterparty
             ? `Received from ${counterparty}`
-            : 'Received from Echo account',
+            : 'Received from Rheza account',
         amount: transfer.amount,
         asset: transfer.asset,
         direction: outbound ? 'out' : 'in',

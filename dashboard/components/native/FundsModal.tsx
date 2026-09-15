@@ -125,7 +125,7 @@ export function FundsModal() {
               {named ? (
                 <Box>
                   <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                    Echo USD · {named.available_balance != null ? `${named.available_balance} ${named.currency}` : named.currency}
+                    Rheza USD · {named.available_balance != null ? `${named.available_balance} ${named.currency}` : named.currency}
                   </Typography>
                   <Typography sx={{ fontFamily: 'ui-monospace, monospace', fontWeight: 700 }}>
                     {named.account_identifier}
@@ -167,7 +167,7 @@ export function FundsModal() {
               ) : null}
               {!named && !wallet ? (
                 <Typography color="text.secondary">
-                  Open a USD account by adding money, or create an Echo wallet on Crypto.
+                  Open a USD account by adding money, or create a Rheza wallet on Crypto.
                 </Typography>
               ) : null}
               <Button variant="text" onClick={() => openFunds('selection')}>

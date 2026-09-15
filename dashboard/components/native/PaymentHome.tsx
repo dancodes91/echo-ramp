@@ -31,18 +31,15 @@ export function ReadinessMeter({
     <Box
       sx={{
         p: 2.5,
+        height: '100%',
         borderRadius: 2.5,
         border: '1px solid',
         borderColor: 'divider',
-        backgroundImage: (theme) =>
-          theme.palette.mode === 'dark'
-            ? 'linear-gradient(135deg, rgba(249, 25, 250, 0.12), rgba(51, 29, 51, 0.6))'
-            : 'none',
         bgcolor: 'background.paper',
       }}
     >
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
-        <Box sx={{ flex: 1, minWidth: 0 }}>
+      <Stack spacing={2} alignItems="flex-start">
+        <Box sx={{ width: '100%', minWidth: 0 }}>
           <Typography color="text.secondary" sx={{ fontWeight: 700, letterSpacing: '0.06em' }}>
             PAYMENT READINESS
           </Typography>
@@ -86,8 +83,8 @@ export function MetricTile({
         border: '1px solid',
         borderColor: 'divider',
         bgcolor: 'background.paper',
-        minWidth: 160,
-        flex: '1 1 180px',
+        minWidth: 0,
+        height: '100%',
       }}
     >
       <Typography color="text.secondary" sx={{ fontWeight: 600 }}>
@@ -135,7 +132,7 @@ function CircleAction({
           borderRadius: '9999px',
           display: 'grid',
           placeItems: 'center',
-          backgroundImage: 'linear-gradient(135deg, #F919FA, #C026D3)',
+          backgroundImage: 'linear-gradient(135deg, #1E3A8A, #5D57E0)',
           color: '#fff',
         }}
       >

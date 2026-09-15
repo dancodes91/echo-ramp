@@ -24,6 +24,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
+import { RhezaWordmark } from './RhezaWordmark';
+
 const NAV = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
   { href: '/platform/corridors', label: 'Payments', icon: Payments },
@@ -54,7 +56,7 @@ export function NativeSidebar() {
       sx={{
         width: collapsed ? 72 : 260,
         flexShrink: 0,
-        bgcolor: 'background.paper',
+        bgcolor: 'background.default',
         borderRight: '1px solid',
         borderColor: 'divider',
         display: { xs: 'none', md: 'flex' },
@@ -73,25 +75,22 @@ export function NativeSidebar() {
         sx={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: collapsed ? 'center' : 'flex-start',
+          justifyContent: collapsed ? 'center' : 'stretch',
           mb: 3,
-          minHeight: 40,
+          minHeight: collapsed ? 40 : 52,
+          width: '100%',
         }}
       >
-        <Link href="/platform" style={{ display: 'flex', alignItems: 'center' }}>
-          {collapsed ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src="/images/logos/web-app-manifest-512x512.png"
-              alt="Echo"
-              width={28}
-              height={28}
-              style={{ borderRadius: 7, display: 'block' }}
-            />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src="/images/logos/echo-logo-gradient.svg" alt="Echo" width={112} height={32} />
-          )}
+        <Link
+          href="/platform"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            color: 'inherit',
+            width: collapsed ? 'auto' : '100%',
+          }}
+        >
+          <RhezaWordmark compact={collapsed} />
         </Link>
       </Box>
 
@@ -110,12 +109,12 @@ export function NativeSidebar() {
             p: 0,
             border: '1px solid',
             borderColor: 'divider',
-            bgcolor: 'background.paper',
+            bgcolor: 'background.default',
             color: 'text.secondary',
             boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
             zIndex: 2,
             '&:hover': {
-              bgcolor: 'background.paper',
+              bgcolor: 'background.default',
               color: 'text.primary',
               borderColor: 'text.secondary',
             },

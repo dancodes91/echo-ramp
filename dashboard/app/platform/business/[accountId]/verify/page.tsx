@@ -46,7 +46,7 @@ export default function BusinessVerifyPage() {
         <Stack spacing={2}>
           <Typography variant="h6">Verify your business</Typography>
           <Typography color="text.secondary">
-            Sumsub collects company records, documents, and nested director/UBO checks. Echo does not
+            Sumsub collects company records, documents, and nested director/UBO checks. Rheza does not
             duplicate those files.
           </Typography>
           {error ? <Alert severity="error">{error}</Alert> : null}

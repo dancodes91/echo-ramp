@@ -77,7 +77,7 @@ export class PrivyApiError extends AdapterError {
  * Attach the user's proof of authorisation to a request body.
  *
  * Privy authorises actions on a user-owned wallet against the user's own JWT,
- * which is exactly the property we want: Echo cannot move a user's funds by
+ * which is exactly the property we want: Rheza cannot move a user's funds by
  * itself, because it cannot mint this token.
  */
 export function withUserAuthorization(

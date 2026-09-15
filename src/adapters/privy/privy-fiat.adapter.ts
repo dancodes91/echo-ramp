@@ -2,7 +2,7 @@
  * Privy/Bridge fiat deposit accounts and payouts.
  *
  * Standing bank details (VBANs) and payout destinations are provider resources.
- * Echo stores references and a display mask, never treating Privy ids as its
+ * Rheza stores references and a display mask, never treating Privy ids as its
  * own primary keys. Payouts on a user-owned wallet require the user's JWT.
  */
 import { createHash } from 'node:crypto';

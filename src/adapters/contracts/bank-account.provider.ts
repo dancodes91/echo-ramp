@@ -29,7 +29,7 @@ export interface BankAccountInput extends IdempotentRequest {
   readonly accountHolderName: string;
   /**
    * Rail-specific identifiers, passed straight through to the provider and
-   * never persisted by Echo in full.
+   * never persisted by Rheza in full.
    */
   readonly details: Readonly<Record<string, string>>;
 }

@@ -54,10 +54,11 @@ export function Sidebar() {
     <aside className={`sidebar${collapsed ? ' sidebar--mini' : ''}`}>
       <div className="logo">
         {collapsed ? (
-          <span className="logo__dot" aria-hidden />
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="logo__img" src="/images/logos/rheza-mark.svg" alt="Rheza" />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="logo__img" src="/images/logos/echo-logo-gradient.svg" alt="echo" />
+          <img className="logo__img" src="/images/logos/rheza-logo.svg" alt="Rheza" />
         )}
       </div>
       <div className="sidebar__nav">
@@ -74,9 +75,9 @@ export function Sidebar() {
           ))}
         </div>
       </div>
-      <Link href="/platform" className="nav-item" data-label="Echo app" aria-label="Echo app">
+      <Link href="/platform" className="nav-item" data-label="Rheza app" aria-label="Rheza app">
         <Sparkles className="nav-item__icon" size={18} strokeWidth={2} aria-hidden />
-        <span className="nav-item__label">Echo app</span>
+        <span className="nav-item__label">Rheza app</span>
       </Link>
       <div className="sidebar__account" data-label="Local Dev · stub mode">
         <strong>Local Dev</strong>

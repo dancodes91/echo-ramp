@@ -583,9 +583,9 @@ function EmptyWallet({
               <WalletIcon />
             </Box>
             <Box>
-              <Typography variant="h6">Create your Echo wallet</Typography>
+              <Typography variant="h6">Create your Rheza wallet</Typography>
               <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-                A non-custodial XRPL wallet for RLUSD. Echo never holds the key — you approve with
+                A non-custodial XRPL wallet for RLUSD. Rheza never holds the key — you approve with
                 a passkey on this device.
               </Typography>
             </Box>
@@ -598,12 +598,12 @@ function EmptyWallet({
               <Step
                 icon={<VpnKeyIcon fontSize="small" />}
                 title="Register the XRPL address"
-                body="Echo stores the public address on this account so you can receive and send."
+                body="Rheza stores the public address on this account so you can receive and send."
               />
               <Step
                 icon={<CheckCircleOutlineIcon fontSize="small" />}
                 title="Receive RLUSD"
-                body="Share the address or QR, then move value to Cash or another Echo account."
+                body="Share the address or QR, then move value to Cash or another Rheza account."
               />
             </Stack>
             {palisadeConfigured ? (
@@ -621,13 +621,13 @@ function EmptyWallet({
                       disabled={busy || !canMoveMoney}
                       onClick={() => onRegister(connected)}
                     >
-                      {busy ? 'Registering…' : 'Register Echo wallet'}
+                      {busy ? 'Registering…' : 'Register Rheza wallet'}
                     </Button>
                   </>
                 ) : (
                   <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
                     <Button variant="contained" disabled={connecting} onClick={onCreate}>
-                      {connecting ? <CircularProgress size={16} color="inherit" /> : 'Create Echo wallet'}
+                      {connecting ? <CircularProgress size={16} color="inherit" /> : 'Create Rheza wallet'}
                     </Button>
                     <Button variant="outlined" disabled={connecting} onClick={onConnect}>
                       Sign in with passkey

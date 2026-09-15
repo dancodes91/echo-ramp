@@ -33,7 +33,7 @@ export const HUB_OFFERINGS: readonly HubOffering[] = [
     href: '/platform/crypto',
     availability: 'live',
     defaultFiat: null,
-    description: 'User-owned embedded EVM wallet. Echo never holds the keys.',
+    description: 'User-owned embedded EVM wallet. Rheza never holds the keys.',
   },
   {
     provider: 'privy',
@@ -45,7 +45,7 @@ export const HUB_OFFERINGS: readonly HubOffering[] = [
     href: '/platform/verification',
     availability: 'live',
     defaultFiat: null,
-    description: 'Privy/Bridge identity. Echo records the verdict; it does not decide.',
+    description: 'Privy/Bridge identity. Rheza records the verdict; it does not decide.',
   },
   {
     provider: 'privy',
@@ -117,7 +117,7 @@ export const HUB_OFFERINGS: readonly HubOffering[] = [
     href: '/platform/verification?provider=avenia',
     availability: 'live',
     defaultFiat: 'BRL',
-    description: 'One INDIVIDUAL subaccount per Echo account. Required before PIX tickets.',
+    description: 'One INDIVIDUAL subaccount per Rheza account. Required before PIX tickets.',
   },
   {
     provider: 'avenia',
@@ -153,7 +153,7 @@ export const HUB_OFFERINGS: readonly HubOffering[] = [
     href: '/platform/verification?provider=onmeta',
     availability: 'live',
     defaultFiat: 'INR',
-    description: 'OnMeta identifies the user by email. Echo stores that email only.',
+    description: 'OnMeta identifies the user by email. Rheza stores that email only.',
   },
   {
     provider: 'onmeta',
@@ -201,7 +201,7 @@ export const HUB_OFFERINGS: readonly HubOffering[] = [
     href: '/platform/connections',
     availability: 'coming_soon',
     defaultFiat: 'EUR',
-    description: 'Placeholder. Echo integrates via Lydiam, not BCB retail-direct.',
+    description: 'Placeholder. Rheza integrates via Lydiam, not BCB retail-direct.',
   },
   {
     provider: 'ripple_otc',

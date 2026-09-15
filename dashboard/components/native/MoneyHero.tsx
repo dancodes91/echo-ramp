@@ -67,15 +67,11 @@ export function MoneyHero({
     <Box
       sx={{
         p: 3,
+        height: '100%',
+        minWidth: 0,
         borderRadius: 2.5,
-        minWidth: 280,
-        flex: '1 1 320px',
         border: '1px solid',
         borderColor: 'divider',
-        backgroundImage: (theme) =>
-          theme.palette.mode === 'dark'
-            ? 'linear-gradient(160deg, rgba(249, 25, 250, 0.28) 0%, rgba(71, 121, 246, 0.12) 42%, rgba(13, 6, 20, 0.9) 100%)'
-            : 'linear-gradient(160deg, rgba(249, 25, 250, 0.12), #FFFFFF)',
         bgcolor: 'background.paper',
       }}
     >

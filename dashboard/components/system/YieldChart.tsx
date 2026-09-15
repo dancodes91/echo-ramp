@@ -10,7 +10,7 @@ export function YieldChart({ vaults }: { vaults: PlatformEarnVault[] }) {
   if (rows.length === 0) {
     return (
       <Alert severity="info">
-        Vault APY is shown when the provider reports it. Echo does not forecast yield.
+        Vault APY is shown when the provider reports it. Rheza does not forecast yield.
       </Alert>
     );
   }

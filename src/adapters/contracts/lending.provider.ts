@@ -1,7 +1,7 @@
 /**
  * Yield on idle balances, held in the user's own wallet.
  *
- * Echo never pools funds and never takes a deposit: a position belongs to the
+ * Rheza never pools funds and never takes a deposit: a position belongs to the
  * wallet that opened it, and every move needs the owner's authorisation.
  * Displayed yield is always the provider's number, marked with when it was read.
  */

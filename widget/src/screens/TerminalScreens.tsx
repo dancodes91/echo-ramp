@@ -21,7 +21,7 @@ export function FailedScreen() {
 export function LoadingScreen() {
   return (
     <Card title="Loading">
-      <p className="echo-muted">Preparing Echo Ramp…</p>
+      <p className="echo-muted">Preparing Rheza…</p>
     </Card>
   );
 }

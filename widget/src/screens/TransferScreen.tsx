@@ -497,7 +497,7 @@ export function TransferScreen({ api, session, accounts = [], onRefresh }: Trans
     <Card title="Wallet-to-wallet transfer">
       <Alert variant="info">
         Send {session.source_asset} from your source wallet to your destination wallet on XRPL. You
-        broadcast the transaction — Echo verifies and records it.
+        broadcast the transaction — Rheza verifies and records it.
       </Alert>
       {accounts.length > 1 && !transfer && (
         <>

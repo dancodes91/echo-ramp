@@ -1,5 +1,5 @@
 /**
- * Maps Privy/Bridge fiat envelopes onto Echo's rails, currencies and money.
+ * Maps Privy/Bridge fiat envelopes onto Rheza's rails, currencies and money.
  *
  * Privy decimal strings and rail names stay in this file. Services persist
  * only {@link BankAccountRail}, ISO-4217 currency codes and {@link Money}.

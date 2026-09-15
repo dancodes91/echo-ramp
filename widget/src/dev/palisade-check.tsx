@@ -83,10 +83,7 @@ function PalisadeCheck() {
   return (
     <div className="echo-shell">
       <header className="echo-header">
-        <div className="echo-brand">
-          <span className="echo-brand__dot" aria-hidden />
-          echo ramp
-        </div>
+        <div className="echo-brand">RHEZA</div>
         <p className="echo-step">dev harness</p>
         <h1>Palisade clientId check</h1>
         <p>Not part of the product flow. Use this to prove the clientId works on this origin.</p>

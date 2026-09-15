@@ -214,7 +214,7 @@ function ConfiguredPrivyFundingScreen({
   return (
     <Card title="Privy Bridge / card">
       <Alert variant="info">
-        Fast retail path via Privy Stripe/Bridge. All-in cost can be around 100bp. Echo does not
+        Fast retail path via Privy Stripe/Bridge. All-in cost can be around 100bp. Rheza does not
         auto-pick a cheaper rail.
       </Alert>
       <Field label={direction === 'onramp' ? 'Fiat amount' : 'USDC amount'}>

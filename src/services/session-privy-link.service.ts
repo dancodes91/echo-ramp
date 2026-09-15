@@ -1,5 +1,5 @@
 /**
- * Binds a Privy DID to the Echo user that owns an integrator ramp session.
+ * Binds a Privy DID to the Rheza user that owns an integrator ramp session.
  *
  * Partner embeds must not call `POST /v1/auth/privy/sessions`: that path creates
  * a platform user under PLATFORM_INTEGRATOR_ID and would split identity from
@@ -31,7 +31,7 @@ export class SessionPrivyLinkService {
     if (byUser && byUser.privyDid !== claims.did) {
       throw new AppError(
         'identity_conflict',
-        'This Echo user is already linked to a different Privy identity',
+        'This Rheza user is already linked to a different Privy identity',
         409,
       );
     }
@@ -39,7 +39,7 @@ export class SessionPrivyLinkService {
     if (byDid && byDid.userId !== input.userId) {
       throw new AppError(
         'identity_conflict',
-        'This Privy identity is already linked to a different Echo user',
+        'This Privy identity is already linked to a different Rheza user',
         409,
       );
     }

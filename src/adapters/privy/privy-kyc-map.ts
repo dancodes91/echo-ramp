@@ -1,5 +1,5 @@
 /**
- * Maps Privy/Bridge verification envelopes onto Echo's canonical types.
+ * Maps Privy/Bridge verification envelopes onto Rheza's canonical types.
  *
  * Bridge statuses and capability strings stay in this file. Services persist
  * only {@link VerificationStatus} and {@link MovementCapability}.

@@ -187,7 +187,7 @@ export function AveniaCorridorPanel({
     <Stack spacing={2}>
       <Alert severity="info">
         Avenia is the Brazil PIX corridor. Settlement is USDC on Base. Quotes last 15 seconds.
-        Echo does not auto-pick a rail.
+        Rheza does not auto-pick a rail.
       </Alert>
 
       <Typography sx={{ fontWeight: 700 }}>Avenia KYC</Typography>

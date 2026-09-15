@@ -22,7 +22,7 @@ describe('palisade-branding', () => {
     expect(absoluteBrandingUrl('https://cdn.example/logo.svg')).toBe('https://cdn.example/logo.svg');
   });
 
-  it('resolves Echo defaults for logo, passkey, locale, and create-focused options', () => {
+  it('resolves Rheza defaults for logo, passkey, locale, and create-focused options', () => {
     vi.stubGlobal('window', {
       location: { origin: 'http://127.0.0.1:5173' },
     });
@@ -30,7 +30,7 @@ describe('palisade-branding', () => {
     const branding = resolvePalisadeBranding();
 
     expect(branding.passkeyName).toBe(DEFAULT_PASSKEY_NAME);
-    expect(branding.logoAlt).toBe('Echo Ramp');
+    expect(branding.logoAlt).toBe('Rheza');
     expect(branding.logoUrl).toBe('http://127.0.0.1:5173/branding/logo.png');
     expect(branding.iconUrl).toBe('http://127.0.0.1:5173/branding/logo.png');
     expect(branding.locale).toEqual(DEFAULT_LOCALE);

@@ -21,7 +21,7 @@ export interface ProviderWallet {
   readonly ref: ProviderRef;
   readonly address: string;
   readonly chain: Caip2ChainId;
-  /** The Echo account id we set as the provider's external id. */
+  /** The Rheza account id we set as the provider's external id. */
   readonly externalId: string | null;
   /** Provider's identifier for the owning user, e.g. a Privy DID. */
   readonly ownerSubjectId: string | null;
@@ -29,7 +29,7 @@ export interface ProviderWallet {
 }
 
 export interface EnsureWalletInput extends IdempotentRequest {
-  /** Echo account id; becomes the provider external id so lookup is stable. */
+  /** Rheza account id; becomes the provider external id so lookup is stable. */
   readonly accountId: string;
   /**
    * Provider id of the authenticated user who controls the wallet
@@ -66,7 +66,7 @@ export interface WalletProvider {
   /** Idempotent: returns the existing wallet for the account or provisions one. */
   ensureWallet(input: EnsureWalletInput): Promise<ProviderWallet>;
 
-  /** Lookup by the Echo account id we registered as the external id. */
+  /** Lookup by the Rheza account id we registered as the external id. */
   getWalletByExternalId(externalId: string): Promise<ProviderWallet | null>;
 
   getWallet(ref: ProviderRef): Promise<ProviderWallet | null>;

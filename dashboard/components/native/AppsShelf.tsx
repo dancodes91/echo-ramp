@@ -30,7 +30,7 @@ const SHORTCUTS = [
   {
     href: '/platform/move',
     name: 'Send',
-    blurb: 'Move USDC from your Echo wallet.',
+    blurb: 'Move USDC from your Rheza wallet.',
   },
   {
     href: '/platform/cash',
@@ -61,7 +61,7 @@ export function AppsShelf({
           </IconButton>
         </Stack>
         <Typography color="text.secondary" sx={{ mb: 2 }}>
-          Shortcuts into Echo’s payment rail. Yield and trading apps are not part of this product.
+          Shortcuts into Rheza’s payment rail. Yield and trading apps are not part of this product.
         </Typography>
         <Stack spacing={1.5}>
           {SHORTCUTS.map((item) => (

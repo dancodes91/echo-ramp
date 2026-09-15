@@ -324,7 +324,7 @@ export function OffRampOrderScreen({ api, session, quote, onRefresh }: OffRampOr
     <Card title="Off-ramp settlement">
       <Alert variant="info">
         Off-ramp: you send {session.source_asset} from your confirmed wallet to the programme deposit
-        address. Echo does not move funds on your behalf.
+        address. Rheza does not move funds on your behalf.
       </Alert>
       {!order && quote && walletId && (
         <Button onClick={createOrder} disabled={busy}>
@@ -416,7 +416,7 @@ export function OffRampOrderScreen({ api, session, quote, onRefresh }: OffRampOr
             <>
               {!canUsePalisade && palisade.configured && !connectedMatches && (
                 <Alert variant="info">
-                  Sign in with the same Echo wallet you registered, or paste the XRPL transaction hash
+                  Sign in with the same Rheza wallet you registered, or paste the XRPL transaction hash
                   after sending from an external wallet.
                 </Alert>
               )}

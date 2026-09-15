@@ -1,7 +1,7 @@
 /**
- * OnMeta end-user KYC for an Echo account.
+ * OnMeta end-user KYC for a Rheza account.
  *
- * OnMeta identifies users by email. Echo stores that email on
+ * OnMeta identifies users by email. Rheza stores that email on
  * `provider_connections` and records OnMeta's verdict. It does not decide.
  */
 import { getOnmetaAdapter, stubApproveOnmetaKyc } from '../adapters/onmeta/onmeta.adapter.js';

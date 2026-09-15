@@ -77,7 +77,7 @@ export function EvmCryptoPanel({
     return (
       <Alert severity="info">
         Privy is not configured on this origin. Set <code>NEXT_PUBLIC_PRIVY_APP_ID</code> in the
-        dashboard env, then restart the app to create an Echo EVM wallet.
+        dashboard env, then restart the app to create a Rheza EVM wallet.
       </Alert>
     );
   }
@@ -307,15 +307,15 @@ function ConfiguredEvmCryptoPanel({
               <WalletIcon />
             </Box>
             <Box>
-              <Typography variant="h6">Create your Echo wallet</Typography>
+              <Typography variant="h6">Create your Rheza wallet</Typography>
               <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-                A non-custodial EVM wallet for USDC. Echo never holds the key — Privy keeps it on
+                A non-custodial EVM wallet for USDC. Rheza never holds the key — Privy keeps it on
                 your device after you sign in.
               </Typography>
             </Box>
             <Stack spacing={1.25}>
               <Step title="Sign in with Privy" body="Email, Google, or a passkey. This is separate from the demo Palisade XRPL path." />
-              <Step title="Embedded EVM wallet" body={`Echo registers the public address on this account for ${network}.`} />
+              <Step title="Embedded EVM wallet" body={`Rheza registers the public address on this account for ${network}.`} />
               <Step title="Send USDC" body="Approve an ERC-20 transfer from this wallet. Sepolia first, then mainnet." />
             </Stack>
             {error ? <Alert severity="error">{error}</Alert> : null}
@@ -372,7 +372,7 @@ function ConfiguredEvmCryptoPanel({
           amount={usdcDisplay}
           currency="USDC"
           icon={<WalletIcon color="primary" fontSize="small" />}
-          subtitle={`${shortAddress(privy.address, 8)} · ${registered ? 'Registered on this Echo account' : 'Not registered yet'}`}
+          subtitle={`${shortAddress(privy.address, 8)} · ${registered ? 'Registered on this Rheza account' : 'Not registered yet'}`}
           actions={
             <>
               <Chip size="small" color={registered ? 'success' : 'warning'} label={registered ? 'Wallet ready' : 'Register pending'} />
@@ -409,7 +409,7 @@ function ConfiguredEvmCryptoPanel({
               </Button>
             }
           >
-            Privy wallet {shortAddress(privy.address, 6)} is not on this Echo account yet.
+            Privy wallet {shortAddress(privy.address, 6)} is not on this Rheza account yet.
           </Alert>
         ) : null}
 
@@ -418,7 +418,7 @@ function ConfiguredEvmCryptoPanel({
             <CardContent>
               <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Send USDC</Typography>
               <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mb: 2 }}>
-                ERC-20 transfer from your Privy wallet on {network}. Echo does not hold the key.
+                ERC-20 transfer from your Privy wallet on {network}. Rheza does not hold the key.
               </Typography>
               <Stack spacing={1.5}>
                 <TextField
@@ -521,7 +521,7 @@ function ConfiguredEvmCryptoPanel({
             <Stack spacing={1}>
               <Detail label="USDC" value={formatToken(usdcDisplay)} />
               <Detail label="ETH (gas)" value={ethDisplay == null ? '—' : formatToken(ethDisplay)} />
-              <Detail label="Echo account" value={registered ? 'Linked' : 'Not linked'} />
+              <Detail label="Rheza account" value={registered ? 'Linked' : 'Not linked'} />
             </Stack>
           </CardContent>
         </Card>

@@ -82,7 +82,7 @@ export default function ApplyForBusinessPage() {
         <Stack spacing={2}>
           <Typography variant="h6">Apply for Business</Typography>
           <Typography color="text.secondary">
-            Short Echo preflight only. Company documents, ownership, and nested identity checks are
+            Short Rheza preflight only. Company documents, ownership, and nested identity checks are
             collected by Sumsub. The account appears immediately as pending and stays locked until
             both Sumsub and partner approval complete.
           </Typography>

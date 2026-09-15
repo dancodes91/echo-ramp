@@ -37,7 +37,7 @@ export class PlaidAdapter implements BankAggregatorAdapter {
     const body = {
       client_id: config.PLAID_CLIENT_ID,
       secret: config.PLAID_SECRET,
-      client_name: 'Echo Ramp',
+      client_name: 'Rheza',
       language: 'en',
       country_codes: [corridor === 'US' ? 'US' : 'US'],
       user: { client_user_id: userId },
@@ -157,7 +157,7 @@ export class PlaidAdapter implements BankAggregatorAdapter {
         ach_class: 'ppd',
         amount: input.amount,
         user: {
-          legal_name: 'Echo Ramp User',
+          legal_name: 'Rheza User',
         },
         idempotency_key: input.reference,
       }),
@@ -177,7 +177,7 @@ export class PlaidAdapter implements BankAggregatorAdapter {
       body: JSON.stringify({
         client_id: config.PLAID_CLIENT_ID,
         secret: config.PLAID_SECRET,
-        client_name: 'Echo Ramp',
+        client_name: 'Rheza',
         language: 'en',
         country_codes: ['US'],
         user: { client_user_id: input.reference },

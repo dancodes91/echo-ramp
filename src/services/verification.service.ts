@@ -1,7 +1,7 @@
 /**
- * Privy/Bridge verification for an Echo account.
+ * Privy/Bridge verification for a Rheza account.
  *
- * Echo records the provider's verdict and granted capabilities. It does not
+ * Rheza records the provider's verdict and granted capabilities. It does not
  * approve anyone itself — those capabilities are what gate fiat UI later.
  */
 import { AppError } from '../errors/app.error.js';

@@ -2,6 +2,7 @@
 
 import {
   Alert,
+  Box,
   Button,
   Card,
   CardContent,
@@ -67,7 +68,7 @@ function VerificationBody() {
     <Stack spacing={3}>
       <PageHeader
         title="Business"
-        subtitle="Complete the Echo pack once. Each rail still has to accept you — a pending Avenia case does not block Honeycoin or Privy."
+        subtitle="Complete the Rheza pack once. Each rail still has to accept you — a pending Avenia case does not block Honeycoin or Privy."
       />
       <PendingBusinessPanel />
       <Tabs
@@ -76,27 +77,45 @@ function VerificationBody() {
         variant="scrollable"
         allowScrollButtonsMobile
       >
-        <Tab value="pack" label="Echo pack" />
+        <Tab value="pack" label="Rheza pack" />
         <Tab value="identity" label="Identity" />
         <Tab value="rails" label="Rails" />
       </Tabs>
       {tab === 'pack' ? <EchoKybPackCard /> : null}
       {tab === 'identity' ? (
-        <Stack spacing={3}>
+        <Stack spacing={2}>
           <Alert severity="info">
-            Honeycoin does not KYC the end user. Echo records provider verdicts; it does not approve
+            Honeycoin does not KYC the end user. Rheza records provider verdicts; it does not approve
             anyone itself. Sumsub is optional when a provider needs it — not the default intake.
           </Alert>
-          <EchoPersonKycCard />
-          <PrivyVerificationCard />
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+              gap: 2,
+              alignItems: 'start',
+            }}
+          >
+            <EchoPersonKycCard />
+            <PrivyVerificationCard />
+          </Box>
         </Stack>
       ) : null}
       {tab === 'rails' ? (
-        <Stack spacing={3}>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+            gap: 2,
+            alignItems: 'start',
+          }}
+        >
           <AveniaVerificationCard />
           <OnMetaVerificationCard />
-          <ConnectionStatuses />
-        </Stack>
+          <Box sx={{ gridColumn: { md: '1 / -1' } }}>
+            <ConnectionStatuses />
+          </Box>
+        </Box>
       ) : null}
     </Stack>
   );
@@ -121,9 +140,9 @@ function EchoPersonKycCard() {
         window.open(result.redirect_url, '_blank', 'noopener,noreferrer');
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.sumsubKyc });
-      toast.success('Echo person KYC updated');
+      toast.success('Rheza person KYC updated');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not start Echo KYC');
+      toast.error(err instanceof Error ? err.message : 'Could not start Rheza KYC');
     } finally {
       setBusy(false);
     }
@@ -134,12 +153,12 @@ function EchoPersonKycCard() {
       <CardContent>
         <Stack spacing={1.5}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h6">Echo person (Sumsub)</Typography>
+            <Typography variant="h6">Rheza person (Sumsub)</Typography>
             <LiveStatusChip status={status} />
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            Optional pre-screen for this Echo user. Corridor KYC is still owned by Avenia, OnMeta,
-            or Privy/Bridge. Sumsub is not the default business intake — use the Echo pack above.
+            Optional pre-screen for this Rheza user. Corridor KYC is still owned by Avenia, OnMeta,
+            or Privy/Bridge. Sumsub is not the default business intake — use the Rheza pack above.
           </Typography>
           <QueryState
             isPending={kycQuery.isPending}
@@ -153,10 +172,10 @@ function EchoPersonKycCard() {
           </QueryState>
           {status !== 'approved' ? (
             <Button variant="contained" disabled={busy} onClick={() => void start()}>
-              Continue Echo KYC
+              Continue Rheza KYC
             </Button>
           ) : (
-            <Alert severity="success">Person KYC is approved for this Echo user.</Alert>
+            <Alert severity="success">Person KYC is approved for this Rheza user.</Alert>
           )}
         </Stack>
       </CardContent>
@@ -229,8 +248,8 @@ function PrivyVerificationCard() {
             {verification.data ? <LiveStatusChip status={verification.data.status} /> : null}
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            Required for named deposit accounts, card, and payouts. Echo stores the verdict and
-            granted capabilities, not documents. If the Echo pack has a contact email we prefill it
+            Required for named deposit accounts, card, and payouts. Rheza stores the verdict and
+            granted capabilities, not documents. If the Rheza pack has a contact email we prefill it
             here; Bridge still runs its own hosted KYC/KYB.
           </Typography>
           <QueryState
@@ -351,7 +370,7 @@ function AveniaVerificationCard() {
             {kyc.data ? <LiveStatusChip status={kyc.data.status} /> : null}
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            One INDIVIDUAL subaccount per Echo account. Required before PIX tickets. Quotes last 15
+            One INDIVIDUAL subaccount per Rheza account. Required before PIX tickets. Quotes last 15
             seconds after you are approved. Hosted Level-1 stays required. Importing a Sumsub share
             token is optional and a 200 from import is not an approval.
           </Typography>
@@ -457,7 +476,7 @@ function OnMetaVerificationCard() {
           </Stack>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
             OnMeta identifies the user by email (PAN / Aadhaar / liveness in their widget). Basic
-            KYC is typically ₹100,000 per transaction and ₹20,000 per day. Echo prefills the email
+            KYC is typically ₹100,000 per transaction and ₹20,000 per day. Rheza prefills the email
             from the business pack when we already have it; OnMeta still owns the hosted check.
           </Typography>
           <QueryState

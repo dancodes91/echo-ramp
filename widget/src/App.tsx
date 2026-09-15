@@ -127,10 +127,7 @@ function SessionShell({ init }: { init: InitMessage }) {
       <div className="echo-shell">
         <header className="echo-header">
           <div className="echo-brand-row">
-            <div className="echo-brand">
-              <span className="echo-brand__dot" aria-hidden />
-              echo ramp
-            </div>
+            <div className="echo-brand">RHEZA</div>
           </div>
           <p className="echo-step">Add money / cash out</p>
           <h1>
@@ -162,10 +159,7 @@ function PrivyFirstShell({ init }: { init: InitMessage }) {
       <AutoResize>
         <div className="echo-shell">
           <header className="echo-header">
-            <div className="echo-brand">
-              <span className="echo-brand__dot" aria-hidden />
-              echo ramp
-            </div>
+            <div className="echo-brand">RHEZA</div>
           </header>
           <RailsLoginGate
             apiBaseUrl={init.apiBaseUrl}
@@ -184,10 +178,7 @@ function PrivyFirstShell({ init }: { init: InitMessage }) {
       <div className="echo-shell">
         <header className="echo-header">
           <div className="echo-brand-row">
-            <div className="echo-brand">
-              <span className="echo-brand__dot" aria-hidden />
-              echo ramp
-            </div>
+            <div className="echo-brand">RHEZA</div>
           </div>
           <p className="echo-step">Add money / cash out</p>
           <h1>USDC on Base</h1>

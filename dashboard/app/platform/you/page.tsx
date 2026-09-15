@@ -60,7 +60,7 @@ export default function YouPage() {
 
   return (
     <Stack spacing={3}>
-      <PageHeader title="You" subtitle="Identity and verification for this Echo person" />
+      <PageHeader title="You" subtitle="Identity and verification for this Rheza person" />
 
       <Card>
         <CardContent>
@@ -86,7 +86,7 @@ export default function YouPage() {
             {status !== 'approved' ? (
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                 <Button variant="contained" disabled={busy} onClick={() => void start()}>
-                  Continue Echo KYC
+                  Continue Rheza KYC
                 </Button>
                 <Button variant="outlined" component={Link} href="/platform/verification">
                   All providers

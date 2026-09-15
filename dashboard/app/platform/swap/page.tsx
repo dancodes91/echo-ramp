@@ -18,7 +18,7 @@ export default function SwapPage() {
       ) : (
         <NotConfiguredState
           title="Swap needs a Privy wallet"
-          description="Set NEXT_PUBLIC_PRIVY_APP_ID. Echo never holds the tokens; the quote and swap stay on the user's wallet."
+          description="Set NEXT_PUBLIC_PRIVY_APP_ID. Rheza never holds the tokens; the quote and swap stay on the user's wallet."
         />
       )}
     </Stack>

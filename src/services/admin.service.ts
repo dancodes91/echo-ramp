@@ -194,8 +194,8 @@ function privyChecklist() {
     authorization_key_configured: Boolean(config.PRIVY_AUTHORIZATION_KEY),
     notes: [
       'Allowed domains, HttpOnly cookies, and IP allowlists are owned in the Privy Dashboard — Echo has no API to read them.',
-      'MFA is Privy-owned. Echo does not store TOTP or device inventory.',
-      'Rotate PRIVY_AUTHORIZATION_KEY on a 90–180 day ops cadence. Echo does not auto-rotate it.',
+      'MFA is Privy-owned. Rheza does not store TOTP or device inventory.',
+      'Rotate PRIVY_AUTHORIZATION_KEY on a 90–180 day ops cadence. Rheza does not auto-rotate it.',
     ],
   };
 }

@@ -1,5 +1,5 @@
 /**
- * Exact ERC-20 balances for an Echo account.
+ * Exact ERC-20 balances for a Rheza account.
  *
  * Reads are batched per chain with viem multicall. Values stay bigint from RPC
  * through the Money domain type; this service never formats or rounds them.

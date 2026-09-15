@@ -101,7 +101,7 @@ export default function MovePage() {
           throw new Error('Sign in with the source passkey, then send again.');
         }
         if (palisade.wallet.Address !== instructions.source_address) {
-          throw new Error('Connected wallet does not match the source Echo wallet.');
+          throw new Error('Connected wallet does not match the source Rheza wallet.');
         }
         const payment = buildRlusdPayment({
           account: palisade.wallet.Address,
@@ -142,7 +142,7 @@ export default function MovePage() {
         <PendingBusinessPanel />
         <PageHeader
           title="Move"
-          subtitle="Send between Echo accounts, receive, add money, or cash out."
+          subtitle="Send between Rheza accounts, receive, add money, or cash out."
         />
         <Box
           sx={{
@@ -154,7 +154,7 @@ export default function MovePage() {
           <ActionTile
             icon={<NorthEastIcon />}
             title="Send"
-            body="Move RLUSD to another Echo account you can access."
+            body="Move RLUSD to another Rheza account you can access."
             action="To another account"
             disabled={!canMoveMoney}
             onClick={() => {
@@ -277,11 +277,11 @@ export default function MovePage() {
         Back
       </Button>
       <PageHeader
-        title={step === 'review' ? 'Review send' : 'Send to an Echo account'}
+        title={step === 'review' ? 'Review send' : 'Send to a Rheza account'}
         subtitle={
           step === 'review'
             ? 'Confirm the route. You will approve with a passkey if Palisade is connected.'
-            : 'Intergroup RLUSD on XRPL. Both accounts need an Echo wallet.'
+            : 'Intergroup RLUSD on XRPL. Both accounts need a Rheza wallet.'
         }
       />
       {!canMoveMoney ? <Alert severity="warning">View-only access cannot send.</Alert> : null}
@@ -324,12 +324,12 @@ export default function MovePage() {
                 </Button>
               }
             >
-              This account needs an Echo wallet before you can send.
+              This account needs a Rheza wallet before you can send.
             </Alert>
           ) : null}
           {destAccount && !destWallet ? (
             <Alert severity="warning">
-              {destAccount.display_name} has no Echo wallet yet. Register one on that account
+              {destAccount.display_name} has no Rheza wallet yet. Register one on that account
               first.
             </Alert>
           ) : null}
@@ -380,7 +380,7 @@ export default function MovePage() {
           </Card>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
             {isPalisadeConfigured()
-              ? 'You will approve this payment with the source passkey. Echo does not custody the key.'
+              ? 'You will approve this payment with the source passkey. Rheza does not custody the key.'
               : 'Palisade is not configured on this origin, so this demo will confirm with a stub hash.'}
           </Typography>
           {error ? <Alert severity="error">{error}</Alert> : null}

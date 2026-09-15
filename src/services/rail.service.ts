@@ -1146,7 +1146,7 @@ export class RailService {
         } catch {
           throw new RailError(
             'payment_attach_unknown',
-            'OnMeta did not confirm the UTR or transaction hash. Echo will not resubmit it; refresh the order instead.',
+            'OnMeta did not confirm the UTR or transaction hash. Rheza will not resubmit it; refresh the order instead.',
             409,
           );
         }

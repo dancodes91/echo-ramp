@@ -13,7 +13,7 @@ interface ImportMetaEnv {
   readonly VITE_PALISADE_ICON_URL?: string;
   /** Alt text when logoUrl is set. */
   readonly VITE_PALISADE_LOGO_ALT?: string;
-  /** Passkey display name at create time (default: Echo Ramp). */
+  /** Passkey display name at create time (default: Rheza). */
   readonly VITE_PALISADE_PASSKEY_NAME?: string;
   /** Enable create-wallet flow in the hosted popup (default true). */
   readonly VITE_PALISADE_CREATE_ENABLED?: string;

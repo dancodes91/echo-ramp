@@ -87,7 +87,7 @@ export function RailOrderReceipt({
       value: `${current.crypto_amount} ${current.asset}`,
     },
     { label: 'Chain', value: current.chain },
-    { label: 'Echo reference', value: current.external_reference, copy: true },
+    { label: 'Rheza reference', value: current.external_reference, copy: true },
     { label: 'Provider reference', value: current.provider_ref ?? '', copy: true },
     { label: 'Failure', value: current.failure_reason ?? '' },
     ...railInstructionRows(current),

@@ -24,7 +24,7 @@ export default function SettingsPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Settings"
-        subtitle="Appearance and security ownership. Echo does not invent MFA or device lists the API does not expose."
+        subtitle="Appearance and security ownership. Rheza does not invent MFA or device lists the API does not expose."
       />
 
       <Card>
@@ -44,9 +44,9 @@ export default function SettingsPage() {
       <Card>
         <CardContent>
           <Stack spacing={1.5}>
-            <Typography variant="h6">Echo session</Typography>
+            <Typography variant="h6">Rheza session</Typography>
             <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-              Echo stores a session id after login. There is no session-device inventory API, so
+              Rheza stores a session id after login. There is no session-device inventory API, so
               this screen does not pretend to list phones or browsers.
             </Typography>
             <Typography sx={{ fontFamily: 'ui-monospace, monospace', wordBreak: 'break-all' }}>
@@ -68,14 +68,14 @@ export default function SettingsPage() {
             <Typography variant="h6">Authentication (MFA)</Typography>
             {isPrivyConfigured() ? (
               <Alert severity="info">
-                Privy owns login for this deployment (email OTP, passkey, or Google). Echo verifies
+                Privy owns login for this deployment (email OTP, passkey, or Google). Rheza verifies
                 the Privy access token server-side and never stores TOTP secrets or recovery
                 phrases.
               </Alert>
             ) : (
               <NotConfiguredState
                 title="Privy login is not configured"
-                description="Set NEXT_PUBLIC_PRIVY_APP_ID for production login. Local demos may still use a development session. Echo does not offer a parallel password or authenticator-app MFA."
+                description="Set NEXT_PUBLIC_PRIVY_APP_ID for production login. Local demos may still use a development session. Rheza does not offer a parallel password or authenticator-app MFA."
               />
             )}
           </Stack>
@@ -88,7 +88,7 @@ export default function SettingsPage() {
             <Typography variant="h6">Devices and passkeys</Typography>
             <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
               Wallet device shares and recovery live with Privy (or Palisade for the XRPL demo).
-              Echo does not enumerate devices and does not store private keys.
+              Rheza does not enumerate devices and does not store private keys.
             </Typography>
             <Button component={Link} href="/platform/crypto" variant="outlined" sx={{ alignSelf: 'flex-start' }}>
               Open wallet

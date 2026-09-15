@@ -255,7 +255,7 @@ function PrivyBindCard({
         <>
           <p className="echo-muted">
             {authMode === 'session'
-              ? 'Sign in with Privy to bind this embed to your Echo session user. This does not create a separate platform account.'
+              ? 'Sign in with Privy to bind this embed to your Rheza session user. This does not create a separate platform account.'
               : 'Sign in with Privy to continue.'}
           </p>
           <Button onClick={() => void connect()} disabled={busy}>
@@ -316,7 +316,7 @@ export function RailsLoginGate({
 
   return (
     <Card title="Sign in">
-      <p className="echo-muted">This embed uses Privy login. Echo maps your DID to an internal user id.</p>
+      <p className="echo-muted">This embed uses Privy login. Rheza maps your DID to an internal user id.</p>
       <Button onClick={() => void signIn()} disabled={busy || !privy.ready}>
         Continue with Privy
       </Button>

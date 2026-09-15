@@ -300,7 +300,7 @@ export async function prepareEncodedTransaction(
 
 /**
  * Fund a Palisade-managed address on testnet via the faucet destination API.
- * Must never be called with a generated xrpl.Wallet (Echo does not hold keys).
+ * Must never be called with a generated xrpl.Wallet (Rheza does not hold keys).
  */
 export async function fundAddressViaFaucet(input: {
   faucetUrl: string;

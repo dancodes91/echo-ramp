@@ -95,7 +95,7 @@ export function PrivySwapPanel() {
   return (
     <Stack spacing={2}>
       <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-        Swap inside your own Privy wallet. Echo does not hold the tokens. Slippage is required —
+        Swap inside your own Privy wallet. Rheza does not hold the tokens. Slippage is required —
         there is no hidden default.
       </Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>

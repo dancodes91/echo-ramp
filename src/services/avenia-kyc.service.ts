@@ -1,8 +1,8 @@
 /**
- * Avenia end-user KYC for an Echo account.
+ * Avenia end-user KYC for a Rheza account.
  *
  * One INDIVIDUAL subaccount is created per account and stored on
- * `provider_connections`. Echo records Avenia's verdict; it does not decide.
+ * `provider_connections`. Rheza records Avenia's verdict; it does not decide.
  */
 import { getAveniaAdapter, stubApproveAveniaKyc } from '../adapters/avenia/avenia.adapter.js';
 import { PROVIDER } from '../adapters/avenia/avenia-map.js';

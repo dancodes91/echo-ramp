@@ -1,7 +1,7 @@
 /**
  * Privy/Bridge KYC and KYB.
  *
- * Echo never decides approval. This adapter starts hosted TOS/verification
+ * Rheza never decides approval. This adapter starts hosted TOS/verification
  * flows and reads back the provider's status plus granted capabilities.
  */
 import { z } from 'zod';

@@ -38,7 +38,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
               setError(
                 err instanceof AdminApiError
                   ? err.message
-                  : 'Could not reach the admin API. Confirm the Echo API is running and ADMIN_API_KEY is set.',
+                  : 'Could not reach the admin API. Confirm the Rheza API is running and ADMIN_API_KEY is set.',
               );
             } finally {
               setChecking(false);

@@ -13,7 +13,7 @@ function AddMoneyBody() {
     <RailMoneyFlow
       direction="onramp"
       title="Choose how money arrives"
-      subtitle="You pick the rail. Echo never auto-routes. A pending or failed connection does not disable another working one."
+      subtitle="You pick the rail. Rheza never auto-routes. A pending or failed connection does not disable another working one."
     />
   );
 }

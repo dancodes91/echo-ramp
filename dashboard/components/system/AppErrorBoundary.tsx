@@ -15,7 +15,7 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, State> 
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Echo UI crashed', error.message, info.componentStack);
+    console.error('Rheza UI crashed', error.message, info.componentStack);
   }
 
   render() {
