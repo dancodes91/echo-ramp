@@ -12,7 +12,10 @@ export function getPrivyChainId(): number {
   if (raw === '1') {
     return 1;
   }
-  return 11155111;
+  if (raw === '11155111') {
+    return 11155111;
+  }
+  return 8453;
 }
 
 export function getEvmRpcUrl(): string | undefined {

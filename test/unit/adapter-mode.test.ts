@@ -21,7 +21,18 @@ describe('adapter-mode', () => {
     vi.stubEnv('LYDIAM_API_BASE_URL', 'https://sandbox.lydiam.example');
     vi.stubEnv('LYDIAM_API_KEY', 'test-key');
 
-    const { useLydiamLiveHttp } = await import('../../src/lib/adapter-mode.js');
+    const { useLydiamLiveHttp, isPartnerHttpMode } = await import('../../src/lib/adapter-mode.js');
+    expect(isPartnerHttpMode()).toBe(true);
     expect(useLydiamLiveHttp()).toBe(true);
+  });
+
+  it('enables Honeycoin live HTTP in sandbox when keys including the webhook secret are present', async () => {
+    vi.stubEnv('ADAPTER_MODE', 'sandbox');
+    vi.stubEnv('HONEYCOIN_API_KEY', 'hc-key');
+    vi.stubEnv('HONEYCOIN_PUBLIC_KEY', 'hc-public');
+    vi.stubEnv('HONEYCOIN_WEBHOOK_SECRET', 'hc-hook');
+
+    const { useHoneycoinLiveHttp } = await import('../../src/lib/adapter-mode.js');
+    expect(useHoneycoinLiveHttp()).toBe(true);
   });
 });

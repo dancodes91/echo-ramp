@@ -7,8 +7,10 @@ import {
   initialSubStatus,
   toClientSessionResponse,
   toCreateSessionResponse,
+  toWalletClientPayload,
+  type ClientSessionApiResponse,
 } from '../lib/session-response.js';
-import { parseSettlementConfig, toStoredSettlement } from '../domain/settlement.js';
+import { parseSettlementConfig, toPublicSettlementView, toStoredSettlement } from '../domain/settlement.js';
 import type { SettlementInput } from '../domain/settlement.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
@@ -225,7 +227,81 @@ export class SessionService {
             tx_hash: activeOrder.txHash,
           }
         : null,
-    });
+      });
+  }
+
+  /**
+   * Account home for a platform JWT. There is no ramp session; money moves on
+   * `/v1/client/accounts/:accountId/*` instead.
+   */
+  async getPlatformHomeView(
+    userId: string,
+    integratorId: string,
+    accountId: string,
+  ): Promise<ClientSessionApiResponse | null> {
+    const [user, kycProfile, namedAccount, wallets, account] = await Promise.all([
+      usersRepo.findById(userId),
+      complianceRepo.findKycProfileByUserId(userId),
+      namedAccountsRepo.findByAccountId(accountId),
+      walletsRepo.findByAccountId(accountId),
+      accountsRepo.findById(accountId),
+    ]);
+
+    if (!user || user.integratorId !== integratorId) {
+      return null;
+    }
+    if (!account || account.integratorId !== integratorId) {
+      return null;
+    }
+
+    const now = new Date();
+    return {
+      session_id: '',
+      client_token: '',
+      state: SessionState.Onboarding,
+      status: SessionState.Onboarding,
+      sub_status: {},
+      required_actions: [],
+      created_at: account.createdAt.toISOString(),
+      settlement: toPublicSettlementView(null, 'none'),
+      integrator_user_id: user.integratorUserId,
+      account_id: account.id,
+      direction: SessionDirection.OnRamp,
+      source_asset: 'USD',
+      target_asset: 'USDC',
+      amount: null,
+      currency: null,
+      corridor: 'US',
+      metadata: {},
+      expires_at: now.toISOString(),
+      updated_at: account.updatedAt.toISOString(),
+      account: {
+        id: account.id,
+        type: account.type,
+        display_name: account.displayName,
+      },
+      kyc: {
+        level: kycProfile?.level ?? null,
+        status: kycProfile?.status ?? null,
+      },
+      named_account: namedAccount
+        ? {
+            id: namedAccount.id,
+            account_identifier: namedAccount.accountIdentifier,
+            currency: namedAccount.currency,
+            provider: namedAccount.provider,
+            status: namedAccount.status,
+            available_balance: null,
+            pending_balance: null,
+            payment_reference:
+              namedAccount.bcbCorrelationId ??
+              `ECHO-${namedAccount.id.replace(/-/g, '').slice(0, 10).toUpperCase()}`,
+          }
+        : null,
+      wallets: wallets.map(toWalletClientPayload),
+      active_quote: null,
+      active_order: null,
+    };
   }
 
   async transitionState(

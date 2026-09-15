@@ -2,9 +2,20 @@
 
 import { PrivyProvider } from '@privy-io/react-auth';
 import type { ReactNode } from 'react';
-import { mainnet, sepolia } from 'viem/chains';
+import { base, mainnet, sepolia } from 'viem/chains';
 
 import { getPrivyAppId, getPrivyChainId, isPrivyConfigured } from './env';
+
+function defaultChain() {
+  const id = getPrivyChainId();
+  if (id === 1) {
+    return mainnet;
+  }
+  if (id === 11155111) {
+    return sepolia;
+  }
+  return base;
+}
 
 export function EchoPrivyProviders({ children }: { children: ReactNode }) {
   if (!isPrivyConfigured()) {
@@ -16,8 +27,6 @@ export function EchoPrivyProviders({ children }: { children: ReactNode }) {
     return children;
   }
 
-  const defaultChain = getPrivyChainId() === 1 ? mainnet : sepolia;
-
   return (
     <PrivyProvider
       appId={appId}
@@ -27,8 +36,8 @@ export function EchoPrivyProviders({ children }: { children: ReactNode }) {
           accentColor: '#5D57E0',
           walletChainType: 'ethereum-only',
         },
-        defaultChain,
-        supportedChains: [sepolia, mainnet],
+        defaultChain: defaultChain(),
+        supportedChains: [base, mainnet, sepolia],
         embeddedWallets: {
           ethereum: {
             createOnLogin: 'users-without-wallets',

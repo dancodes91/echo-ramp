@@ -373,6 +373,7 @@ export interface IntegratorAccount {
   id: string;
   name: string;
   apiKeyHash: string;
+  apiKeyPrefix: string;
   revenueShareBps: number;
   status: IntegratorStatus;
   createdAt: Date;

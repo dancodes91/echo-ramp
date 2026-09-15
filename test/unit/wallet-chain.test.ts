@@ -5,6 +5,7 @@ import {
   isEvmWalletChain,
   isSupportedWalletChain,
   normalizeWalletChain,
+  WALLET_CHAIN_BASE,
   WALLET_CHAIN_ETHEREUM,
   WALLET_CHAIN_SEPOLIA,
   WALLET_CHAIN_XRPL,
@@ -21,6 +22,11 @@ describe('normalizeWalletChain', () => {
     expect(normalizeWalletChain('eip155:1')).toBe(WALLET_CHAIN_ETHEREUM);
   });
 
+  it('maps Base aliases to CAIP-2', () => {
+    expect(normalizeWalletChain('base')).toBe(WALLET_CHAIN_BASE);
+    expect(normalizeWalletChain('eip155:8453')).toBe(WALLET_CHAIN_BASE);
+  });
+
   it('maps Sepolia aliases to CAIP-2', () => {
     expect(normalizeWalletChain('sepolia')).toBe(WALLET_CHAIN_SEPOLIA);
     expect(normalizeWalletChain('EIP155:11155111')).toBe(WALLET_CHAIN_SEPOLIA);
@@ -28,9 +34,10 @@ describe('normalizeWalletChain', () => {
 });
 
 describe('isSupportedWalletChain', () => {
-  it('allows XRPL and Ethereum mainnet/Sepolia', () => {
+  it('allows XRPL, Base, Ethereum, and Sepolia', () => {
     expect(isSupportedWalletChain(WALLET_CHAIN_XRPL)).toBe(true);
     expect(isSupportedWalletChain(WALLET_CHAIN_ETHEREUM)).toBe(true);
+    expect(isSupportedWalletChain(WALLET_CHAIN_BASE)).toBe(true);
     expect(isSupportedWalletChain(WALLET_CHAIN_SEPOLIA)).toBe(true);
     expect(isSupportedWalletChain('EIP155:137')).toBe(false);
   });

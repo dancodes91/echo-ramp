@@ -66,17 +66,11 @@ export function mapIntegrator(row: QueryResultRow): IntegratorAccount {
     id: row.id,
     name: row.name,
     apiKeyHash: row.api_key_hash,
+    apiKeyPrefix: typeof row.api_key_prefix === 'string' ? row.api_key_prefix : '',
     revenueShareBps: row.revenue_share_bps,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
-  };
-}
-
-export function mapIntegratorWithSecret(row: QueryResultRow): IntegratorAccount & { apiSecret: string } {
-  return {
-    ...mapIntegrator(row),
-    apiSecret: row.api_secret_encrypted,
   };
 }
 

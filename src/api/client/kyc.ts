@@ -7,13 +7,13 @@ import { complianceService } from '../../services/compliance.service.js';
 
 export const clientKycRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.post('/initiate', async (request, reply) => {
-    if (!request.session) {
+    if (!request.principal) {
       throw new UnauthorizedError();
     }
 
     const body = parseBody(initiateKycSchema, request.body ?? {});
     const result = await complianceService.initiateKyc(
-      request.session.userId,
+      request.principal.userId,
       body.level,
     );
 
@@ -27,11 +27,11 @@ export const clientKycRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
   });
 
   app.get('/status', async (request, reply) => {
-    if (!request.session) {
+    if (!request.principal) {
       throw new UnauthorizedError();
     }
 
-    const kyc = await complianceService.getKycStatus(request.session.userId);
+    const kyc = await complianceService.getKycStatus(request.principal.userId);
 
     return reply.status(200).send({
       status: kyc?.status ?? 'pending',

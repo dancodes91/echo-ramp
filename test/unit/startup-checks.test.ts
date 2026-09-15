@@ -145,7 +145,7 @@ describe('runStartupChecks', () => {
     vi.stubEnv('PRIVY_APP_SECRET', 'app-secret');
     vi.stubEnv('PRIVY_VERIFICATION_KEY', 'verification-key');
     vi.stubEnv('PLATFORM_INTEGRATOR_ID', '11111111-1111-1111-1111-111111111111');
-    await expectProblem(/PRIVY_WEBHOOK_SECRET is required in production when Privy is enabled/);
+    await expectProblem(/PRIVY_WEBHOOK_SECRET/);
   });
 
   it('reports every problem at once', async () => {
@@ -162,5 +162,70 @@ describe('runStartupChecks', () => {
       const { details } = error as { details?: { problems?: string[] } };
       expect(details?.problems).toHaveLength(3);
     }
+  });
+
+  function stubValidSandbox(): void {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('ADAPTER_MODE', 'sandbox');
+    vi.stubEnv('JWT_SECRET', 'sandbox-jwt-secret-not-the-hmac-salt');
+    vi.stubEnv('ADMIN_API_KEY', 'sandbox-admin-api-key-32chars-min');
+    vi.stubEnv('DEV_SKIP_HMAC', 'false');
+    vi.stubEnv('DEV_SKIP_BCB_WEBHOOK_SIG', 'false');
+    vi.stubEnv('DEV_SKIP_LYDIAM_WEBHOOK_SIG', 'false');
+    vi.stubEnv('DEV_SKIP_SUMSUB_WEBHOOK_SIG', 'false');
+    vi.stubEnv('DEV_SKIP_PLAID_WEBHOOK_SIG', 'false');
+    vi.stubEnv('RELAX_STATE_GUARDS', 'false');
+    vi.stubEnv('ENABLED_CHAINS', 'eip155:8453');
+    vi.stubEnv('PRIMARY_CHAIN', 'eip155:8453');
+    vi.stubEnv('BASE_RPC_URL', 'https://base.example/rpc');
+    vi.stubEnv('ENABLED_PROVIDERS', '');
+  }
+
+  it('passes on a complete sandbox configuration', async () => {
+    stubValidSandbox();
+    const runStartupChecks = await loadChecks();
+    expect(() => runStartupChecks()).not.toThrow();
+  });
+
+  it('refuses DEV_SKIP_HMAC in sandbox even when NODE_ENV is development', async () => {
+    stubValidSandbox();
+    vi.stubEnv('DEV_SKIP_HMAC', 'true');
+    await expectProblem(/DEV_SKIP_HMAC must be false when ADAPTER_MODE=sandbox/);
+  });
+
+  it('refuses sandbox without an explicit JWT_SECRET', async () => {
+    stubValidSandbox();
+    vi.stubEnv('JWT_SECRET', '');
+    await expectProblem(/JWT_SECRET must be set explicitly when ADAPTER_MODE=sandbox/);
+  });
+
+  it('refuses sandbox without an admin API key', async () => {
+    stubValidSandbox();
+    vi.stubEnv('ADMIN_API_KEY', '');
+    await expectProblem(/ADMIN_API_KEY must be set to at least 32 characters when ADAPTER_MODE=sandbox/);
+  });
+
+  it('refuses sandbox Privy without a webhook secret', async () => {
+    stubValidSandbox();
+    vi.stubEnv('ENABLED_PROVIDERS', 'privy');
+    vi.stubEnv('PRIVY_APP_ID', 'app-id');
+    vi.stubEnv('PRIVY_APP_SECRET', 'app-secret');
+    vi.stubEnv('PRIVY_VERIFICATION_KEY', 'verification-key');
+    vi.stubEnv('PLATFORM_INTEGRATOR_ID', '11111111-1111-4111-8111-111111111111');
+    await expectProblem(/PRIVY_WEBHOOK_SECRET/);
+  });
+
+  it('refuses sandbox Honeycoin without a webhook secret', async () => {
+    stubValidSandbox();
+    vi.stubEnv('ENABLED_PROVIDERS', 'honeycoin');
+    vi.stubEnv('HONEYCOIN_API_KEY', 'hc-key');
+    vi.stubEnv('HONEYCOIN_PUBLIC_KEY', 'hc-public');
+    await expectProblem(/HONEYCOIN_WEBHOOK_SECRET/);
+  });
+
+  it('refuses sandbox without an RPC for the primary chain', async () => {
+    stubValidSandbox();
+    vi.stubEnv('BASE_RPC_URL', '');
+    await expectProblem(/Base is enabled but has no RPC URL configured/);
   });
 });

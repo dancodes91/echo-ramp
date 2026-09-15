@@ -31,6 +31,8 @@ export const PINO_REDACT_PATHS = [
   '*.api_key',
   '*.apiSecret',
   '*.api_secret',
+  '*.api_secret_encrypted',
+  '*.apiSecretEncrypted',
   '*.privateKey',
   '*.private_key',
   '*.seed',

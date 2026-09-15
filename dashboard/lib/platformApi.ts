@@ -62,6 +62,7 @@ export interface PlatformSession {
   kyc: PlatformKyc;
   named_account: PlatformNamedAccount | null;
   wallets: PlatformWallet[];
+  platform_token?: string;
 }
 
 export interface PlatformActivityItem {
@@ -137,6 +138,50 @@ async function clientApi<T>(token: string, path: string, options: RequestInit = 
 
 export function listPlatformAccounts(token: string) {
   return clientApi<{ accounts: PlatformAccount[] }>(token, '/v1/client/accounts');
+}
+
+export interface PlatformAuthExchange {
+  token: string;
+  user: { id: string };
+  active_account_id: string;
+  accounts: Array<{
+    id: string;
+    type: string;
+    display_name: string;
+    status: string;
+    role: string;
+  }>;
+}
+
+export async function exchangePrivyForPlatform(privyAccessToken: string): Promise<PlatformAuthExchange> {
+  const response = await fetch(`${API_BASE}/v1/auth/privy/sessions`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${privyAccessToken}`,
+    },
+  });
+  const text = await response.text();
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+  } catch {
+    body = { raw: text };
+  }
+  if (!response.ok) {
+    const detail =
+      (typeof body?.detail === 'string' && body.detail) ||
+      (typeof body?.message === 'string' && body.message) ||
+      `Request failed (${response.status})`;
+    throw new Error(detail);
+  }
+  return body as unknown as PlatformAuthExchange;
+}
+
+export function switchPlatformAuthAccount(token: string, accountId: string) {
+  return clientApi<PlatformAuthExchange>(token, `/v1/auth/accounts/${accountId}/sessions`, {
+    method: 'POST',
+  });
 }
 
 export function getPlatformSession(token: string) {
