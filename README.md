@@ -4,12 +4,16 @@ Non-custodial on/off-ramp orchestration API for the Echo Ramp embeddable widget.
 
 Echo coordinates licensed third-party providers (Lydiam programme, BCB fiat rails, Plaid, Sumsub) but never holds user funds. All outbound bank and crypto movements are user-authenticated.
 
+**Product direction (7 Sep 2026):** evolve this Ramp slice into a provider-neutral hub. **Thin core to build:** Echo account + Privy EVM + USDC/USDT ERC-20, with Stripe/Bridge as interim funding. Then client-chosen rails: Lydiam/BCB (majors), Honeycoin first exotic (Africa on/off-ramp to Privy), later Avenia (LATAM) and OnMeta (INR). Palisade/XRPL is demo/RWA, not a production blocker. Onramper and Rain/Visa are parked. Each perimeter provider retains KYC/KYB, custody and settlement.
+
+**Current-code boundary:** `/platform` and the embeddable widget both use the rail picker (Privy Bridge/card, Honeycoin, Avenia, OnMeta) against `/v1/client/:accountId/rails*`. Palisade XRPL remains a gated demo (`VITE_ENABLE_PALISADE_XRPL` + RLUSD session). Live money still requires Privy Dashboard allowlisting of the **widget origin** plus provider credentials.
+
 ## Stack
 
 - **Runtime:** Node.js 20+, TypeScript
 - **Framework:** Fastify
 - **Database:** PostgreSQL 16
-- **Cache / queue:** Redis (stub by default)
+- **Cache / queue:** Redis + BullMQ (**default-on** via `QUEUE_ENABLED=true`; set `false` for single-process / tests)
 
 ## Quick start
 
@@ -64,16 +68,16 @@ curl -X POST http://localhost:3000/v1/server/sessions \
 | `/v1/webhooks` | Inbound vendor webhooks |
 | `/v1/dev` | Stub-mode demo toolkit (local only) |
 
-### Integrator dashboard (Ramp Console)
+### Integrator dashboard
 
 ```bash
 npm install --prefix dashboard   # once
 npm run dev                      # API :3000
 npm run dev:widget               # widget :5173
-npm run dashboard                # Next.js dashboard :3001
+npm run dashboard                # Next.js :3001 — native app `/platform`, console `/console`
 ```
 
-## Adapter layout (v1.2 Lydiam/BCB)
+## Adapter layout (current v1.2 bindings)
 
 | Adapter | Role |
 |---------|------|
@@ -83,6 +87,8 @@ npm run dashboard                # Next.js dashboard :3001
 | `PalisadeAdapter` | Legacy custody stub — superseded by widget Identity SDK |
 
 Palisade Embedded Wallets live in the widget (`@palisadeinc/identity-sdk`). Set `VITE_PALISADE_CLIENT_ID` in `widget/.env` for the **widget** origin (`http://127.0.0.1:5173` in dev). Without a clientId the wallet step falls back to manual XRPL address entry.
+
+Privy is the **selected production EVM wallet** under the same Echo account (not in code). Honeycoin is the first exotic to add after core (on/off-ramp to Privy `receiverAddress` only — skip their WaaS). Do not describe Privy, Honey, multi-provider selection, or external-account linking as shipped.
 
 Configure via `ROUTING_PROVIDER=lydiam` (default) and `FIAT_PROVIDER=bcb`.
 
@@ -100,12 +106,12 @@ Design docs live under `docs/`.
 | `npm run docker:up` | Start Postgres + Redis |
 | `npm run worker` | Start BullMQ worker (required when `QUEUE_ENABLED=true`, the default) |
 | `npm run setup:dev` | Docker + migrate + seed |
-
-With the default `QUEUE_ENABLED=true`, run **two processes** locally: `npm run dev` (API) and `npm run worker` (queues). Set `QUEUE_ENABLED=false` only for single-process inline jobs (tests do this automatically).
 | `npm test` | Run integration tests |
 | `npm run dashboard` | Integrator dashboard (:3001) |
 | `npm run dashboard:build` | Production build of the dashboard |
 | `npm run dev:widget` | Widget Vite app (:5173) |
+
+With the default `QUEUE_ENABLED=true`, run **two processes** locally: `npm run dev` (API) and `npm run worker` (queues). Set `QUEUE_ENABLED=false` only for single-process inline jobs (tests do this automatically).
 
 ## Tests
 

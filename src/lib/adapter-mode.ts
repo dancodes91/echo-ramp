@@ -17,11 +17,6 @@ export function isStubMode(): boolean {
   return config.ADAPTER_MODE === 'stub';
 }
 
-/** Sandbox and live call partner HTTP. Both get production-grade boot gates. */
-export function isPartnerHttpMode(): boolean {
-  return config.ADAPTER_MODE === 'sandbox' || config.ADAPTER_MODE === 'live';
-}
-
 /**
  * Whether to call a provider's real API.
  *

@@ -58,12 +58,7 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     fiatCurrencies: ['USD', 'EUR', 'GBP', 'BRL'],
     catalogSource: 'static',
     ownsEndUserKyc: true,
-    requiredCredentials: [
-      'PRIVY_APP_ID',
-      'PRIVY_APP_SECRET',
-      'PRIVY_VERIFICATION_KEY',
-      'PRIVY_WEBHOOK_SECRET',
-    ],
+    requiredCredentials: ['PRIVY_APP_ID', 'PRIVY_APP_SECRET', 'PRIVY_VERIFICATION_KEY'],
   },
   {
     id: 'honeycoin',
@@ -79,7 +74,7 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     // Honeycoin onboards Echo as a merchant; its API exposes no end-user KYC,
     // so African corridors need verification from another provider.
     ownsEndUserKyc: false,
-    requiredCredentials: ['HONEYCOIN_API_KEY', 'HONEYCOIN_PUBLIC_KEY', 'HONEYCOIN_WEBHOOK_SECRET'],
+    requiredCredentials: ['HONEYCOIN_API_KEY', 'HONEYCOIN_PUBLIC_KEY'],
   },
   {
     id: 'avenia',

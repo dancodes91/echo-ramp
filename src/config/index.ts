@@ -60,11 +60,6 @@ const envSchema = z.object({
 
   HMAC_SECRET_SALT: z.string().min(1),
   JWT_SECRET: z.string().min(1).optional(),
-  /**
-   * Optional dedicated key-encryption key for integrator API secrets at rest.
-   * When unset, `HMAC_SECRET_SALT` is hashed into the AES key instead.
-   */
-  INTEGRATOR_SECRET_KEK: z.string().min(16).optional(),
 
   DEV_SKIP_HMAC: z
     .enum(['true', 'false'])

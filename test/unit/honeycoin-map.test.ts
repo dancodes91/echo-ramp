@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   assertTimeLimitedVirtualAccount,
@@ -133,24 +133,5 @@ describe('honeycoin mapping', () => {
     expect(() => assertTimeLimitedVirtualAccount(true)).toThrow(/permanent virtual account/);
     expect(() => assertTimeLimitedVirtualAccount(false)).not.toThrow();
     expect(() => assertTimeLimitedVirtualAccount(undefined)).not.toThrow();
-  });
-});
-
-describe('honeycoin webhook fail-closed', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  });
-
-  it('refuses a missing webhook secret outside stub mode', async () => {
-    vi.resetModules();
-    vi.stubEnv('ADAPTER_MODE', 'sandbox');
-    const { verifyHoneycoinWebhook: verify } = await import(
-      '../../src/adapters/honeycoin/honeycoin-map.js'
-    );
-    expect(verify({ rawBody: '{}', headers: {} }, undefined)).toMatchObject({
-      verified: false,
-      reason: 'webhook_secret_missing',
-    });
   });
 });

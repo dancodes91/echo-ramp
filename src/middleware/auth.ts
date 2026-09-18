@@ -1,7 +1,6 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 
 import { config } from '../config/index.js';
-import { isStubMode } from '../lib/adapter-mode.js';
 import { hashApiKey, verifyRequestSignature } from '../lib/crypto.js';
 import { isPlatformToken, verifyClientToken, verifyPlatformToken } from '../lib/jwt.js';
 import { integratorsRepo } from '../db/repositories/integrators.repo.js';
@@ -101,7 +100,7 @@ async function authenticateServerRequest(
     name: integrator.name,
   };
 
-  if (config.DEV_SKIP_HMAC && isStubMode() && config.NODE_ENV !== 'production') {
+  if (config.DEV_SKIP_HMAC && config.NODE_ENV !== 'production') {
     return;
   }
 

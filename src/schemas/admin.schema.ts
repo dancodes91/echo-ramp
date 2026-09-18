@@ -18,11 +18,3 @@ export const adminReconcileBodySchema = z.object({
 export const adminRailOrderParamsSchema = z.object({
   id: z.string().uuid(),
 });
-
-export const adminIntegratorIdParamsSchema = z.object({
-  id: z.string().uuid(),
-});
-
-export const adminCreateIntegratorSchema = z.object({
-  name: z.string().trim().min(1).max(255),
-});

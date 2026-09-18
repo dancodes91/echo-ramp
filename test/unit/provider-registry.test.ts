@@ -63,12 +63,7 @@ describe('provider registry', () => {
 
   it('reports missing credentials by name and never by value', () => {
     const missing = missingCredentials('privy');
-    expect(missing).toEqual([
-      'PRIVY_APP_ID',
-      'PRIVY_APP_SECRET',
-      'PRIVY_VERIFICATION_KEY',
-      'PRIVY_WEBHOOK_SECRET',
-    ]);
+    expect(missing).toEqual(['PRIVY_APP_ID', 'PRIVY_APP_SECRET', 'PRIVY_VERIFICATION_KEY']);
     expect(hasCredentials('privy')).toBe(false);
 
     try {
@@ -118,7 +113,6 @@ describe('provider enablement', () => {
     vi.stubEnv('PRIVY_APP_ID', 'app-id');
     vi.stubEnv('PRIVY_APP_SECRET', 'app-secret');
     vi.stubEnv('PRIVY_VERIFICATION_KEY', 'verification-key');
-    vi.stubEnv('PRIVY_WEBHOOK_SECRET', 'whsec_test');
 
     const registry = await import('../../src/adapters/registry.js');
     expect(registry.missingCredentials('privy')).toHaveLength(0);
@@ -172,7 +166,6 @@ describe('adapter mode credential gating', () => {
     vi.stubEnv('PRIVY_APP_ID', 'app-id');
     vi.stubEnv('PRIVY_APP_SECRET', 'app-secret');
     vi.stubEnv('PRIVY_VERIFICATION_KEY', 'verification-key');
-    vi.stubEnv('PRIVY_WEBHOOK_SECRET', 'whsec_test');
 
     const { usePrivyLiveHttp } = await import('../../src/lib/adapter-mode.js');
     expect(usePrivyLiveHttp()).toBe(true);

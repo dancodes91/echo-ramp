@@ -20,15 +20,15 @@ export default function PlatformLayout({ children }: { children: ReactNode }) {
         <CssBaseline />
         <QueryProvider>
           <ToastProvider>
-            <EchoPrivyProviders>
-              <PlatformProvider>
+            <PlatformProvider>
+              <EchoPrivyProviders>
                 <PalisadeWalletProvider>
                   <AppErrorBoundary>
                     <NativeShell>{children}</NativeShell>
                   </AppErrorBoundary>
                 </PalisadeWalletProvider>
-              </PlatformProvider>
-            </EchoPrivyProviders>
+              </EchoPrivyProviders>
+            </PlatformProvider>
           </ToastProvider>
         </QueryProvider>
       </EchoThemeProvider>

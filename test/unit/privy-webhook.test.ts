@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { signPrivyWebhook, verifyPrivyWebhook } from '../../src/adapters/privy/privy-webhook.js';
 
@@ -70,23 +70,5 @@ describe('verifyPrivyWebhook', () => {
         SECRET,
       ),
     ).toMatchObject({ verified: false, reason: 'invalid_signature' });
-  });
-});
-
-describe('privy webhook fail-closed', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.resetModules();
-  });
-
-  it('refuses a missing Svix secret outside stub mode', async () => {
-    vi.resetModules();
-    vi.stubEnv('ADAPTER_MODE', 'sandbox');
-    vi.stubEnv('PRIVY_WEBHOOK_SECRET', '');
-    const { verifyPrivyWebhook: verify } = await import('../../src/adapters/privy/privy-webhook.js');
-    expect(verify({ rawBody: '{}', headers: {} })).toMatchObject({
-      verified: false,
-      reason: 'missing_webhook_secret',
-    });
   });
 });

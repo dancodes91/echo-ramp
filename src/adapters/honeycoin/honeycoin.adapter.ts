@@ -2,9 +2,6 @@
  * Honeycoin Africa corridor: on-ramp to the user's Privy address, off-ramp
  * from that same wallet. Never `POST /api/b2b/fiat/payout` — that debits a
  * merchant float we do not hold.
- *
- * Honeycoin does not KYC the end user. Do not invent a Honey KYC approval;
- * Identity still comes from Privy/Bridge (or Sumsub if that provider is enabled).
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';

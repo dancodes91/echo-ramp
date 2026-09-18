@@ -55,10 +55,3 @@ export class UnauthorizedError extends AppError {
     this.name = 'UnauthorizedError';
   }
 }
-
-export class ConflictError extends AppError {
-  constructor(message: string, details?: Record<string, unknown>) {
-    super('conflict', message, 409, 'Conflict', details);
-    this.name = 'ConflictError';
-  }
-}

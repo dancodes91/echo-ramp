@@ -2,15 +2,12 @@ import { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 import { parseBody, parseParams, parseQuery } from '../../lib/validate.js';
 import {
-  adminCreateIntegratorSchema,
-  adminIntegratorIdParamsSchema,
   adminListQuerySchema,
   adminRailOrderParamsSchema,
   adminRailOrderQuerySchema,
   adminReconcileBodySchema,
 } from '../../schemas/admin.schema.js';
 import { adminService } from '../../services/admin.service.js';
-import { integratorAdminService } from '../../services/integrator-admin.service.js';
 
 function clientIp(request: FastifyRequest): string | null {
   const forwarded = request.headers['x-forwarded-for'];
@@ -52,37 +49,7 @@ export const adminRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   });
 
   app.get('/integrators', async (_request, reply) => {
-    return reply.status(200).send(await integratorAdminService.list());
-  });
-
-  app.post('/integrators', async (request, reply) => {
-    const body = parseBody(adminCreateIntegratorSchema, request.body ?? {});
-    const created = await integratorAdminService.create({
-      name: body.name,
-      actorId: 'admin-api-key',
-      ipAddress: clientIp(request),
-    });
-    return reply.status(201).send(created);
-  });
-
-  app.post('/integrators/:id/rotate', async (request, reply) => {
-    const { id } = parseParams(adminIntegratorIdParamsSchema, request.params);
-    const rotated = await integratorAdminService.rotate({
-      id,
-      actorId: 'admin-api-key',
-      ipAddress: clientIp(request),
-    });
-    return reply.status(200).send(rotated);
-  });
-
-  app.post('/integrators/:id/revoke', async (request, reply) => {
-    const { id } = parseParams(adminIntegratorIdParamsSchema, request.params);
-    const revoked = await integratorAdminService.revoke({
-      id,
-      actorId: 'admin-api-key',
-      ipAddress: clientIp(request),
-    });
-    return reply.status(200).send(revoked);
+    return reply.status(200).send(await adminService.listIntegrators());
   });
 
   app.get('/settings', async (_request, reply) => {

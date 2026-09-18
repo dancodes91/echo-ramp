@@ -14,7 +14,7 @@ import { config } from './index.js';
 import { enabledProviders, missingCredentials } from '../adapters/registry.js';
 import { ConfigurationError } from '../errors/configuration.error.js';
 import { getChain, hasRpcUrl } from '../lib/chains.js';
-import { isPartnerHttpMode, isStubMode } from '../lib/adapter-mode.js';
+import { isStubMode } from '../lib/adapter-mode.js';
 
 /** Bypasses that are useful locally and unacceptable in production. */
 const DEVELOPMENT_BYPASSES = [
@@ -81,40 +81,39 @@ function checkPlatformAuth(problems: string[]): void {
   }
 }
 
-function enforcementWhere(): string {
-  if (config.NODE_ENV === 'production') {
-    return 'in production';
-  }
-  return `when ADAPTER_MODE=${config.ADAPTER_MODE}`;
-}
-
-function checkPartnerModeHardening(problems: string[]): void {
-  const production = config.NODE_ENV === 'production';
-  const partnerMode = isPartnerHttpMode();
-
-  if (production && isStubMode()) {
-    problems.push('ADAPTER_MODE=stub is not permitted in production');
-  }
-
-  if (!production && !partnerMode) {
+function checkProductionHardening(problems: string[]): void {
+  if (config.NODE_ENV !== 'production') {
     return;
   }
 
-  const where = enforcementWhere();
+  if (isStubMode()) {
+    problems.push('ADAPTER_MODE=stub is not permitted in production');
+  }
 
   for (const bypass of DEVELOPMENT_BYPASSES) {
     if (config[bypass]) {
-      problems.push(`${bypass} must be false ${where}`);
+      problems.push(`${bypass} must be false in production`);
     }
   }
 
   // Falling back to HMAC_SECRET_SALT reuses one secret for two purposes.
   if (!process.env.JWT_SECRET) {
-    problems.push(`JWT_SECRET must be set explicitly ${where}`);
+    problems.push('JWT_SECRET must be set explicitly in production');
   }
 
   if (!config.ADMIN_API_KEY || config.ADMIN_API_KEY.length < 32) {
-    problems.push(`ADMIN_API_KEY must be set to at least 32 characters ${where}`);
+    problems.push('ADMIN_API_KEY must be set to at least 32 characters in production');
+  }
+
+  if (config.ENABLED_PROVIDERS.includes('privy')) {
+    if (!config.PRIVY_VERIFICATION_KEY) {
+      problems.push('PRIVY_VERIFICATION_KEY is required in production when Privy is enabled');
+    }
+    if (!config.PRIVY_WEBHOOK_SECRET) {
+      problems.push(
+        'PRIVY_WEBHOOK_SECRET is required in production when Privy is enabled (POST /v1/webhooks/privy)',
+      );
+    }
   }
 
   if (config.XRPL_NETWORK === 'mainnet' && config.XRPL_FAUCET_ENABLED) {
@@ -129,7 +128,7 @@ export function runStartupChecks(): void {
   checkChains(problems);
   checkProviders(problems);
   checkPlatformAuth(problems);
-  checkPartnerModeHardening(problems);
+  checkProductionHardening(problems);
 
   if (problems.length > 0) {
     throw new ConfigurationError(

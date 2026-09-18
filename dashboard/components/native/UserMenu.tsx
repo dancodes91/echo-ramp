@@ -14,7 +14,7 @@ import { useState } from 'react';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 
 export function UserMenu() {
-  const { activeAccount, signOut } = usePlatform();
+  const { activeAccount } = usePlatform();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const name = activeAccount?.display_name ?? 'Rheza';
   const initial = name.trim().charAt(0).toUpperCase() || 'R';
@@ -86,13 +86,7 @@ export function UserMenu() {
           </ListItemIcon>
           Help
         </MenuItem>
-        <MenuItem
-          onClick={() => {
-            setAnchorEl(null);
-            void signOut();
-          }}
-          sx={{ mx: 1, my: 0.25, borderRadius: 1.5, color: 'text.secondary' }}
-        >
+        <MenuItem disabled sx={{ mx: 1, my: 0.25, borderRadius: 1.5, color: 'text.secondary' }}>
           <ListItemIcon>
             <LogoutIcon fontSize="small" />
           </ListItemIcon>
