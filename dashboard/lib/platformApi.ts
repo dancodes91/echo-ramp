@@ -66,7 +66,7 @@ export interface PlatformSession {
 
 export interface PlatformActivityItem {
   id: string;
-  kind: 'transfer' | 'order' | 'bank_link' | 'wallet' | 'rail_order';
+  kind: 'transfer' | 'order' | 'bank_link' | 'wallet' | 'rail_order' | 'wallet_action';
   title: string;
   amount: string | null;
   asset: string | null;
@@ -141,6 +141,42 @@ export function listPlatformAccounts(token: string) {
 
 export function getPlatformSession(token: string) {
   return clientApi<PlatformSession>(token, '/v1/client/session');
+}
+
+export interface PlatformAuthSession {
+  token: string;
+  user: { id: string };
+  active_account_id: string;
+  accounts: Array<{
+    id: string;
+    type: string;
+    display_name: string;
+    status: string;
+    role: string;
+  }>;
+}
+
+export async function switchPlatformAuthAccount(
+  token: string,
+  accountId: string,
+): Promise<PlatformAuthSession> {
+  const response = await fetch(`${API_BASE}/v1/auth/accounts/${accountId}/sessions`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ account_id: accountId }),
+  });
+  const body = (await response.json().catch(() => ({}))) as PlatformAuthSession & {
+    detail?: string;
+    message?: string;
+  };
+  if (!response.ok || !body.token) {
+    throw new Error(body.detail ?? body.message ?? `Account switch failed (${response.status})`);
+  }
+  return body;
 }
 
 export interface PlatformTokenBalance {

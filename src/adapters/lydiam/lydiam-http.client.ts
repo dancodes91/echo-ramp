@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { config } from '../../config/index.js';
+import { allowsDevBypass } from '../../lib/adapter-mode.js';
 import { AdapterError } from '../adapter.types.js';
 import type {
   LydiamBusinessPack,
@@ -24,7 +25,7 @@ export class LydiamHttpClient {
 
   verifyWebhookSignature(rawBody: string, signature: string | undefined): boolean {
     if (!config.LYDIAM_WEBHOOK_SECRET || !signature) {
-      return config.NODE_ENV === 'test' || config.DEV_SKIP_LYDIAM_WEBHOOK_SIG;
+      return config.NODE_ENV === 'test' || (config.DEV_SKIP_LYDIAM_WEBHOOK_SIG && allowsDevBypass());
     }
 
     const expected = createHmac('sha256', config.LYDIAM_WEBHOOK_SECRET)

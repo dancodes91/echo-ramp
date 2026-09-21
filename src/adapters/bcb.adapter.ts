@@ -1,7 +1,7 @@
 ﻿import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { config } from '../config/index.js';
-import { useBcbLiveHttp } from '../lib/adapter-mode.js';
+import { useBcbLiveHttp, allowsDevBypass } from '../lib/adapter-mode.js';
 import {
   AdapterError,
   FiatRailsAdapter,
@@ -195,7 +195,7 @@ export class BcbAdapter implements FiatRailsAdapter {
   }
 
   verifyWebhookSignature(rawBody: string, signature: string | undefined): boolean {
-    if (config.DEV_SKIP_BCB_WEBHOOK_SIG) {
+    if (config.DEV_SKIP_BCB_WEBHOOK_SIG && allowsDevBypass()) {
       return true;
     }
 

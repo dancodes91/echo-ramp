@@ -7,12 +7,24 @@ import { transfersRepo } from '../db/repositories/transfers.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { accountsRepo } from '../db/repositories/accounts.repo.js';
 import { railOrdersRepo } from '../db/repositories/rail-orders.repo.js';
+import { walletActionsRepo } from '../db/repositories/wallet-actions.repo.js';
 import { formatMoney } from '../domain/money.js';
 import { railActivityLabel } from '../domain/hub-catalog.js';
 import { getProviderDescriptor } from '../adapters/registry.js';
-import { MovementDirection } from '../types/index.js';
+import { chainByEvmChainId, getChain } from '../lib/chains.js';
+import {
+  MovementDirection,
+  WalletActionKind,
+  type WalletAction,
+} from '../types/index.js';
 
-export type ActivityKind = 'transfer' | 'order' | 'bank_link' | 'wallet' | 'rail_order';
+export type ActivityKind =
+  | 'transfer'
+  | 'order'
+  | 'bank_link'
+  | 'wallet'
+  | 'rail_order'
+  | 'wallet_action';
 export type ActivityDirection = 'in' | 'out' | 'neutral';
 
 export interface ActivityItem {
@@ -41,12 +53,13 @@ export class ActivityService {
   async listForAccount(userId: string, accountId: string, limit = 50): Promise<ActivityItem[]> {
     await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
 
-    const [transfers, orders, bankLinks, wallets, railOrders] = await Promise.all([
+    const [transfers, orders, bankLinks, wallets, railOrders, walletActions] = await Promise.all([
       transfersRepo.findByAccountId(accountId, limit),
       ordersRepo.findByAccountId(accountId, limit),
       bankLinksRepo.findByAccountId(accountId),
       walletsRepo.findByAccountId(accountId),
       railOrdersRepo.listByAccountId(accountId),
+      walletActionsRepo.listByAccountId(accountId),
     ]);
 
     const counterpartAccountIds = new Set<string>();
@@ -148,6 +161,10 @@ export class ActivityService {
       });
     }
 
+    for (const action of walletActions) {
+      items.push(toWalletActionActivityItem(action));
+    }
+
     for (const wallet of wallets) {
       items.push({
         id: `wallet:${wallet.id}`,
@@ -168,6 +185,67 @@ export class ActivityService {
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, limit);
   }
+}
+
+export function toWalletActionActivityItem(action: WalletAction): ActivityItem {
+  const inbound =
+    action.kind === WalletActionKind.FiatDeposit ||
+    action.kind === WalletActionKind.EarnDeposit ||
+    action.kind === WalletActionKind.IncentiveClaim;
+  const outbound =
+    action.kind === WalletActionKind.FiatPayout ||
+    action.kind === WalletActionKind.EarnWithdraw ||
+    action.kind === WalletActionKind.Transfer;
+  const method =
+    typeof action.metadata.method === 'string' ? action.metadata.method.replace(/_/g, ' ') : null;
+
+  return {
+    id: `wallet_action:${action.id}`,
+    kind: 'wallet_action',
+    title: walletActionTitle(action.kind, method),
+    amount: action.amount ? formatMoney(action.amount) : null,
+    asset: action.amount?.asset ?? null,
+    direction: inbound ? 'in' : outbound ? 'out' : 'neutral',
+    status: action.status,
+    created_at: action.createdAt.toISOString(),
+    reference: action.providerActionId ?? action.txHash ?? action.id,
+    counterparty_label: getProviderDescriptor(action.provider)?.displayName ?? action.provider,
+    explorer_url: explorerUrlForWalletAction(action.chain, action.txHash),
+  };
+}
+
+function walletActionTitle(kind: WalletActionKind, method: string | null): string {
+  switch (kind) {
+    case WalletActionKind.FiatDeposit:
+      return method ? `Add money · ${method}` : 'Add money';
+    case WalletActionKind.FiatPayout:
+      return method ? `Cash out · ${method}` : 'Cash out';
+    case WalletActionKind.Transfer:
+      return 'Wallet transfer';
+    case WalletActionKind.Swap:
+      return 'Swap';
+    case WalletActionKind.EarnDeposit:
+      return 'Earn deposit';
+    case WalletActionKind.EarnWithdraw:
+      return 'Earn withdraw';
+    case WalletActionKind.IncentiveClaim:
+      return 'Incentive claim';
+    default:
+      return 'Wallet action';
+  }
+}
+
+function explorerUrlForWalletAction(chain: string | null, txHash: string | null): string | null {
+  if (!chain || !txHash) {
+    return null;
+  }
+  const caip2 = chain.toLowerCase().startsWith('eip155:')
+    ? chain.toLowerCase()
+    : chain.match(/^EIP155:(\d+)$/i)
+      ? `eip155:${chain.split(':')[1]}`
+      : chain;
+  const definition = getChain(caip2) ?? chainByEvmChainId(Number(caip2.split(':')[1]));
+  return definition ? definition.explorerTxUrl(txHash) : null;
 }
 
 export const activityService = new ActivityService();

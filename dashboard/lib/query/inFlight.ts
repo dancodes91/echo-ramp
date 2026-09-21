@@ -3,10 +3,13 @@ const IN_FLIGHT = new Set([
   'initiated',
   'submitted',
   'created',
+  'started',
+  'requested',
   'screening_passed',
   'converting',
   'settling',
   'partially_filled',
+  'partially_confirmed',
   'open',
 ]);
 

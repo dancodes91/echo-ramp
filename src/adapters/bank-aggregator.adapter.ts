@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 import { config } from '../config/index.js';
-import { usePlaidLiveHttp } from '../lib/adapter-mode.js';
+import { usePlaidLiveHttp, allowsDevBypass } from '../lib/adapter-mode.js';
 import {
   AdapterError,
   BankAggregatorAdapter,
@@ -207,7 +207,7 @@ export class PlaidAdapter implements BankAggregatorAdapter {
   }
 
   verifyWebhookSignature(rawBody: string, signature: string | undefined): boolean {
-    if (config.DEV_SKIP_PLAID_WEBHOOK_SIG) {
+    if (config.DEV_SKIP_PLAID_WEBHOOK_SIG && allowsDevBypass()) {
       return true;
     }
 

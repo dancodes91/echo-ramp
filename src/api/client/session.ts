@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
-import { NotFoundError, UnauthorizedError } from '../../errors/app.error.js';
+import { NotFoundError } from '../../errors/app.error.js';
+import { requireClientActor } from '../../lib/client-actor.js';
 import { parseBody } from '../../lib/validate.js';
 import { switchSessionAccountSchema } from '../../schemas/accounts.schema.js';
 import { privyLinkSchema } from '../../schemas/sessions.schema.js';
@@ -8,55 +9,68 @@ import {
   requireRampSession,
   sessionPrivyLinkService,
 } from '../../services/session-privy-link.service.js';
+import { platformAuthService } from '../../services/platform-auth.service.js';
 import { sessionService } from '../../services/session.service.js';
 
 export const clientSessionRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.get('/', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
+    if (request.session) {
+      const authHeader = request.headers.authorization ?? '';
+      const clientToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+      const view = await sessionService.getClientSessionView(
+        request.session.sessionId,
+        request.session.userId,
+        request.session.integratorId,
+        clientToken,
+      );
+      if (!view) {
+        throw new NotFoundError('Session not found');
+      }
+      return reply.status(200).send(view);
     }
 
-    const authHeader = request.headers.authorization ?? '';
-    const clientToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-
-    const view = await sessionService.getClientSessionView(
-      request.session.sessionId,
-      request.session.userId,
-      request.session.integratorId,
-      clientToken,
-    );
-
-    if (!view) {
-      throw new NotFoundError('Session not found');
-    }
-
-    return reply.status(200).send(view);
+    const actor = requireClientActor(request);
+    return reply.status(200).send(await platformAuthService.getClientView(actor));
   });
 
   app.post('/account', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
+    const body = parseBody(switchSessionAccountSchema, request.body ?? {});
+
+    if (request.session) {
+      await sessionService.switchSessionAccount({
+        sessionId: request.session.sessionId,
+        userId: request.session.userId,
+        accountId: body.account_id,
+      });
+
+      const authHeader = request.headers.authorization ?? '';
+      const clientToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+      const view = await sessionService.getClientSessionView(
+        request.session.sessionId,
+        request.session.userId,
+        request.session.integratorId,
+        clientToken,
+      );
+      if (!view) {
+        throw new NotFoundError('Session not found');
+      }
+      return reply.status(200).send(view);
     }
 
-    const body = parseBody(switchSessionAccountSchema, request.body ?? {});
-    await sessionService.switchSessionAccount({
-      sessionId: request.session.sessionId,
-      userId: request.session.userId,
+    const actor = requireClientActor(request);
+    const switched = await platformAuthService.switchAccount({
+      userId: actor.userId,
+      integratorId: actor.integratorId,
       accountId: body.account_id,
     });
-
-    const authHeader = request.headers.authorization ?? '';
-    const clientToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    const view = await sessionService.getClientSessionView(
-      request.session.sessionId,
-      request.session.userId,
-      request.session.integratorId,
-      clientToken,
-    );
-    if (!view) {
-      throw new NotFoundError('Session not found');
-    }
-    return reply.status(200).send(view);
+    return reply.status(201).send({
+      ...(await platformAuthService.getClientView({
+        userId: switched.userId,
+        integratorId: switched.integratorId,
+        accountId: switched.activeAccountId,
+      })),
+      token: switched.token,
+    });
   });
 
   /**

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { signPrivyWebhook, verifyPrivyWebhook } from '../../src/adapters/privy/privy-webhook.js';
 
@@ -70,5 +70,19 @@ describe('verifyPrivyWebhook', () => {
         SECRET,
       ),
     ).toMatchObject({ verified: false, reason: 'invalid_signature' });
+  });
+});
+
+describe('verifyPrivyWebhook outside stub', () => {
+  it('refuses a missing secret when adapter mode is sandbox', async () => {
+    vi.resetModules();
+    vi.stubEnv('ADAPTER_MODE', 'sandbox');
+    const { verifyPrivyWebhook: verify } = await import('../../src/adapters/privy/privy-webhook.js');
+    expect(verify({ rawBody: '{}', headers: {} }, undefined)).toMatchObject({
+      verified: false,
+      reason: 'missing_webhook_secret',
+    });
+    vi.unstubAllEnvs();
+    vi.resetModules();
   });
 });

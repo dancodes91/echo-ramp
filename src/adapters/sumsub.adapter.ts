@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { config } from '../config/index.js';
-import { useSumsubLiveHttp } from '../lib/adapter-mode.js';
+import { useSumsubLiveHttp, allowsDevBypass } from '../lib/adapter-mode.js';
 import { signSumsubRequest, verifySumsubWebhookDigest } from '../lib/sumsub-signature.js';
 import { BusinessKybRelationship, KycLevel, KycStatus } from '../types/index.js';
 import { AdapterError, NOT_IMPLEMENTED } from './adapter.types.js';
@@ -247,7 +247,7 @@ export class SumsubAdapter {
   }
 
   verifyWebhookSignature(rawBody: string, digest: string | undefined): boolean {
-    if (config.DEV_SKIP_SUMSUB_WEBHOOK_SIG) {
+    if (config.DEV_SKIP_SUMSUB_WEBHOOK_SIG && allowsDevBypass()) {
       return true;
     }
 

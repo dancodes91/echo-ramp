@@ -1,21 +1,15 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
-import { UnauthorizedError } from '../../errors/app.error.js';
+import { requireClientActor } from '../../lib/client-actor.js';
 import { parseBody } from '../../lib/validate.js';
 import { initiateKycSchema } from '../../schemas/kyc.schema.js';
 import { complianceService } from '../../services/compliance.service.js';
 
 export const clientKycRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.post('/initiate', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
-    }
-
+    const actor = requireClientActor(request);
     const body = parseBody(initiateKycSchema, request.body ?? {});
-    const result = await complianceService.initiateKyc(
-      request.session.userId,
-      body.level,
-    );
+    const result = await complianceService.initiateKyc(actor.userId, body.level);
 
     return reply.status(200).send({
       kyc_provider: result.kycProvider,
@@ -27,11 +21,8 @@ export const clientKycRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
   });
 
   app.get('/status', async (request, reply) => {
-    if (!request.session) {
-      throw new UnauthorizedError();
-    }
-
-    const kyc = await complianceService.getKycStatus(request.session.userId);
+    const actor = requireClientActor(request);
+    const kyc = await complianceService.getKycStatus(actor.userId);
 
     return reply.status(200).send({
       status: kyc?.status ?? 'pending',

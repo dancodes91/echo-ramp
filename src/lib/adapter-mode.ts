@@ -18,6 +18,19 @@ export function isStubMode(): boolean {
 }
 
 /**
+ * Sandbox and live must behave like production: no HMAC/webhook skips, no
+ * silent stub fallback, and required secrets present at boot.
+ */
+export function isHardenedAdapterMode(): boolean {
+  return config.ADAPTER_MODE === 'sandbox' || config.ADAPTER_MODE === 'live';
+}
+
+/** Development bypasses are allowed only in stub mode outside production. */
+export function allowsDevBypass(): boolean {
+  return isStubMode() && config.NODE_ENV !== 'production';
+}
+
+/**
  * Whether to call a provider's real API.
  *
  * Three outcomes, and the third is the point: in stub mode we use in-process

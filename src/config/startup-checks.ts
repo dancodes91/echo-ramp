@@ -14,9 +14,9 @@ import { config } from './index.js';
 import { enabledProviders, missingCredentials } from '../adapters/registry.js';
 import { ConfigurationError } from '../errors/configuration.error.js';
 import { getChain, hasRpcUrl } from '../lib/chains.js';
-import { isStubMode } from '../lib/adapter-mode.js';
+import { isHardenedAdapterMode, isStubMode } from '../lib/adapter-mode.js';
 
-/** Bypasses that are useful locally and unacceptable in production. */
+/** Bypasses that are useful locally and unacceptable outside stub mode. */
 const DEVELOPMENT_BYPASSES = [
   'DEV_SKIP_HMAC',
   'DEV_SKIP_BCB_WEBHOOK_SIG',
@@ -81,37 +81,37 @@ function checkPlatformAuth(problems: string[]): void {
   }
 }
 
-function checkProductionHardening(problems: string[]): void {
-  if (config.NODE_ENV !== 'production') {
-    return;
+function checkHardenedMode(problems: string[]): void {
+  if (config.NODE_ENV === 'production' && isStubMode()) {
+    problems.push('ADAPTER_MODE=stub is not permitted in production');
   }
 
-  if (isStubMode()) {
-    problems.push('ADAPTER_MODE=stub is not permitted in production');
+  if (!isHardenedAdapterMode() && config.NODE_ENV !== 'production') {
+    return;
   }
 
   for (const bypass of DEVELOPMENT_BYPASSES) {
     if (config[bypass]) {
-      problems.push(`${bypass} must be false in production`);
+      problems.push(`${bypass} must be false outside stub mode`);
     }
   }
 
   // Falling back to HMAC_SECRET_SALT reuses one secret for two purposes.
   if (!process.env.JWT_SECRET) {
-    problems.push('JWT_SECRET must be set explicitly in production');
+    problems.push('JWT_SECRET must be set explicitly outside stub mode');
   }
 
   if (!config.ADMIN_API_KEY || config.ADMIN_API_KEY.length < 32) {
-    problems.push('ADMIN_API_KEY must be set to at least 32 characters in production');
+    problems.push('ADMIN_API_KEY must be set to at least 32 characters outside stub mode');
   }
 
   if (config.ENABLED_PROVIDERS.includes('privy')) {
     if (!config.PRIVY_VERIFICATION_KEY) {
-      problems.push('PRIVY_VERIFICATION_KEY is required in production when Privy is enabled');
+      problems.push('PRIVY_VERIFICATION_KEY is required outside stub mode when Privy is enabled');
     }
     if (!config.PRIVY_WEBHOOK_SECRET) {
       problems.push(
-        'PRIVY_WEBHOOK_SECRET is required in production when Privy is enabled (POST /v1/webhooks/privy)',
+        'PRIVY_WEBHOOK_SECRET is required outside stub mode when Privy is enabled (POST /v1/webhooks/privy)',
       );
     }
   }
@@ -128,7 +128,7 @@ export function runStartupChecks(): void {
   checkChains(problems);
   checkProviders(problems);
   checkPlatformAuth(problems);
-  checkProductionHardening(problems);
+  checkHardenedMode(problems);
 
   if (problems.length > 0) {
     throw new ConfigurationError(

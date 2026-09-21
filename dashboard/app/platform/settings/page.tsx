@@ -75,7 +75,7 @@ export default function SettingsPage() {
             ) : (
               <NotConfiguredState
                 title="Privy login is not configured"
-                description="Set NEXT_PUBLIC_PRIVY_APP_ID for production login. Local demos may still use a development session. Rheza does not offer a parallel password or authenticator-app MFA."
+                description="Set NEXT_PUBLIC_PRIVY_APP_ID to enable live wallet-provider login on /platform."
               />
             )}
           </Stack>

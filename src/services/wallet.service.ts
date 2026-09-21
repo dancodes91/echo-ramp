@@ -26,6 +26,7 @@ import {
 import { isValidXrplClassicAddress } from '../lib/xrpl-address.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
+import { walletActionsRepo } from '../db/repositories/wallet-actions.repo.js';
 import { auditService } from './audit.service.js';
 import { accountService } from './account.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
@@ -39,6 +40,8 @@ import {
   SessionState,
   UserWallet,
   VerificationSubjectType,
+  MovementStatus,
+  WalletActionKind,
 } from '../types/index.js';
 
 export interface RegisterWalletInput {
@@ -375,6 +378,33 @@ export class WalletService {
     }
 
     const status = defaultFundingStatus(input.direction, input.status);
+    const movementStatus =
+      status === 'confirmed'
+        ? MovementStatus.Confirmed
+        : status === 'submitted'
+          ? MovementStatus.Submitted
+          : MovementStatus.Pending;
+    const asset = input.asset ?? wallet.asset;
+    const amount = input.amount ? moneyFromDecimalString(input.amount, 6, asset) : null;
+
+    await walletActionsRepo.create({
+      accountId: input.accountId,
+      userId: input.userId,
+      walletId: wallet.id,
+      provider: 'privy',
+      kind:
+        input.direction === 'on_ramp' ? WalletActionKind.FiatDeposit : WalletActionKind.FiatPayout,
+      chain,
+      amount,
+      status: movementStatus,
+      providerStatus: input.providerStatus ?? status,
+      metadata: {
+        method: input.method,
+        funding_status: status,
+        source: 'privy_sdk',
+      },
+    });
+
     await auditService.record({
       actorType: 'user',
       actorId: input.userId,

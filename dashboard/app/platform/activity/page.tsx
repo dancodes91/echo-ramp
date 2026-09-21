@@ -17,15 +17,16 @@ import type { PlatformActivityItem } from '@/lib/platformApi';
 import { usePlatformActivity } from '@/lib/query/hooks';
 
 type DirectionTab = 'all' | 'in' | 'out';
-type KindFilter = 'all' | 'transfer' | 'order' | 'rail_order' | 'bank_link' | 'wallet';
+type KindFilter = 'all' | 'transfer' | 'order' | 'rail_order' | 'wallet_action' | 'bank_link' | 'wallet';
 
 const KIND_LABELS: Record<KindFilter, string> = {
   all: 'All types',
   transfer: 'Transfer',
   order: 'Legacy ramp',
   rail_order: 'Corridor',
+  wallet_action: 'Wallet',
   bank_link: 'Bank',
-  wallet: 'Wallet',
+  wallet: 'Wallet added',
 };
 
 const columns: GridColDef<PlatformActivityItem>[] = [

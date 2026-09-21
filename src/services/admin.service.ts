@@ -7,13 +7,13 @@ import { enabledProviders } from '../adapters/registry.js';
 import { config } from '../config/index.js';
 import { formatMoney } from '../domain/money.js';
 import { auditRepo } from '../db/repositories/audit.repo.js';
-import { integratorsRepo } from '../db/repositories/integrators.repo.js';
 import { railOrdersRepo } from '../db/repositories/rail-orders.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { webhooksRepo, type WebhookInboxRecord } from '../db/repositories/webhooks.repo.js';
 import { NotFoundError } from '../errors/app.error.js';
 import { listCircuitSnapshots } from '../lib/circuit-breaker.js';
 import { auditService } from './audit.service.js';
+import { integratorAdminService } from './integrator-admin.service.js';
 import { reconcileService, type ReconcileSweepResult } from './reconcile.service.js';
 import { railService } from './rail.service.js';
 import type { AuditLog, EchoSession, RailOrder } from '../types/index.js';
@@ -69,16 +69,7 @@ export class AdminService {
   }
 
   async listIntegrators() {
-    const items = await integratorsRepo.listSummaries();
-    return {
-      items: items.map((integrator) => ({
-        id: integrator.id,
-        name: integrator.name,
-        status: integrator.status,
-        created_at: integrator.createdAt.toISOString(),
-      })),
-      note: 'Integrator credentials are created via server provisioning. Secrets are never shown here, and this page cannot rotate keys.',
-    };
+    return integratorAdminService.list();
   }
 
   async settings() {

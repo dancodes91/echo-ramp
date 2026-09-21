@@ -170,4 +170,12 @@ describe('adapter mode credential gating', () => {
     const { usePrivyLiveHttp } = await import('../../src/lib/adapter-mode.js');
     expect(usePrivyLiveHttp()).toBe(true);
   });
+
+  it('refuses HMAC skip outside stub even when NODE_ENV is development', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('ADAPTER_MODE', 'sandbox');
+    const { allowsDevBypass, isHardenedAdapterMode } = await import('../../src/lib/adapter-mode.js');
+    expect(isHardenedAdapterMode()).toBe(true);
+    expect(allowsDevBypass()).toBe(false);
+  });
 });

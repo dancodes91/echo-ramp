@@ -33,11 +33,11 @@ export function registerClientRateLimit(app: FastifyInstance): void {
   // preValidation so it runs after the auth hook has populated request.session.
   app.addHook('preValidation', async (request: FastifyRequest, reply: FastifyReply) => {
     const path = request.url.split('?')[0] ?? request.url;
-    if (!clientRoute(path) || !request.session) {
+    if (!clientRoute(path) || !request.principal) {
       return;
     }
 
-    if (!consumeSessionBudget(request.session.sessionId)) {
+    if (!consumeSessionBudget(request.principal.sessionId ?? request.principal.userId)) {
       return reply.status(429).send({
         error: {
           code: 'rate_limit_exceeded',

@@ -36,6 +36,22 @@ import {
   shortAddress,
 } from '@/lib/platformApi';
 
+const FUNDING_PRODUCTS_HINT =
+  'Card and bank checkout only work after Stripe/Bridge funding products are enabled on this Privy app. Rheza cannot turn those products on from here.';
+
+function describeFundingError(err: unknown, fallback: string): string {
+  const message = err instanceof Error ? err.message : '';
+  const lower = message.toLowerCase();
+  if (
+    /not enabled|not available|funding method|no funding methods|product(?:s)? (?:are|is) not configured|has not been enabled/.test(
+      lower,
+    )
+  ) {
+    return 'Card or bank funding is not enabled on this Privy app. Enable Stripe/Bridge products in the Privy Dashboard (sandbox), then retry.';
+  }
+  return message || fallback;
+}
+
 function asCaip2(chain: string): `${string}:${string}` {
   return chain.includes(':') ? (chain as `${string}:${string}`) : `eip155:${chain}`;
 }
@@ -149,11 +165,11 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       });
       setDone(
         result.status === 'confirmed'
-          ? 'Card onramp confirmed. USDC should arrive on Base.'
-          : 'Card onramp submitted. USDC credits Base when the provider settles.',
+          ? 'Card onramp confirmed. USDC credits the destination chain the API named (mainnet, not a testnet).'
+          : 'Card onramp submitted. USDC credits the destination when the provider settles.',
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Card funding failed');
+      setError(describeFundingError(err, 'Card funding failed'));
     } finally {
       setBusy(false);
     }
@@ -172,7 +188,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       setDeposit(account);
       setDone('Standing bank details are ready. Send a transfer — no memo is required.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Bank funding failed');
+      setError(describeFundingError(err, 'Bank funding failed'));
     } finally {
       setBusy(false);
     }
@@ -287,9 +303,11 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     <Stack spacing={2}>
       <FeeBandNotice />
       <Alert severity="info">
-        Card and bank funding credit <strong>USDC on Base</strong>. Stripe does not support testnets.
-        Standing bank details are dedicated to this wallet — no memo required.
+        Card and bank funding credit <strong>USDC on a mainnet chain</strong> (default Base). Stripe
+        does not support testnets. Environment: <code>{getPrivyFundingEnv()}</code>. Standing bank
+        details are dedicated to this wallet — no memo required.
       </Alert>
+      <Alert severity="warning">{FUNDING_PRODUCTS_HINT}</Alert>
       {privy.address ? (
         <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
           Destination · {shortAddress(privy.address, 6)} · Base USDC

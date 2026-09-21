@@ -7,12 +7,14 @@ export function isPrivyConfigured(): boolean {
   return Boolean(getPrivyAppId());
 }
 
+/** Numeric EVM chain id used for embedded wallets. Default Base to match PRIMARY_CHAIN. */
 export function getPrivyChainId(): number {
   const raw = process.env.NEXT_PUBLIC_PRIVY_CHAIN_ID?.trim();
-  if (raw === '1') {
-    return 1;
+  if (!raw) {
+    return 8453;
   }
-  return 11155111;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 8453;
 }
 
 export function getEvmRpcUrl(): string | undefined {

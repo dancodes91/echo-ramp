@@ -74,7 +74,7 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     // Honeycoin onboards Echo as a merchant; its API exposes no end-user KYC,
     // so African corridors need verification from another provider.
     ownsEndUserKyc: false,
-    requiredCredentials: ['HONEYCOIN_API_KEY', 'HONEYCOIN_PUBLIC_KEY'],
+    requiredCredentials: ['HONEYCOIN_API_KEY', 'HONEYCOIN_PUBLIC_KEY', 'HONEYCOIN_WEBHOOK_SECRET'],
   },
   {
     id: 'avenia',

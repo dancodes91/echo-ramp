@@ -53,7 +53,10 @@ export default function PlatformHomePage() {
     () =>
       activity.filter(
         (item) =>
-          (item.kind === 'transfer' || item.kind === 'order' || item.kind === 'rail_order') &&
+          (item.kind === 'transfer' ||
+            item.kind === 'order' ||
+            item.kind === 'rail_order' ||
+            item.kind === 'wallet_action') &&
           isInFlightStatus(item.status),
       ),
     [activity],

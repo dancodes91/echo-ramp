@@ -32,6 +32,12 @@ function stubValidProduction(): void {
   vi.stubEnv('ENABLED_PROVIDERS', '');
 }
 
+function stubValidSandbox(): void {
+  stubValidProduction();
+  vi.stubEnv('NODE_ENV', 'development');
+  vi.stubEnv('ADAPTER_MODE', 'sandbox');
+}
+
 async function expectProblem(pattern: RegExp): Promise<void> {
   const runStartupChecks = await loadChecks();
   const ConfigurationError = await loadConfigurationError();
@@ -109,19 +115,19 @@ describe('runStartupChecks', () => {
   it('refuses a development bypass left on in production', async () => {
     stubValidProduction();
     vi.stubEnv('DEV_SKIP_LYDIAM_WEBHOOK_SIG', 'true');
-    await expectProblem(/DEV_SKIP_LYDIAM_WEBHOOK_SIG must be false in production/);
+    await expectProblem(/DEV_SKIP_LYDIAM_WEBHOOK_SIG must be false outside stub mode/);
   });
 
   it('refuses relaxed state guards in production', async () => {
     stubValidProduction();
     vi.stubEnv('RELAX_STATE_GUARDS', 'true');
-    await expectProblem(/RELAX_STATE_GUARDS must be false in production/);
+    await expectProblem(/RELAX_STATE_GUARDS must be false outside stub mode/);
   });
 
   it('refuses reusing the HMAC salt as the JWT secret in production', async () => {
     stubValidProduction();
     vi.stubEnv('JWT_SECRET', '');
-    await expectProblem(/JWT_SECRET must be set explicitly in production/);
+    await expectProblem(/JWT_SECRET must be set explicitly outside stub mode/);
   });
 
   it('refuses the XRPL faucet on mainnet', async () => {
@@ -135,7 +141,7 @@ describe('runStartupChecks', () => {
   it('refuses production without an admin API key', async () => {
     stubValidProduction();
     vi.stubEnv('ADMIN_API_KEY', '');
-    await expectProblem(/ADMIN_API_KEY must be set to at least 32 characters in production/);
+    await expectProblem(/ADMIN_API_KEY must be set to at least 32 characters outside stub mode/);
   });
 
   it('refuses production Privy without a webhook secret', async () => {
@@ -145,7 +151,7 @@ describe('runStartupChecks', () => {
     vi.stubEnv('PRIVY_APP_SECRET', 'app-secret');
     vi.stubEnv('PRIVY_VERIFICATION_KEY', 'verification-key');
     vi.stubEnv('PLATFORM_INTEGRATOR_ID', '11111111-1111-1111-1111-111111111111');
-    await expectProblem(/PRIVY_WEBHOOK_SECRET is required in production when Privy is enabled/);
+    await expectProblem(/PRIVY_WEBHOOK_SECRET is required outside stub mode when Privy is enabled/);
   });
 
   it('reports every problem at once', async () => {
@@ -162,5 +168,31 @@ describe('runStartupChecks', () => {
       const { details } = error as { details?: { problems?: string[] } };
       expect(details?.problems).toHaveLength(3);
     }
+  });
+
+  it('passes on a complete sandbox configuration', async () => {
+    stubValidSandbox();
+    const runStartupChecks = await loadChecks();
+    expect(() => runStartupChecks()).not.toThrow();
+  });
+
+  it('refuses HMAC skip in sandbox even when NODE_ENV is development', async () => {
+    stubValidSandbox();
+    vi.stubEnv('DEV_SKIP_HMAC', 'true');
+    await expectProblem(/DEV_SKIP_HMAC must be false outside stub mode/);
+  });
+
+  it('refuses a missing JWT_SECRET in sandbox', async () => {
+    stubValidSandbox();
+    vi.stubEnv('JWT_SECRET', '');
+    await expectProblem(/JWT_SECRET must be set explicitly outside stub mode/);
+  });
+
+  it('refuses Honeycoin without a webhook secret outside stub mode', async () => {
+    stubValidSandbox();
+    vi.stubEnv('ENABLED_PROVIDERS', 'honeycoin');
+    vi.stubEnv('HONEYCOIN_API_KEY', 'key');
+    vi.stubEnv('HONEYCOIN_PUBLIC_KEY', 'pub');
+    await expectProblem(/Honeycoin is enabled but missing HONEYCOIN_WEBHOOK_SECRET/);
   });
 });
