@@ -20,19 +20,24 @@ import {
   Typography,
 } from '@mui/material';
 import NextLink from 'next/link';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 
 import { ActivityList } from '@/components/native/ActivityList';
 import { CopyField } from '@/components/native/CopyField';
+import { ChainIcon, TokenWithChainIcon } from '@/components/native/CryptoIcons';
 import { DetailCopyRow, DetailLinkRow, DetailSheet } from '@/components/native/DetailSheet';
 import { MoneyHero } from '@/components/native/MoneyHero';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
-import { EvmCryptoPanel } from '@/components/platform/crypto/EvmCryptoPanel';
+import {
+  EvmCryptoPanel,
+  type LiveWalletHoldings,
+} from '@/components/platform/crypto/EvmCryptoPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { QueryState } from '@/components/system/QueryState';
+import { chainNetworkLabel, explorerAddressUrl } from '@/lib/explorer';
 import { formatBaseUnits, formatDecimalDisplay } from '@/lib/forms/amount';
 import {
   deriveWalletStepPhase,
@@ -44,10 +49,18 @@ import {
   registerPlatformWallet,
   shortAddress,
   type PlatformActivityItem,
+  type PlatformTokenBalance,
   type PlatformWallet,
 } from '@/lib/platformApi';
 import { usePlatformActivity, usePlatformBalances } from '@/lib/query/hooks';
-import { isPalisadeXrplEnabled, isPrivyConfigured } from '@/lib/privy';
+import {
+  echoCaip2,
+  echoNetworkLabel,
+  echoUsdcAddress,
+  isPalisadeXrplEnabled,
+  isPrivyConfigured,
+  USDC_DECIMALS,
+} from '@/lib/privy';
 import { isEvmChain, preferAccountWallet } from '@/lib/wallets';
 import { isValidXrplAddress } from '@/lib/xrpl';
 import {
@@ -113,7 +126,15 @@ export default function CryptoPage() {
   const [readiness, setReadiness] = useState<AccountReadiness | null>(null);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
+  const [liveHoldings, setLiveHoldings] = useState<LiveWalletHoldings | null>(null);
+  const onLiveHoldings = useCallback((holdings: LiveWalletHoldings | null) => {
+    setLiveHoldings(holdings);
+  }, []);
   const balancesQuery = usePlatformBalances();
+  const holdings = useMemo(
+    () => mergeLiveHoldings(balancesQuery.data?.balances ?? [], liveHoldings),
+    [balancesQuery.data?.balances, liveHoldings],
+  );
   const activityQuery = usePlatformActivity();
   const activity = (activityQuery.data?.items ?? [])
     .filter((item) => item.kind === 'wallet' || item.kind === 'transfer')
@@ -183,7 +204,7 @@ export default function CryptoPage() {
       <PendingBusinessPanel />
       <PageHeader
         title="Crypto"
-        subtitle="USDC on Ethereum via Privy. Keys stay with you."
+        subtitle={`USDC on the ${echoNetworkLabel()} network via Privy. Keys stay with you.`}
         actions={
           selected && !selectedIsEvm ? (
             <>
@@ -200,37 +221,54 @@ export default function CryptoPage() {
 
       {error ? <Alert severity="error">{error}</Alert> : null}
 
-      <Card>
-        <CardContent>
-          <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Assets across chains</Typography>
-          <QueryState
-            isPending={balancesQuery.isPending}
-            isError={balancesQuery.isError}
-            error={balancesQuery.error}
-            onRetry={() => void balancesQuery.refetch()}
-            isEmpty={(balancesQuery.data?.balances ?? []).length === 0}
-            emptyTitle="No observed balances yet"
-            emptyDescription="Create or register a Privy wallet, then balances appear as integer base units from the server."
-          >
-            <Stack spacing={1}>
-              {(balancesQuery.data?.balances ?? []).map((row) => (
-                <Stack
-                  key={`${row.wallet_id}:${row.chain}:${row.token}`}
-                  direction="row"
-                  justifyContent="space-between"
-                >
-                  <Typography sx={{ fontSize: '0.9rem' }}>
-                    {row.asset} · {row.chain}
-                  </Typography>
-                  <Typography sx={{ fontFamily: 'ui-monospace, monospace', fontWeight: 700 }}>
-                    {formatBaseUnits(row.amount, row.decimals)}
-                  </Typography>
-                </Stack>
-              ))}
-            </Stack>
-          </QueryState>
-        </CardContent>
-      </Card>
+      <Box>
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ xs: 'flex-start', sm: 'baseline' }}
+          spacing={0.5}
+          sx={{ mb: 1.5 }}
+        >
+          <Box>
+            <Typography sx={{ fontWeight: 700, fontSize: '1.05rem' }}>Assets</Typography>
+            <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mt: 0.25 }}>
+              Tokens on wallets linked to this account, including USDC, USDT, and gas.
+            </Typography>
+          </Box>
+          {holdings.length > 0 ? (
+            <Typography color="text.secondary" sx={{ fontSize: '0.75rem', fontWeight: 600 }}>
+              {holdings.length} {holdings.length === 1 ? 'asset' : 'assets'}
+            </Typography>
+          ) : null}
+        </Stack>
+        <QueryState
+          isPending={balancesQuery.isPending && holdings.length === 0}
+          isError={balancesQuery.isError && holdings.length === 0}
+          error={balancesQuery.error}
+          onRetry={() => void balancesQuery.refetch()}
+          isEmpty={holdings.length === 0}
+          emptyTitle="No balances yet"
+          emptyDescription="Create or register a Rheza wallet. USDC, USDT, and other tokens appear here once observed on-chain."
+        >
+          <Card>
+            <CardContent sx={{ py: 1, px: { xs: 1.5, sm: 2 } }}>
+              <Stack>
+                {holdings.map((row, index) => (
+                  <Box
+                    key={`${row.wallet_id}:${row.chain}:${row.token}:${row.asset}`}
+                    sx={{
+                      borderBottom: index < holdings.length - 1 ? '1px solid' : 'none',
+                      borderColor: 'divider',
+                    }}
+                  >
+                    <AssetHoldingRow row={row} />
+                  </Box>
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+        </QueryState>
+      </Box>
 
       <EvmCryptoPanel
         token={token}
@@ -238,6 +276,7 @@ export default function CryptoPage() {
         wallets={wallets}
         canMoveMoney={canMoveMoney}
         onRegistered={refresh}
+        onLiveHoldings={onLiveHoldings}
       />
 
       {selected && !selectedIsEvm ? (
@@ -253,7 +292,7 @@ export default function CryptoPage() {
               label={`${selected.asset} · ${selected.chain}`}
               amount={rlusdRaw}
               currency="RLUSD"
-              icon={<WalletIcon color="primary" fontSize="small" />}
+              icon={<TokenWithChainIcon asset={selected.asset} chain={selected.chain} size={28} chainSize={14} />}
               subtitle={`XRP reserve ${xrp} · XRPL ${xrpl.network} · ${readinessLabel(readiness)}`}
               actions={
                 <>
@@ -475,6 +514,118 @@ export default function CryptoPage() {
   );
 }
 
+function sameWallet(a: string, b: string) {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+function sameNetwork(a: string, b: string) {
+  return chainNetworkLabel(a) === chainNetworkLabel(b);
+}
+
+function mergeLiveHoldings(
+  rows: PlatformTokenBalance[],
+  live: LiveWalletHoldings | null,
+): PlatformTokenBalance[] {
+  if (!live) {
+    return rows;
+  }
+  const next = [...rows];
+  const upsert = (asset: string, amount: string, decimals: number, token: string) => {
+    const index = next.findIndex(
+      (row) =>
+        row.asset.trim().toUpperCase() === asset &&
+        sameNetwork(row.chain, live.chain) &&
+        sameWallet(row.wallet_address, live.address),
+    );
+    const merged: PlatformTokenBalance = {
+      wallet_id: live.walletId ?? next[index]?.wallet_id ?? 'privy',
+      wallet_address: live.address,
+      chain: live.chain,
+      token: next[index]?.token ?? token,
+      asset,
+      amount,
+      decimals,
+      observed_at: new Date().toISOString(),
+    };
+    if (index >= 0) {
+      next[index] = { ...next[index], amount, decimals };
+    } else {
+      next.push(merged);
+    }
+  };
+  if (live.usdcAmount != null) {
+    upsert('USDC', live.usdcAmount, USDC_DECIMALS, echoUsdcAddress());
+  }
+  if (live.ethAmount != null) {
+    upsert('ETH', live.ethAmount, 18, 'native');
+  }
+  const rank = (asset: string) => {
+    const key = asset.trim().toUpperCase();
+    if (key === 'USDC') return 0;
+    if (key === 'USDT') return 1;
+    if (key === 'ETH') return 2;
+    return 3;
+  };
+  return next.sort((a, b) => rank(a.asset) - rank(b.asset) || a.asset.localeCompare(b.asset));
+}
+
+function AssetHoldingRow({ row }: { row: PlatformTokenBalance }) {
+  const network = chainNetworkLabel(row.chain);
+  const explorer = explorerAddressUrl(row.chain, row.wallet_address);
+  return (
+    <Stack
+      direction="row"
+      spacing={1.5}
+      alignItems="center"
+      sx={{ py: 1.5, px: 0.5, minWidth: 0 }}
+    >
+      <TokenWithChainIcon asset={row.asset} chain={row.chain} size={40} chainSize={16} />
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography sx={{ fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.2 }}>
+          {row.asset}
+        </Typography>
+        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.25, minWidth: 0 }}>
+          <ChainIcon chain={row.chain} size={14} />
+          <Typography
+            color="text.secondary"
+            sx={{ fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          >
+            {network}
+          </Typography>
+        </Stack>
+      </Box>
+      <Stack alignItems="flex-end" spacing={0.35} sx={{ flexShrink: 0 }}>
+        <Typography
+          sx={{
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            fontVariantNumeric: 'tabular-nums',
+            fontWeight: 700,
+            fontSize: '1.05rem',
+            letterSpacing: '-0.02em',
+          }}
+        >
+          {formatBaseUnits(row.amount, row.decimals)}
+        </Typography>
+        {explorer ? (
+          <MuiLink
+            href={explorer}
+            target="_blank"
+            rel="noopener noreferrer"
+            underline="hover"
+            sx={{ fontSize: '0.7rem', fontWeight: 650, lineHeight: 1 }}
+          >
+            {shortAddress(row.wallet_address, 4)}
+          </MuiLink>
+        ) : (
+          <Typography color="text.secondary" sx={{ fontSize: '0.7rem', fontFamily: 'ui-monospace, monospace' }}>
+            {shortAddress(row.wallet_address, 4)}
+          </Typography>
+        )}
+      </Stack>
+    </Stack>
+  );
+}
+
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <Stack direction="row" justifyContent="space-between" spacing={2}>
@@ -512,17 +663,20 @@ function WalletRow({
         '&:hover': { bgcolor: 'action.hover' },
       }}
     >
-      <Box>
-        <Typography sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
-          {wallet.asset} · {wallet.chain}
-        </Typography>
-        <Typography
-          color="text.secondary"
-          sx={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.75rem' }}
-        >
-          {shortAddress(wallet.address, 8)}
-        </Typography>
-      </Box>
+      <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0 }}>
+        <TokenWithChainIcon asset={wallet.asset} chain={wallet.chain} size={32} chainSize={14} />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
+            {wallet.asset} · {wallet.chain}
+          </Typography>
+          <Typography
+            color="text.secondary"
+            sx={{ fontFamily: 'ui-monospace, monospace', fontSize: '0.75rem' }}
+          >
+            {shortAddress(wallet.address, 8)}
+          </Typography>
+        </Box>
+      </Stack>
       <Chip size="small" label={selected ? 'Selected' : wallet.status} />
     </Box>
   );

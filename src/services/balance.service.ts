@@ -9,7 +9,7 @@ import { createPublicClient, erc20Abi, http, type Address } from 'viem';
 import { config } from '../config/index.js';
 import { money, type Money } from '../domain/money.js';
 import { AppError } from '../errors/app.error.js';
-import { enabledChains, hasRpcUrl, requireRpcUrl, type ChainId } from '../lib/chains.js';
+import { enabledChains, hasRpcUrl, requireRpcUrl, toViemChain, type ChainId } from '../lib/chains.js';
 import { listTokens, type TokenDefinition } from '../lib/tokens.js';
 import type { UserWallet } from '../types/index.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
@@ -45,7 +45,10 @@ async function readViaMulticall(
     throw new BalanceError('rpc_not_configured', `No RPC is configured for ${chain}`, 503);
   }
 
-  const client = createPublicClient({ transport: http(requireRpcUrl(chain)) });
+  const client = createPublicClient({
+    chain: toViemChain(chain),
+    transport: http(requireRpcUrl(chain)),
+  });
   const results = await client.multicall({
       allowFailure: true,
       contracts: tokens.map((token) => ({

@@ -10,6 +10,9 @@
  * Providers each name chains differently, so the mapping lives here and nowhere
  * else. An unmapped chain is an error, never a guess.
  */
+import type { Chain } from 'viem';
+import { base, baseSepolia, mainnet, polygon, polygonAmoy, sepolia } from 'viem/chains';
+
 import { config } from '../config/index.js';
 import { ConfigurationError } from '../errors/configuration.error.js';
 import type { ProviderId } from '../adapters/contracts/common.js';
@@ -173,6 +176,29 @@ export function hasRpcUrl(caip2: string): boolean {
   }
   const url = config[RPC_ENV_KEYS[chain.caip2]];
   return typeof url === 'string' && url.length > 0;
+}
+
+/** Viem chain object for RPC clients (multicall requires this). */
+export function toViemChain(caip2: string): Chain {
+  const chain = requireChain(caip2);
+  switch (chain.caip2) {
+    case CHAIN_BASE:
+      return base;
+    case CHAIN_ETHEREUM:
+      return mainnet;
+    case CHAIN_POLYGON:
+      return polygon;
+    case CHAIN_BASE_SEPOLIA:
+      return baseSepolia;
+    case CHAIN_ETHEREUM_SEPOLIA:
+      return sepolia;
+    case CHAIN_POLYGON_AMOY:
+      return polygonAmoy;
+    default: {
+      const _exhaustive: never = chain.caip2;
+      throw new ConfigurationError(`No viem chain mapping for ${_exhaustive}`);
+    }
+  }
 }
 
 // ─── Provider chain codes ────────────────────────────────────────────────────

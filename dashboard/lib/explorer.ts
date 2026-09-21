@@ -14,6 +14,15 @@ const TX_HOST: Record<string, string> = {
   'eip155:80002': 'https://amoy.polygonscan.com',
 };
 
+const CHAIN_LABEL: Record<string, string> = {
+  'eip155:8453': 'Base',
+  'eip155:1': 'Ethereum',
+  'eip155:137': 'Polygon',
+  'eip155:84532': 'Base Sepolia',
+  'eip155:11155111': 'Ethereum Sepolia',
+  'eip155:80002': 'Polygon Amoy',
+};
+
 const ALIAS: Record<string, string> = {
   base: 'eip155:8453',
   'base-mainnet': 'eip155:8453',
@@ -47,6 +56,20 @@ function caip2(chain: string | null | undefined): string | null {
 function hostFor(chain: string | null | undefined): string | null {
   const id = caip2(chain);
   return id ? TX_HOST[id] ?? null : null;
+}
+
+/** Human-readable network name for CAIP-2 / alias chain ids (e.g. Base). */
+export function chainNetworkLabel(chain: string | null | undefined): string {
+  const id = caip2(chain);
+  if (id && CHAIN_LABEL[id]) {
+    return CHAIN_LABEL[id];
+  }
+  return chain?.trim() || 'Unknown network';
+}
+
+/** e.g. "USDC on the Base network" */
+export function assetOnNetworkLabel(asset: string, chain: string | null | undefined): string {
+  return `${asset} on the ${chainNetworkLabel(chain)} network`;
 }
 
 export function explorerTxUrl(

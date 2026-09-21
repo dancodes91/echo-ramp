@@ -28,7 +28,7 @@ import {
 } from 'viem';
 
 import { CopyField } from '@/components/native/CopyField';
-import { MoneyHero } from '@/components/native/MoneyHero';
+import { TokenWithChainIcon } from '@/components/native/CryptoIcons';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import {
@@ -44,7 +44,7 @@ import {
   USDC_DECIMALS,
   useEchoPrivyWallet,
 } from '@/lib/privy';
-import { formatBaseUnits, formatDecimalDisplay } from '@/lib/forms/amount';
+import { formatBaseUnits } from '@/lib/forms/amount';
 import {
   recordPlatformEvmTransfer,
   registerPlatformAccountWallet,
@@ -53,12 +53,14 @@ import {
 } from '@/lib/platformApi';
 import { isEvmChain } from '@/lib/wallets';
 
-function formatToken(value: string | null | undefined) {
-  if (value == null || value === '') {
-    return '—';
-  }
-  return formatDecimalDisplay(value);
-}
+/** Live chain reads merged into the Assets list on the crypto page. */
+export type LiveWalletHoldings = {
+  address: string;
+  chain: string;
+  walletId: string | null;
+  usdcAmount: string | null;
+  ethAmount: string | null;
+};
 
 export function EvmCryptoPanel({
   token,
@@ -66,12 +68,14 @@ export function EvmCryptoPanel({
   wallets,
   canMoveMoney,
   onRegistered,
+  onLiveHoldings,
 }: {
   token: string | null;
   accountId: string | null;
   wallets: PlatformWallet[];
   canMoveMoney: boolean;
   onRegistered: () => Promise<void>;
+  onLiveHoldings?: (holdings: LiveWalletHoldings | null) => void;
 }) {
   if (!isPrivyConfigured()) {
     return (
@@ -89,6 +93,7 @@ export function EvmCryptoPanel({
       wallets={wallets}
       canMoveMoney={canMoveMoney}
       onRegistered={onRegistered}
+      onLiveHoldings={onLiveHoldings}
     />
   );
 }
@@ -99,12 +104,14 @@ function ConfiguredEvmCryptoPanel({
   wallets,
   canMoveMoney,
   onRegistered,
+  onLiveHoldings,
 }: {
   token: string | null;
   accountId: string | null;
   wallets: PlatformWallet[];
   canMoveMoney: boolean;
   onRegistered: () => Promise<void>;
+  onLiveHoldings?: (holdings: LiveWalletHoldings | null) => void;
 }) {
   const privy = useEchoPrivyWallet();
   const { openAddMoney, openCashOut } = useNativeUi();
@@ -134,8 +141,31 @@ function ConfiguredEvmCryptoPanel({
   const usdc = echoUsdcAddress();
   const network = echoNetworkLabel();
   const faucet = echoFaucetUrl();
-  const usdcDisplay = usdcRaw == null ? null : formatBaseUnits(usdcRaw.toString(), USDC_DECIMALS);
   const ethDisplay = ethRaw == null ? null : formatBaseUnits(ethRaw.toString(), 18);
+
+  useEffect(() => {
+    if (!onLiveHoldings) {
+      return;
+    }
+    if (!privy.address || !isAddress(privy.address)) {
+      onLiveHoldings(null);
+      return;
+    }
+    onLiveHoldings({
+      address: privy.address,
+      chain: echoCaip2(),
+      walletId: registered?.id ?? null,
+      usdcAmount: usdcRaw?.toString() ?? null,
+      ethAmount: ethRaw?.toString() ?? null,
+    });
+  }, [onLiveHoldings, privy.address, registered?.id, usdcRaw, ethRaw]);
+
+  useEffect(() => {
+    return () => {
+      onLiveHoldings?.(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clear overlay on unmount only
+  }, []);
 
   useEffect(() => {
     if (!privy.address || !isAddress(privy.address)) {
@@ -358,175 +388,236 @@ function ConfiguredEvmCryptoPanel({
   }
 
   return (
-    <Box
-      sx={{
-        display: 'grid',
-        gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.15fr) minmax(320px, 0.85fr)' },
-        gap: 2.5,
-      }}
-    >
-      <Stack spacing={2.5}>
-        {error ? <Alert severity="error">{error}</Alert> : null}
-        <MoneyHero
-          label={`USDC · ${network}`}
-          amount={usdcDisplay}
-          currency="USDC"
-          icon={<WalletIcon color="primary" fontSize="small" />}
-          subtitle={`${shortAddress(privy.address, 8)} · ${registered ? 'Registered on this Rheza account' : 'Not registered yet'}`}
-          actions={
-            <>
-              <Chip size="small" color={registered ? 'success' : 'warning'} label={registered ? 'Wallet ready' : 'Register pending'} />
-              {registered && canMoveMoney ? (
-                <>
-                  <Button size="small" variant="contained" onClick={() => openAddMoney()}>
-                    Add funds
-                  </Button>
-                  <Button size="small" variant="outlined" onClick={() => openCashOut()}>
-                    Cash out
-                  </Button>
-                </>
-              ) : null}
-              {ethDisplay != null && Number(ethDisplay) === 0 && faucet ? (
-                <Button size="small" href={faucet} target="_blank" rel="noopener noreferrer">
-                  Get Sepolia ETH
-                </Button>
-              ) : null}
-            </>
-          }
-        />
-        {ethDisplay != null && Number(ethDisplay) === 0 ? (
-          <Alert severity="info">
-            This address needs a little ETH for gas on {network} before a USDC transfer can confirm.
-            {faucet ? ' Use a public Sepolia faucet, then return here.' : ''}
-          </Alert>
-        ) : null}
-        {!registered && canMoveMoney ? (
-          <Alert
-            severity="info"
-            action={
-              <Button color="inherit" size="small" disabled={busy} onClick={() => void registerConnected()}>
-                {busy ? 'Registering…' : 'Register'}
-              </Button>
-            }
-          >
-            Privy wallet {shortAddress(privy.address, 6)} is not on this Rheza account yet.
-          </Alert>
-        ) : null}
+    <Stack spacing={2.5} sx={{ width: '100%', minWidth: 0 }}>
+      {error ? <Alert severity="error">{error}</Alert> : null}
 
-        {registered ? (
-          <Card>
-            <CardContent>
-              <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Send USDC</Typography>
-              <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mb: 2 }}>
-                ERC-20 transfer from your Privy wallet on {network}. Rheza does not hold the key.
-              </Typography>
-              <Stack spacing={1.5}>
-                <TextField
-                  fullWidth
-                  label="Destination"
-                  placeholder="0x…"
-                  value={toAddress}
-                  onChange={(event) => setToAddress(event.target.value)}
+      <Box
+        sx={{
+          p: 2.5,
+          minWidth: 0,
+          borderRadius: 2.5,
+          border: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
+        }}
+      >
+        <Stack
+          direction={{ xs: 'column', sm: 'row' }}
+          spacing={1.5}
+          justifyContent="space-between"
+          alignItems={{ xs: 'flex-start', sm: 'center' }}
+        >
+          <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
+            <TokenWithChainIcon asset="USDC" chain={echoCaip2()} size={40} chainSize={16} />
+            <Box sx={{ minWidth: 0 }}>
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Typography sx={{ fontWeight: 700 }}>Rheza wallet</Typography>
+                <Chip
+                  size="small"
+                  variant="outlined"
+                  label={registered ? 'Ready' : 'Register pending'}
+                  sx={{
+                    height: 22,
+                    borderRadius: 1.5,
+                    fontWeight: 600,
+                    fontSize: '0.68rem',
+                    bgcolor: registered ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)',
+                    borderColor: registered ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.4)',
+                    color: registered ? 'success.dark' : 'warning.dark',
+                    '& .MuiChip-label': { px: 1 },
+                  }}
                 />
-                <TextField
-                  fullWidth
-                  label="Amount (USDC)"
-                  placeholder="1.00"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                />
-                <Button
-                  variant="contained"
-                  disabled={busy || !canMoveMoney || !toAddress.trim() || !amount.trim()}
-                  onClick={() => setConfirmSend(true)}
-                >
-                  {busy ? 'Sending…' : 'Send USDC'}
-                </Button>
               </Stack>
-              <ConfirmMoneyDialog
-                open={confirmSend}
-                busy={busy}
-                confirmLabel="Send USDC"
-                rows={[
-                  { label: 'Asset', value: 'USDC' },
-                  { label: 'Network', value: network },
-                  { label: 'Amount', value: amount },
-                  { label: 'Destination', value: toAddress },
-                ]}
-                onClose={() => setConfirmSend(false)}
-                onConfirm={() => {
-                  setConfirmSend(false);
-                  void onSend();
-                }}
-              />
-              {txHash ? (
-                <Alert severity="success" sx={{ mt: 2 }}>
-                  Sent.{' '}
-                  <MuiLink href={echoExplorerTxUrl(txHash)} target="_blank" rel="noopener noreferrer">
-                    View transaction
-                  </MuiLink>
-                </Alert>
-              ) : null}
-            </CardContent>
-          </Card>
-        ) : null}
-      </Stack>
-
-      <Stack spacing={2.5}>
-        <Card>
-          <CardContent>
-            <Typography sx={{ fontWeight: 700 }}>Receive</Typography>
-            <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 0.5, mb: 2 }}>
-              Send only USDC on {network} to this address.
-            </Typography>
-            <Stack alignItems="center" spacing={2}>
-              <Box
+              <Typography
+                color="text.secondary"
                 sx={{
-                  p: 1.5,
-                  bgcolor: '#FFFFFF',
-                  borderRadius: 2,
-                  border: '1px solid',
-                  borderColor: 'divider',
+                  mt: 0.25,
+                  fontSize: '0.8rem',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
                 }}
               >
-                <QRCodeSVG value={privy.address} size={168} />
-              </Box>
-              <CopyField label="Address" value={privy.address} onCopied={() => setCopied(true)} />
-            </Stack>
-            {copied ? (
-              <Typography color="text.secondary" sx={{ fontSize: '0.75rem', mt: 1 }}>
-                Copied
+                {shortAddress(privy.address, 8)} · {network}
               </Typography>
+            </Box>
+          </Stack>
+          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+            {registered && canMoveMoney ? (
+              <>
+                <Button size="small" variant="contained" onClick={() => openAddMoney()}>
+                  Add funds
+                </Button>
+                <Button size="small" variant="outlined" onClick={() => openCashOut()}>
+                  Cash out
+                </Button>
+              </>
             ) : null}
-            <Stack direction="row" spacing={1} sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
-              <Button
-                component={MuiLink}
-                href={echoExplorerAddressUrl(privy.address)}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="text"
-                startIcon={<OpenInNewIcon />}
-              >
-                Explorer
+            {ethDisplay != null && Number(ethDisplay) === 0 && faucet ? (
+              <Button size="small" href={faucet} target="_blank" rel="noopener noreferrer">
+                Get Sepolia ETH
               </Button>
-              <Button variant="text" onClick={() => void privy.logout()}>
-                Sign out of Privy
-              </Button>
-            </Stack>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <Typography sx={{ fontWeight: 700, mb: 1 }}>Balance</Typography>
-            <Stack spacing={1}>
-              <Detail label="USDC" value={formatToken(usdcDisplay)} />
-              <Detail label="ETH (gas)" value={ethDisplay == null ? '—' : formatToken(ethDisplay)} />
-              <Detail label="Rheza account" value={registered ? 'Linked' : 'Not linked'} />
-            </Stack>
-          </CardContent>
-        </Card>
-      </Stack>
-    </Box>
+            ) : null}
+          </Stack>
+        </Stack>
+      </Box>
+
+      {ethDisplay != null && Number(ethDisplay) === 0 ? (
+        <Alert severity="info">
+          This address needs a little ETH for gas on {network} before a USDC transfer can confirm.
+          {faucet ? ' Use a public Sepolia faucet, then return here.' : ''}
+        </Alert>
+      ) : null}
+      {!registered && canMoveMoney ? (
+        <Alert
+          severity="info"
+          action={
+            <Button color="inherit" size="small" disabled={busy} onClick={() => void registerConnected()}>
+              {busy ? 'Registering…' : 'Register'}
+            </Button>
+          }
+        >
+          Privy wallet {shortAddress(privy.address, 6)} is not on this Rheza account yet.
+        </Alert>
+      ) : null}
+
+      <Card sx={{ minWidth: 0 }}>
+        <CardContent sx={{ minWidth: 0 }}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' },
+              gap: { xs: 3, md: 0 },
+              alignItems: 'stretch',
+            }}
+          >
+            <Box
+              sx={{
+                minWidth: 0,
+                pr: { md: 3 },
+                pb: { xs: 3, md: 0 },
+                borderRight: { md: '1px solid' },
+                borderBottom: { xs: '1px solid', md: 'none' },
+                borderColor: 'divider',
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <Typography sx={{ fontWeight: 700 }}>Send</Typography>
+              <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 0.5, mb: 2 }}>
+                ERC-20 transfer from this wallet on {network}. Keys stay with you.
+              </Typography>
+              {registered ? (
+                <Stack spacing={1.5} sx={{ minWidth: 0, flex: 1 }}>
+                  <TextField
+                    fullWidth
+                    label="Destination"
+                    placeholder="0x…"
+                    value={toAddress}
+                    onChange={(event) => setToAddress(event.target.value)}
+                    sx={{ minWidth: 0, '& .MuiInputBase-root': { minWidth: 0 } }}
+                  />
+                  <TextField
+                    fullWidth
+                    label="Amount (USDC)"
+                    placeholder="1.00"
+                    value={amount}
+                    onChange={(event) => setAmount(event.target.value)}
+                    sx={{ minWidth: 0, '& .MuiInputBase-root': { minWidth: 0 } }}
+                  />
+                  <Button
+                    variant="contained"
+                    disabled={busy || !canMoveMoney || !toAddress.trim() || !amount.trim()}
+                    onClick={() => setConfirmSend(true)}
+                    sx={{ mt: 'auto', alignSelf: { xs: 'stretch', sm: 'flex-start' } }}
+                  >
+                    {busy ? 'Sending…' : 'Send USDC'}
+                  </Button>
+                  <ConfirmMoneyDialog
+                    open={confirmSend}
+                    busy={busy}
+                    confirmLabel="Send USDC"
+                    rows={[
+                      { label: 'Asset', value: 'USDC' },
+                      { label: 'Network', value: network },
+                      { label: 'Amount', value: amount },
+                      { label: 'Destination', value: toAddress },
+                    ]}
+                    onClose={() => setConfirmSend(false)}
+                    onConfirm={() => {
+                      setConfirmSend(false);
+                      void onSend();
+                    }}
+                  />
+                  {txHash ? (
+                    <Alert severity="success">
+                      Sent.{' '}
+                      <MuiLink href={echoExplorerTxUrl(txHash)} target="_blank" rel="noopener noreferrer">
+                        View transaction
+                      </MuiLink>
+                    </Alert>
+                  ) : null}
+                </Stack>
+              ) : (
+                <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+                  Register this wallet on the account to send USDC.
+                </Typography>
+              )}
+            </Box>
+
+            <Box
+              sx={{
+                minWidth: 0,
+                pl: { md: 3 },
+                display: 'flex',
+                flexDirection: 'column',
+              }}
+            >
+              <Typography sx={{ fontWeight: 700 }}>Receive</Typography>
+              <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 0.5, mb: 2 }}>
+                Send only USDC on {network} to this address.
+              </Typography>
+              <Stack spacing={1.5} sx={{ flex: 1 }}>
+                <Box
+                  sx={{
+                    alignSelf: 'flex-start',
+                    p: 1.25,
+                    bgcolor: '#FFFFFF',
+                    borderRadius: 2,
+                    border: '1px solid',
+                    borderColor: 'divider',
+                  }}
+                >
+                  <QRCodeSVG value={privy.address} size={132} />
+                </Box>
+                <CopyField label="Address" value={privy.address} onCopied={() => setCopied(true)} />
+                {copied ? (
+                  <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+                    Copied
+                  </Typography>
+                ) : null}
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mt: 'auto' }}>
+                  <Button
+                    component={MuiLink}
+                    href={echoExplorerAddressUrl(privy.address)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    variant="text"
+                    size="small"
+                    startIcon={<OpenInNewIcon />}
+                  >
+                    Explorer
+                  </Button>
+                  <Button variant="text" size="small" onClick={() => void privy.logout()}>
+                    Sign out
+                  </Button>
+                </Stack>
+              </Stack>
+            </Box>
+          </Box>
+        </CardContent>
+      </Card>
+    </Stack>
   );
 }
 
@@ -542,17 +633,6 @@ function Step({ title, body }: { title: string; body: string }) {
           {body}
         </Typography>
       </Box>
-    </Stack>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <Stack direction="row" justifyContent="space-between" spacing={2}>
-      <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-        {label}
-      </Typography>
-      <Typography sx={{ fontSize: '0.85rem', fontWeight: 650 }}>{value}</Typography>
     </Stack>
   );
 }

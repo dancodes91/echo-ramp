@@ -18,7 +18,7 @@ import {
 } from 'viem';
 
 import type { ChainTransaction } from '../types/index.js';
-import { requireRpcUrl } from '../lib/chains.js';
+import { requireRpcUrl, toViemChain } from '../lib/chains.js';
 
 export type EvmTransferObservation =
   | {
@@ -48,7 +48,10 @@ export interface EvmReceiptReader {
 }
 
 function readerForChain(chain: string): EvmReceiptReader {
-  const client = createPublicClient({ transport: http(requireRpcUrl(chain)) });
+  const client = createPublicClient({
+    chain: toViemChain(chain),
+    transport: http(requireRpcUrl(chain)),
+  });
   return {
     async getTransactionReceipt(hash) {
       try {

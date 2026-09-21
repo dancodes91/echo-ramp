@@ -55,6 +55,7 @@ export function MoneyHero({
   subtitle,
   actions,
   icon,
+  badge,
 }: {
   label: string;
   amount: string | null | undefined;
@@ -62,6 +63,8 @@ export function MoneyHero({
   subtitle?: string;
   actions?: ReactNode;
   icon?: ReactNode;
+  /** Status chip next to the label — not mixed with action buttons. */
+  badge?: ReactNode;
 }) {
   return (
     <Box
@@ -75,11 +78,19 @@ export function MoneyHero({
         bgcolor: 'background.paper',
       }}
     >
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        alignItems="center"
+        flexWrap="wrap"
+        useFlexGap
+        sx={{ mb: 1, minWidth: 0 }}
+      >
         {icon}
         <Typography color="text.secondary" sx={{ fontSize: '0.85rem', fontWeight: 600 }}>
           {label}
         </Typography>
+        {badge}
       </Stack>
       <Typography
         variant="h4"
@@ -98,7 +109,14 @@ export function MoneyHero({
         </Typography>
       ) : null}
       {actions ? (
-        <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 2 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          flexWrap="wrap"
+          useFlexGap
+          alignItems="center"
+          sx={{ mt: 2, minWidth: 0 }}
+        >
           {actions}
         </Stack>
       ) : null}

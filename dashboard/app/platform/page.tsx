@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
 import { ActivityList } from '@/components/native/ActivityList';
+import { TokenWithChainIcon } from '@/components/native/CryptoIcons';
 import { MoneyHero, formatMoney } from '@/components/native/MoneyHero';
 import { MetricTile, QuickActions, ReadinessMeter } from '@/components/native/PaymentHome';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
@@ -27,6 +28,7 @@ import {
   useSettlementDestination,
 } from '@/lib/query/hooks';
 import { preferAccountWallet, isEvmChain } from '@/lib/wallets';
+import { echoCaip2 } from '@/lib/privy';
 
 export default function PlatformHomePage() {
   const { activeAccount, session, canMoveMoney } = usePlatform();
@@ -137,6 +139,14 @@ export default function PlatformHomePage() {
           label={wallet ? `Wallet · ${shortAddress(wallet.address, 6)}` : 'Wallet'}
           amount={cryptoAmount}
           currency={usdc?.asset ?? (wallet && isEvmChain(wallet.chain) ? 'USDC' : 'USDC')}
+          icon={
+            <TokenWithChainIcon
+              asset={usdc?.asset ?? 'USDC'}
+              chain={wallet?.chain ?? echoCaip2()}
+              size={28}
+              chainSize={14}
+            />
+          }
           subtitle={
             wallet
               ? `${isEvmChain(wallet.chain) ? 'USDC on Base' : wallet.chain}`
