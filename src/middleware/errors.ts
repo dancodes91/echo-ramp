@@ -59,12 +59,23 @@ export function registerErrorHandler(app: FastifyInstance): void {
       });
     }
 
+    const statusCode = (error as FastifyError).statusCode;
+    if (statusCode === 429) {
+      return sendProblem(reply, {
+        code: 'rate_limit_exceeded',
+        title: 'Too Many Requests',
+        status: 429,
+        detail: error.message || 'Rate limit exceeded',
+        instance,
+      });
+    }
+
     request.log.error({ err: error }, 'Unhandled error');
 
     return sendProblem(reply, {
       code: 'internal_error',
       title: 'Internal Server Error',
-      status: 500,
+      status: statusCode && statusCode >= 400 && statusCode < 600 ? statusCode : 500,
       detail:
         process.env.NODE_ENV === 'production'
           ? 'An unexpected error occurred'

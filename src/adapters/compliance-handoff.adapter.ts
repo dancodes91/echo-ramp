@@ -8,7 +8,6 @@ import {
   ComplianceHandoffAdapter,
   ComplianceSubmissionResult,
   isBusinessCompliancePack,
-  NOT_IMPLEMENTED,
 } from './adapter.types.js';
 import { getLydiamHttpClient } from './lydiam/lydiam-http.client.js';
 import { mapLydiamSubmissionStatus, toLydiamBusinessCompliancePack, toLydiamCompliancePack } from './lydiam/lydiam-pack.mapper.js';
@@ -72,14 +71,10 @@ class LydiamComplianceLiveAdapter implements ComplianceHandoffAdapter {
 }
 
 function createComplianceAdapter(): ComplianceHandoffAdapter {
+  // Live only when Lydiam is enabled + credentialed (useLydiamLiveHttp asserts).
+  // Thin-core sandbox (Privy only) must boot without Lydiam — use the stub.
   if (useLydiamLiveHttp()) {
     return new LydiamComplianceLiveAdapter();
-  }
-  if (config.NODE_ENV === 'test' || config.ADAPTER_MODE === 'stub') {
-    return new LydiamComplianceStubAdapter();
-  }
-  if (!config.LYDIAM_API_BASE_URL) {
-    throw new AdapterError(NOT_IMPLEMENTED, 'lydiam', 'missing_base_url');
   }
   return new LydiamComplianceStubAdapter();
 }

@@ -138,14 +138,10 @@ class LydiamRoutingLiveAdapter implements RoutingAdapter {
 }
 
 function createLydiamRoutingDelegate(): RoutingAdapter {
+  // Live only when Lydiam is enabled + credentialed (useLydiamLiveHttp asserts).
+  // Thin-core sandbox (Privy only) must boot without Lydiam — use the stub.
   if (useLydiamLiveHttp()) {
     return new LydiamRoutingLiveAdapter();
-  }
-  if (config.NODE_ENV === 'test' || config.ADAPTER_MODE === 'stub') {
-    return new LydiamRoutingStubAdapter();
-  }
-  if (!config.LYDIAM_API_BASE_URL) {
-    throw new AdapterError(NOT_IMPLEMENTED, 'lydiam', 'missing_base_url');
   }
   return new LydiamRoutingStubAdapter();
 }

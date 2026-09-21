@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -62,9 +63,12 @@ async function exchangePrivySession(privyAccessToken: string): Promise<string> {
     token?: string;
     detail?: string;
     message?: string;
+    error?: { message?: string };
   };
   if (!response.ok || !body.token) {
-    throw new Error(body.detail ?? body.message ?? `Platform login failed (${response.status})`);
+    const detail =
+      body.detail ?? body.message ?? body.error?.message ?? `Platform login failed (${response.status})`;
+    throw new Error(detail);
   }
   return body.token;
 }
@@ -105,12 +109,15 @@ function PlatformLoginScreen({
 }
 
 function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
-  const privy = usePrivy();
+  const { ready, authenticated, getAccessToken, login, logout } = usePrivy();
   const [token, setToken] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
   const [session, setSession] = useState<PlatformSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+  /** Stops retry storms after a failed exchange (e.g. rate limit). */
+  const blockedRef = useRef(false);
 
   const persistToken = useCallback((next: string) => {
     sessionStorage.setItem(STORAGE_TOKEN, next);
@@ -124,27 +131,35 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
     setSession(null);
   }, []);
 
-  const loadWithToken = useCallback(async (platformToken: string) => {
-    const [accountResult, sessionResult] = await Promise.all([
-      listPlatformAccounts(platformToken),
-      getPlatformSession(platformToken),
-    ]);
-    persistToken(platformToken);
-    setAccounts(accountResult.accounts);
-    setSession(sessionResult);
-  }, [persistToken]);
+  const loadWithToken = useCallback(
+    async (platformToken: string) => {
+      const [accountResult, sessionResult] = await Promise.all([
+        listPlatformAccounts(platformToken),
+        getPlatformSession(platformToken),
+      ]);
+      persistToken(platformToken);
+      setAccounts(accountResult.accounts);
+      setSession(sessionResult);
+    },
+    [persistToken],
+  );
 
   const refresh = useCallback(async () => {
-    if (!privy.ready) {
+    if (!ready) {
       return;
     }
-    if (!privy.authenticated) {
+    if (!authenticated) {
+      blockedRef.current = false;
       clearToken();
       setLoading(false);
       setError(null);
       return;
     }
+    if (blockedRef.current || inFlightRef.current) {
+      return;
+    }
 
+    inFlightRef.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -158,19 +173,22 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const privyToken = await privy.getAccessToken();
+      const privyToken = await getAccessToken();
       if (!privyToken) {
         throw new Error('Privy did not return an access token');
       }
       const platformToken = await exchangePrivySession(privyToken);
       await loadWithToken(platformToken);
     } catch (err) {
+      // Keep Privy session; do not clear and re-exchange in a loop.
+      blockedRef.current = true;
       clearToken();
       setError(err instanceof Error ? err.message : 'Failed to load platform session');
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
-  }, [clearToken, loadWithToken, privy]);
+  }, [authenticated, clearToken, getAccessToken, loadWithToken, ready]);
 
   useEffect(() => {
     void refresh();
@@ -188,21 +206,51 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    blockedRef.current = false;
     clearToken();
-    await privy.logout();
-  }, [clearToken, privy]);
+    await logout();
+  }, [clearToken, logout]);
+
+  const retry = useCallback(() => {
+    blockedRef.current = false;
+    void refresh();
+  }, [refresh]);
 
   const activeAccount = useMemo(
     () => accounts.find((account) => account.active) ?? accounts[0] ?? null,
     [accounts],
   );
 
-  if (!privy.ready) {
+  if (!ready) {
     return <PageSkeleton />;
   }
 
-  if (!privy.authenticated) {
-    return <PlatformLoginScreen onLogin={() => void privy.login()} error={error} />;
+  if (!authenticated) {
+    return <PlatformLoginScreen onLogin={() => void login()} error={error} />;
+  }
+
+  if (error && !token) {
+    return (
+      <Box
+        sx={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          px: 2,
+        }}
+      >
+        <Stack spacing={2} sx={{ maxWidth: 440, width: '100%' }}>
+          <Alert severity="error">{error}</Alert>
+          <Button variant="contained" onClick={() => void retry()}>
+            Try again
+          </Button>
+          <Button variant="text" onClick={() => void signOut()}>
+            Sign out
+          </Button>
+        </Stack>
+      </Box>
+    );
   }
 
   if (loading && !token) {
@@ -232,7 +280,15 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
 export function PlatformProvider({ children }: { children: ReactNode }) {
   if (!isPrivyConfigured()) {
     return (
-      <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2 }}>
+      <Box
+        sx={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          px: 2,
+        }}
+      >
         <NotConfiguredState
           title="Wallet login is not configured"
           description="Set NEXT_PUBLIC_PRIVY_APP_ID (and matching server Privy credentials) to sign in to /platform. Demo /v1/dev/sessions is stub-only."
