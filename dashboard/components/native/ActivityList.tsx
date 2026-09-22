@@ -1,5 +1,12 @@
 'use client';
 
+import {
+  AccountBalanceWallet,
+  Payments,
+  ReceiptLong,
+  SwapHoriz,
+  SouthWest,
+} from '@mui/icons-material';
 import { Box, Stack, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 
@@ -7,6 +14,23 @@ import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import type { PlatformActivityItem } from '@/lib/platformApi';
 
 import { EmptyState } from './MoneyHero';
+
+function KindIcon({ kind }: { kind: PlatformActivityItem['kind'] }) {
+  const sx = { fontSize: 18, color: 'text.secondary' };
+  if (kind === 'wallet' || kind === 'wallet_action') {
+    return <AccountBalanceWallet sx={sx} />;
+  }
+  if (kind === 'rail_order' || kind === 'order') {
+    return <Payments sx={sx} />;
+  }
+  if (kind === 'transfer') {
+    return <SwapHoriz sx={sx} />;
+  }
+  if (kind === 'bank_link') {
+    return <SouthWest sx={sx} />;
+  }
+  return <ReceiptLong sx={sx} />;
+}
 
 export function ActivityList({
   items,
@@ -31,7 +55,7 @@ export function ActivityList({
   }
 
   return (
-    <Stack spacing={1}>
+    <Stack spacing={0.75}>
       {items.map((item) => (
         <Box
           key={item.id}
@@ -42,8 +66,9 @@ export function ActivityList({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            px: 2,
-            py: 1.5,
+            gap: 1.5,
+            px: 2.5,
+            py: 2,
             borderRadius: 2,
             bgcolor: 'background.paperElevation',
             border: 'none',
@@ -57,21 +82,38 @@ export function ActivityList({
               : undefined,
           }}
         >
-          <Box sx={{ minWidth: 0, pr: 1 }}>
-            <Typography sx={{ fontWeight: 700 }}>{item.title}</Typography>
-            <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-              {new Date(item.created_at).toLocaleString()}
-              {item.kind !== 'transfer' ? ` · ${item.kind.replace(/_/g, ' ')}` : ''}
-            </Typography>
-          </Box>
-          <Stack direction="row" spacing={1} alignItems="center" flexShrink={0}>
+          <Stack direction="row" spacing={1.25} alignItems="center" sx={{ minWidth: 0, flex: 1 }}>
+            <Box
+              sx={{
+                width: 36,
+                height: 36,
+                borderRadius: 1.5,
+                bgcolor: 'background.paper',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <KindIcon kind={item.kind} />
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>{item.title}</Typography>
+              <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+                {new Date(item.created_at).toLocaleString()}
+                {item.kind !== 'transfer' ? ` · ${item.kind.replace(/_/g, ' ')}` : ''}
+              </Typography>
+            </Box>
+          </Stack>
+          <Stack direction="row" spacing={1.25} alignItems="center" flexShrink={0}>
             {item.amount ? (
               <Typography
                 sx={{
-                  fontFamily: 'ui-monospace, monospace',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                   fontVariantNumeric: 'tabular-nums',
                   textAlign: 'right',
                   minWidth: 96,
+                  fontWeight: 650,
                 }}
               >
                 {item.direction === 'out' ? '−' : item.direction === 'in' ? '+' : ''}

@@ -1,9 +1,11 @@
 'use client';
 
-import { Alert, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { Callout } from '@/components/native/Callout';
+import { CatalogCard } from '@/components/native/CatalogCard';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
@@ -41,12 +43,6 @@ export default function ConnectionsPage() {
         subtitle="Each provider and capability stands alone. A pending rail never disables a working one."
       />
       <PendingBusinessPanel />
-      <TextField
-        label="Email for OnMeta KYC"
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
-        helperText="Required only when opening the OnMeta verification connection"
-      />
       <QueryState
         isPending={connectionsQuery.isPending}
         isError={connectionsQuery.isError}
@@ -56,27 +52,44 @@ export default function ConnectionsPage() {
         emptyTitle="No connections listed"
         emptyDescription="The hub catalog should always list rails. Retry if this is empty."
       >
-        {connections.map((connection) => (
-          <Card key={`${connection.provider}:${connection.capability}`}>
-            <CardContent>
-              <Stack spacing={1}>
-                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                  <Typography variant="h6">
-                    {connection.display_name} · {connection.capability.replaceAll('_', ' ')}
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+            gap: 2,
+          }}
+        >
+          {connections.map((connection) => (
+            <CatalogCard
+              key={`${connection.provider}:${connection.capability}`}
+              preview={
+                <LiveStatusChip status={connection.status} />
+              }
+              title={`${connection.display_name} · ${connection.capability.replaceAll('_', ' ')}`}
+              body={connection.description}
+              meta={
+                <Stack spacing={0.5}>
+                  <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                    {connection.region} · fee {connection.fee_band}
                   </Typography>
-                  <LiveStatusChip status={connection.status} />
+                  {connection.outstanding_requirements.length > 0 ? (
+                    <Callout tone="info">{connection.outstanding_requirements.join(' · ')}</Callout>
+                  ) : null}
+                  {connection.provider === 'onmeta' ? (
+                    <TextField
+                      label="Email for OnMeta KYC"
+                      type="email"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      helperText="Required when opening the OnMeta verification connection"
+                    />
+                  ) : null}
                 </Stack>
-                <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-                  {connection.region} · fee {connection.fee_band}
-                </Typography>
-                <Typography sx={{ fontSize: '0.9rem' }}>{connection.description}</Typography>
-                {connection.outstanding_requirements.length > 0 ? (
-                  <Alert severity="info">{connection.outstanding_requirements.join(' · ')}</Alert>
-                ) : null}
+              }
+              action={
                 <Stack direction="row" spacing={1}>
                   <Button
-                    size="small"
-                    variant="outlined"
+                    variant="contained"
                     disabled={
                       openConnection.isPending || !canMoveMoney || connection.status === 'coming_soon'
                     }
@@ -84,14 +97,14 @@ export default function ConnectionsPage() {
                   >
                     Open
                   </Button>
-                  <Button size="small" component={Link} href={connection.href}>
+                  <Button variant="text" component={Link} href={connection.href}>
                     Continue
                   </Button>
                 </Stack>
-              </Stack>
-            </CardContent>
-          </Card>
-        ))}
+              }
+            />
+          ))}
+        </Box>
       </QueryState>
     </Stack>
   );

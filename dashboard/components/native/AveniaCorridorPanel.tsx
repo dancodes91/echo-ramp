@@ -7,17 +7,21 @@ import {
   CircularProgress,
   Stack,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
 import { useEffect, useState } from 'react';
 
+import { Callout } from '@/components/native/Callout';
+import { DirectionTabs } from '@/components/native/DirectionTabs';
+import { QuoteCard, quoteExpired } from '@/components/native/QuoteCard';
 import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
+import { readLastUsed, writeLastUsed } from '@/lib/lastUsed';
+import { permitNonce, splitEip2612Signature } from '@/lib/permit';
+import { isPrivyConfigured, useEchoPrivyWallet } from '@/lib/privy';
 import {
   createAveniaOrder,
   getAveniaKyc,
@@ -31,16 +35,7 @@ import {
   type PlatformRailQuote,
 } from '@/lib/platformApi';
 
-const STUB_PERMIT = {
-  r: '0x1111111111111111111111111111111111111111111111111111111111111111',
-  s: '0x2222222222222222222222222222222222222222222222222222222222222222',
-  v: 27,
-  nonce: 0,
-};
-
-function secondsLeft(expiresAt: string) {
-  return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
-}
+const LAST_KEY = 'avenia';
 
 export function AveniaCorridorPanel({
   fixedDirection,
@@ -50,21 +45,44 @@ export function AveniaCorridorPanel({
   onOrder?: (order: PlatformRailOrder) => void;
 } = {}) {
   const { token, activeAccount, canMoveMoney } = usePlatform();
+  const privy = useEchoPrivyWallet();
   const [direction, setDirection] = useState<'onramp' | 'offramp'>(fixedDirection ?? 'onramp');
-  const [amount, setAmount] = useState('110');
+  const [amount, setAmount] = useState('');
   const [pixKey, setPixKey] = useState('');
   const [importToken, setImportToken] = useState('');
   const [kyc, setKyc] = useState<PlatformAveniaKyc | null>(null);
   const [pixInfo, setPixInfo] = useState<PlatformAveniaPixInfo | null>(null);
   const [quote, setQuote] = useState<PlatformRailQuote | null>(null);
   const [order, setOrder] = useState<PlatformRailOrder | null>(null);
-  const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   const accountId = activeAccount?.account_id ?? null;
   const locked = !canMoveMoney;
+  const kycStatus = kyc?.status?.toLowerCase() ?? 'not_started';
+  const kycApproved = kycStatus === 'approved';
+  const expired = quoteExpired(quote);
+
+  useEffect(() => {
+    if (!accountId) {
+      return;
+    }
+    const saved = readLastUsed(accountId, LAST_KEY, { amount: '', pixKey: '' });
+    if (saved.amount) {
+      setAmount(saved.amount);
+    }
+    setPixKey(saved.pixKey);
+    setHydrated(true);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    writeLastUsed(accountId, LAST_KEY, { amount, pixKey });
+  }, [accountId, amount, pixKey, hydrated]);
 
   useEffect(() => {
     if (!token || !accountId) {
@@ -75,17 +93,6 @@ export function AveniaCorridorPanel({
       .catch(() => setKyc(null));
   }, [token, accountId]);
 
-  useEffect(() => {
-    if (!quote) {
-      setRemaining(null);
-      return;
-    }
-    const tick = () => setRemaining(secondsLeft(quote.expires_at));
-    tick();
-    const id = window.setInterval(tick, 250);
-    return () => window.clearInterval(id);
-  }, [quote]);
-
   const onStartKyc = async () => {
     if (!token || !accountId) {
       return;
@@ -93,7 +100,11 @@ export function AveniaCorridorPanel({
     setBusy(true);
     setError(null);
     try {
-      setKyc(await startAveniaKyc(token, accountId));
+      const next = await startAveniaKyc(token, accountId);
+      setKyc(next);
+      if (next.hosted_url) {
+        window.open(next.hosted_url, '_blank', 'noopener,noreferrer');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'KYC start failed');
     } finally {
@@ -131,6 +142,7 @@ export function AveniaCorridorPanel({
         }),
       );
     } catch (err) {
+      setQuote(null);
       setError(err instanceof Error ? err.message : 'Quote failed');
     } finally {
       setBusy(false);
@@ -159,18 +171,34 @@ export function AveniaCorridorPanel({
     setBusy(true);
     setError(null);
     try {
-      const deadline = quote.permit?.deadline ?? Math.floor(Date.now() / 1000) + 600;
+      let permit:
+        | { r: string; s: string; v: number; nonce: number; deadline: number }
+        | undefined;
+      if (direction === 'offramp') {
+        const typedData = quote.permit?.typed_data;
+        if (!typedData) {
+          throw new Error(
+            'Avenia cash-out needs a live EIP-2612 permit from this quote. Request a new quote and sign it with your wallet.',
+          );
+        }
+        if (!isPrivyConfigured() || !privy.authenticated) {
+          throw new Error('Sign in with Privy to approve the USDC permit for this cash-out.');
+        }
+        const result = await privy.signTypedData(typedData as never);
+        const signature =
+          typeof result === 'string' ? result : String((result as { signature?: string }).signature ?? '');
+        const split = splitEip2612Signature(signature);
+        permit = {
+          ...split,
+          nonce: permitNonce(typedData),
+          deadline: quote.permit?.deadline ?? Math.floor(Date.now() / 1000) + 600,
+        };
+      }
       const next = await createAveniaOrder(token, accountId, {
         quote_id: quote.id,
         idempotency_key: crypto.randomUUID(),
         pix_key: direction === 'offramp' ? pixKey.trim() : undefined,
-        permit:
-          direction === 'offramp'
-            ? {
-                ...STUB_PERMIT,
-                deadline,
-              }
-            : undefined,
+        permit,
       });
       setOrder(next);
       onOrder?.(next);
@@ -181,56 +209,65 @@ export function AveniaCorridorPanel({
     }
   };
 
-  const quoteExpired = remaining === 0;
-
   return (
     <Stack spacing={2}>
-      <Alert severity="info">
-        Avenia is the Brazil PIX corridor. Settlement is USDC on Base. Quotes last 15 seconds.
-        Rheza does not auto-pick a rail.
-      </Alert>
+      <Callout tone="info" title="Avenia · Brazil PIX">
+        Quotes last 15 seconds. Settlement is USDC on Base. Cash-out signs an EIP-2612 permit from
+        your Privy wallet.
+      </Callout>
 
       <Typography sx={{ fontWeight: 700 }}>Avenia KYC</Typography>
-      <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-        Status · {kyc?.status ?? 'not_started'}
-        {kyc?.sub_account_id ? ` · subaccount ${kyc.sub_account_id.slice(0, 8)}…` : ''}
-      </Typography>
-      {kyc?.hosted_url ? (
-        <Typography sx={{ fontSize: '0.9rem' }}>
-          Continue verification at {kyc.hosted_url}
-        </Typography>
-      ) : null}
-      {kyc?.rejection_reason ? <Alert severity="warning">{kyc.rejection_reason}</Alert> : null}
-      <Stack direction="row" spacing={1} flexWrap="wrap">
-        <Button variant="outlined" onClick={() => void onStartKyc()} disabled={busy || locked}>
-          Start KYC
-        </Button>
-      </Stack>
-      <TextField
-        label="Sumsub import token"
-        value={importToken}
-        onChange={(event) => setImportToken(event.target.value)}
-      />
-      <Button variant="text" onClick={() => void onImportKyc()} disabled={busy || locked || !importToken.trim()}>
-        Import Sumsub token
-      </Button>
+      {kycApproved ? (
+        <Callout tone="success" title="Ready">
+          Level 1 is approved. You can quote PIX tickets.
+        </Callout>
+      ) : (
+        <Stack spacing={1.25}>
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+            Status · {kyc?.status ?? 'not_started'}
+            {kyc?.sub_account_id ? ` · subaccount ${kyc.sub_account_id.slice(0, 8)}…` : ''}
+          </Typography>
+          {kyc?.rejection_reason ? <Alert severity="warning">{kyc.rejection_reason}</Alert> : null}
+          {kyc?.hosted_url ? (
+            <Button
+              variant="contained"
+              component="a"
+              href={kyc.hosted_url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Continue hosted KYC
+            </Button>
+          ) : (
+            <Button variant="contained" onClick={() => void onStartKyc()} disabled={busy || locked}>
+              Start KYC
+            </Button>
+          )}
+          <TextField
+            label="Optional Sumsub import token"
+            value={importToken}
+            onChange={(event) => setImportToken(event.target.value)}
+          />
+          <Button
+            variant="text"
+            onClick={() => void onImportKyc()}
+            disabled={busy || locked || !importToken.trim()}
+            sx={{ alignSelf: 'flex-start' }}
+          >
+            Import Sumsub token
+          </Button>
+        </Stack>
+      )}
 
       {!fixedDirection ? (
-        <ToggleButtonGroup
-          exclusive
+        <DirectionTabs
           value={direction}
-          onChange={(_, value: 'onramp' | 'offramp' | null) => {
-            if (value) {
-              setDirection(value);
-              setQuote(null);
-              setOrder(null);
-              setAmount(value === 'onramp' ? '110' : '20');
-            }
+          onChange={(value) => {
+            setDirection(value);
+            setQuote(null);
+            setOrder(null);
           }}
-        >
-          <ToggleButton value="onramp">Add money</ToggleButton>
-          <ToggleButton value="offramp">Cash out</ToggleButton>
-        </ToggleButtonGroup>
+        />
       ) : null}
 
       <Typography sx={{ fontWeight: 700 }}>Payment details</Typography>
@@ -251,13 +288,19 @@ export function AveniaCorridorPanel({
             label="PIX key"
             value={pixKey}
             onChange={(event) => setPixKey(event.target.value)}
+            placeholder="CPF, email, phone, or EVP"
           />
         ) : null}
       </Box>
 
       {direction === 'offramp' ? (
-        <>
-          <Button variant="text" onClick={() => void onLookupPix()} disabled={busy || locked || !pixKey.trim()}>
+        <Stack spacing={1}>
+          <Button
+            variant="text"
+            onClick={() => void onLookupPix()}
+            disabled={busy || locked || !pixKey.trim()}
+            sx={{ alignSelf: 'flex-start' }}
+          >
             Look up PIX
           </Button>
           {pixInfo ? (
@@ -265,20 +308,30 @@ export function AveniaCorridorPanel({
               {pixInfo.name ?? 'Unknown'} · {pixInfo.bank_name ?? 'bank'} · {pixInfo.tax_id ?? ''}
             </Typography>
           ) : null}
-          <Alert severity="info">
-            Stub mode sends a dummy EIP-2612 permit. Live tickets need a wallet signature against
-            the quoted typed data.
-          </Alert>
-        </>
+          {!privy.authenticated && isPrivyConfigured() ? (
+            <Callout
+              tone="warning"
+              title="Wallet signature required"
+              action={
+                <Button variant="outlined" onClick={() => void privy.login()}>
+                  Sign in
+                </Button>
+              }
+            >
+              Cash-out asks your Privy wallet to sign the permit from this quote. Dummy permits are
+              never sent.
+            </Callout>
+          ) : (
+            <Callout tone="info">
+              Create order will ask your wallet to sign the quoted permit. Dummy permits are never
+              sent.
+            </Callout>
+          )}
+        </Stack>
       ) : null}
 
       {error ? <Alert severity="error">{error}</Alert> : null}
-      {quote ? (
-        <Alert severity={quoteExpired ? 'warning' : 'success'}>
-          {quote.fiat_amount} {quote.fiat_currency} ↔ {quote.crypto_amount} {quote.asset}.{' '}
-          {quoteExpired ? 'Quote expired — request a new one.' : `Expires in ${remaining ?? 15}s.`}
-        </Alert>
-      ) : null}
+      {quote ? <QuoteCard quote={quote} /> : null}
       {order ? <RailOrderReceipt order={order} /> : null}
 
       <Stack spacing={1.5}>
@@ -288,7 +341,13 @@ export function AveniaCorridorPanel({
         <Button
           variant="contained"
           onClick={() => setConfirmOpen(true)}
-          disabled={busy || locked || !quote || quoteExpired || (direction === 'offramp' && !pixKey.trim())}
+          disabled={
+            busy ||
+            locked ||
+            !quote ||
+            expired ||
+            (direction === 'offramp' && !pixKey.trim())
+          }
         >
           Create order
         </Button>

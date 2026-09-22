@@ -57,7 +57,7 @@ describe('w2w-transfer-ui gating', () => {
     ).toBe(true);
   });
 
-  it('prefills DEMO hash only for stub demos without Palisade', () => {
+  it('never prefills a stub transaction hash', () => {
     const randomTxHash = vi.fn(() => 'DEMOAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
     expect(
       initialW2wTxHashPrefill({
@@ -66,14 +66,13 @@ describe('w2w-transfer-ui gating', () => {
         randomTxHash,
       }),
     ).toBe('');
-    expect(randomTxHash).not.toHaveBeenCalled();
-
     expect(
       initialW2wTxHashPrefill({
         demoSession: true,
         palisadeConfigured: false,
         randomTxHash,
       }),
-    ).toBe('DEMOAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+    ).toBe('');
+    expect(randomTxHash).not.toHaveBeenCalled();
   });
 });

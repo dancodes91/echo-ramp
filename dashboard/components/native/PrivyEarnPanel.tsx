@@ -1,11 +1,13 @@
 'use client';
 
-import { Alert, Button, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Button, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { Callout } from '@/components/native/Callout';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { NotConfiguredState } from '@/components/system/NotConfiguredState';
 import { QueryState } from '@/components/system/QueryState';
 import { useToast } from '@/components/system/ToastProvider';
@@ -42,6 +44,7 @@ export function PrivyEarnPanel() {
   const [vaultId, setVaultId] = useState<string>('');
   const [amount, setAmount] = useState('25.00');
   const [busy, setBusy] = useState(false);
+  const [confirmKind, setConfirmKind] = useState<'deposit' | 'withdraw' | 'claim' | null>(null);
 
   const vaults = vaultsQuery.data?.vaults ?? [];
   const positions = positionsQuery.data?.positions ?? [];
@@ -51,8 +54,8 @@ export function PrivyEarnPanel() {
   if (!isPrivyConfigured()) {
     return (
       <NotConfiguredState
-        title="Earn is not configured"
-        description="Set NEXT_PUBLIC_PRIVY_APP_ID to use Earn from this wallet. Rheza does not invent a yield figure."
+        title="Earn is not available"
+        description="Yield vaults are not enabled in this environment."
       />
     );
   }
@@ -151,15 +154,15 @@ export function PrivyEarnPanel() {
           </TextField>
         ) : null}
         {vault ? (
-          <Alert severity="info">
-            {vault.name} · {vault.protocol} · {apyLabel(vault.apy_bps)} observed{' '}
+          <Callout tone="info" title={vault.name}>
+            {vault.protocol} · {apyLabel(vault.apy_bps)} observed{' '}
             {new Date(vault.apy_observed_at).toLocaleString()}
             {vault.available_liquidity_usd
               ? ` · ${vault.available_liquidity_usd} USD withdrawable liquidity`
               : ''}
-          </Alert>
+          </Callout>
         ) : (
-          <Alert severity="warning">No Earn vault is configured for this environment.</Alert>
+          <Callout tone="warning">No Earn vault is configured for this environment.</Callout>
         )}
         {position ? (
           <Typography>
@@ -173,22 +176,48 @@ export function PrivyEarnPanel() {
         <Stack direction="row" spacing={1} flexWrap="wrap">
           <Button
             variant="contained"
-            onClick={() => void submit('deposit')}
+            onClick={() => setConfirmKind('deposit')}
             disabled={busy || !canMoveMoney || !vault || !isValidAmount(amount)}
           >
             {busy ? <CircularProgress size={18} /> : 'Deposit'}
           </Button>
           <Button
             variant="outlined"
-            onClick={() => void submit('withdraw')}
+            onClick={() => setConfirmKind('withdraw')}
             disabled={busy || !canMoveMoney || !vault || !isValidAmount(amount)}
           >
             Withdraw
           </Button>
-          <Button variant="text" onClick={() => void onClaim()} disabled={busy || !canMoveMoney || !vault}>
+          <Button variant="text" onClick={() => setConfirmKind('claim')} disabled={busy || !canMoveMoney || !vault}>
             Claim incentives
           </Button>
         </Stack>
+        <ConfirmMoneyDialog
+          open={Boolean(confirmKind)}
+          busy={busy}
+          confirmLabel={
+            confirmKind === 'withdraw' ? 'Withdraw' : confirmKind === 'claim' ? 'Claim' : 'Deposit'
+          }
+          rows={
+            confirmKind === 'claim'
+              ? [{ label: 'Vault', value: vault?.name ?? '—' }]
+              : [
+                  { label: 'Vault', value: vault?.name ?? '—' },
+                  { label: 'Amount', value: `${amount} USDC` },
+                  { label: 'Action', value: confirmKind ?? '—' },
+                ]
+          }
+          onClose={() => setConfirmKind(null)}
+          onConfirm={() => {
+            const kind = confirmKind;
+            setConfirmKind(null);
+            if (kind === 'claim') {
+              void onClaim();
+            } else if (kind) {
+              void submit(kind);
+            }
+          }}
+        />
       </QueryState>
     </Stack>
   );

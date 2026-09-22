@@ -68,7 +68,7 @@ export function AppsShelf({
             <Box
               key={item.href}
               sx={{
-                p: 2,
+                p: 2.25,
                 borderRadius: 2,
                 bgcolor: 'background.paperElevation',
                 display: 'flex',

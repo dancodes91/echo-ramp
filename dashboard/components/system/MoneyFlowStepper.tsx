@@ -2,7 +2,7 @@
 
 import { Step, StepLabel, Stepper } from '@mui/material';
 
-const STEPS = ['Choose rail', 'Review details', 'Confirmed'] as const;
+const STEPS = ['Choose rail', 'Review details', 'Status'] as const;
 
 export function MoneyFlowStepper({ activeStep }: { activeStep: 0 | 1 | 2 }) {
   return (
@@ -14,4 +14,15 @@ export function MoneyFlowStepper({ activeStep }: { activeStep: 0 | 1 | 2 }) {
       ))}
     </Stepper>
   );
+}
+
+export function moneyFlowStepFromOrder(status: string | null | undefined): 0 | 1 | 2 {
+  if (!status) {
+    return 1;
+  }
+  const value = status.toLowerCase();
+  if (['confirmed', 'completed', 'settled', 'failed', 'rejected', 'cancelled', 'canceled', 'expired'].includes(value)) {
+    return 2;
+  }
+  return 2;
 }

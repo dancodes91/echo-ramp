@@ -1,7 +1,8 @@
 'use client';
 
-import { Stack, Typography } from '@mui/material';
+import { Stack, Typography, Box } from '@mui/material';
 import type { ReactNode } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 
 import { ReceiptCard, type ReceiptRow } from '@/components/system/ReceiptCard';
 import { explorerTxUrl } from '@/lib/explorer';
@@ -75,6 +76,9 @@ export function RailOrderReceipt({
   const live = useRailOrder(order.id);
   const current = live.data ?? order;
   const explorer = explorerTxUrl(current.chain, current.refund_tx_hash);
+  const status = current.status.toLowerCase();
+  const failed = ['failed', 'rejected', 'cancelled', 'canceled', 'expired'].includes(status);
+  const done = ['confirmed', 'completed', 'settled'].includes(status);
   const rows: ReceiptRow[] = [
     { label: 'Provider', value: current.provider },
     { label: 'Direction', value: current.direction },
@@ -93,8 +97,29 @@ export function RailOrderReceipt({
     ...railInstructionRows(current),
   ];
 
+  const qrPayload = text(current.instruction.br_code) || text(current.instruction.upi_code);
+
   return (
-    <Stack spacing={1}>
+    <Stack spacing={1.5}>
+      <OrderTimeline created failed={failed} done={done} />
+      {qrPayload ? (
+        <Stack alignItems="flex-start" spacing={1}>
+          <Box
+            sx={{
+              p: 1.25,
+              bgcolor: '#FFFFFF',
+              borderRadius: 2,
+              border: '1px solid',
+              borderColor: 'divider',
+            }}
+          >
+            <QRCodeSVG value={qrPayload} size={148} />
+          </Box>
+          <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+            Scan to pay · copy the reference from the receipt
+          </Typography>
+        </Stack>
+      ) : null}
       <ReceiptCard
         title={`Order ${current.id.slice(0, 8)}…`}
         status={current.status}
@@ -109,6 +134,41 @@ export function RailOrderReceipt({
           ) : null)
         }
       />
+    </Stack>
+  );
+}
+
+function OrderTimeline({
+  created,
+  failed,
+  done,
+}: {
+  created: boolean;
+  failed: boolean;
+  done: boolean;
+}) {
+  const pending = created && !done && !failed;
+  const items = [
+    { label: 'Created', on: created },
+    { label: pending ? 'With provider' : done ? 'Confirmed' : failed ? 'Failed' : 'With provider', on: pending || done || failed },
+    { label: done ? 'Settled' : failed ? 'Stopped' : 'Settlement', on: done || failed },
+  ];
+  return (
+    <Stack direction="row" spacing={1} sx={{ px: 0.5 }}>
+      {items.map((item) => (
+        <Stack key={item.label} spacing={0.5} sx={{ flex: 1, minWidth: 0 }}>
+          <Box
+            sx={{
+              height: 4,
+              borderRadius: 99,
+              bgcolor: item.on ? 'primary.main' : 'divider',
+            }}
+          />
+          <Typography color="text.secondary" sx={{ fontSize: '0.7rem', fontWeight: 650 }}>
+            {item.label}
+          </Typography>
+        </Stack>
+      ))}
     </Stack>
   );
 }

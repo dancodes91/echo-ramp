@@ -1,9 +1,10 @@
 'use client';
 
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import Link from 'next/link';
 import { useState } from 'react';
 
+import { Callout } from '@/components/native/Callout';
 import { AmountField } from '@/components/system/AmountField';
 import { QueryState } from '@/components/system/QueryState';
 import { isValidAmount } from '@/lib/forms/amount';
@@ -30,10 +31,10 @@ export function RailPicker({
 
   return (
     <Stack spacing={2}>
-      <Alert severity="info">
-        You pick the rail. Rheza never auto-routes. A pending or failed connection on one
-        provider does not disable another.
-      </Alert>
+      <Callout tone="info">
+        You pick the rail. Rheza never auto-routes. A pending connection on one provider does not
+        disable another.
+      </Callout>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems="flex-start">
         <Box sx={{ flex: 1, minWidth: 160 }}>
           <AmountField
@@ -85,8 +86,8 @@ export function RailPicker({
                 gridTemplateColumns: { xs: '1fr', md: '1.4fr 1fr 1fr auto' },
                 gap: 1.5,
                 alignItems: 'center',
-                p: 2,
-                borderRadius: 2.5,
+                p: 2.5,
+                borderRadius: 1,
                 border: '1px solid',
                 borderColor: 'divider',
                 bgcolor: 'background.paperElevation',

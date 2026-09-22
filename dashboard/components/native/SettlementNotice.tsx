@@ -1,7 +1,6 @@
 'use client';
 
-import { Alert, Stack, Typography } from '@mui/material';
-
+import { Callout } from '@/components/native/Callout';
 import { usePlatformWallets, useSettlementDestination } from '@/lib/query/hooks';
 
 function truncateAddress(address: string): string {
@@ -19,41 +18,36 @@ export function SettlementNotice({ direction }: { direction: 'onramp' | 'offramp
 
   if (direction === 'offramp') {
     return (
-      <Alert severity="info">
-        <Stack spacing={0.5}>
-          <Typography sx={{ fontSize: '0.9rem' }}>
-            Withdraw USDC on Base from the exchange to your Privy wallet
-            {privy?.address ? ` (${truncateAddress(privy.address)})` : ''}, then follow the rail
-            instructions. That address is yours — not the provider deposit address.
-          </Typography>
-        </Stack>
-      </Alert>
+      <Callout tone="locked" title="Where USDC comes from">
+        Withdraw USDC on Base from the exchange to your wallet
+        {privy?.address ? ` (${truncateAddress(privy.address)})` : ''}, then follow the rail
+        instructions. That address is yours — not the provider’s deposit address.
+      </Callout>
     );
   }
 
   if (dest?.on_ramp_mode === 'straight_through' && dest.destination_address) {
     return (
-      <Alert severity="info">
+      <Callout tone="locked" title="Where USDC arrives">
         USDC on Base will arrive at {truncateAddress(dest.destination_address)}. The destination is
         locked by the host.
-      </Alert>
+      </Callout>
     );
   }
 
   if (dest?.on_ramp_mode === 'privy_then_forward' && dest.destination_address) {
     return (
-      <Alert severity="info">
-        On-ramp credits your Privy wallet first. After confirmation, send USDC to the locked host
-        address {truncateAddress(dest.destination_address)}.
-      </Alert>
+      <Callout tone="info" title="Two-step settlement">
+        On-ramp credits your wallet first. After confirmation, send USDC to the locked host address{' '}
+        {truncateAddress(dest.destination_address)}.
+      </Callout>
     );
   }
 
   return (
-    <Alert severity="info">
-      Without a host settlement address, USDC on Base credits your Privy wallet. Honeycoin, Avenia,
-      and OnMeta can land on an exchange deposit when the embed supplies one. Privy Bridge/card
-      always credits Privy.
-    </Alert>
+    <Callout tone="info" title="Settlement">
+      USDC on Base credits your Rheza wallet unless the host locked an exchange deposit. Bridge and
+      card always credit your wallet.
+    </Callout>
   );
 }

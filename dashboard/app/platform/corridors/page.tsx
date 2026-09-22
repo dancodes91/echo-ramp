@@ -1,17 +1,19 @@
 'use client';
 
-import { Alert, Box, Button, Card, CardContent, Stack, Typography } from '@mui/material';
+import { Button, Card, CardContent, Stack, Typography } from '@mui/material';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 
 import { AveniaCorridorPanel } from '@/components/native/AveniaCorridorPanel';
+import { Callout } from '@/components/native/Callout';
+import { FilterChips } from '@/components/native/FilterChips';
 import { HoneycoinCorridorPanel } from '@/components/native/HoneycoinCorridorPanel';
 import { OnMetaCorridorPanel } from '@/components/native/OnMetaCorridorPanel';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
-import { NotConfiguredState } from '@/components/system/NotConfiguredState';
 import { PageSkeleton } from '@/components/system/QueryState';
+import { readLastRegion, writeLastRegion } from '@/lib/lastUsed';
 
 type RegionId = 'africa' | 'brazil' | 'india' | 'majors';
 
@@ -24,7 +26,7 @@ const REGIONS: Array<{
   {
     id: 'africa',
     title: 'Africa',
-    body: 'Honeycoin mobile money and bank rails. Settlement is USDC on Base. Honeycoin does not KYC the end user.',
+    body: 'Honeycoin mobile money and bank rails. Settlement is USDC on Base.',
     provider: 'Honeycoin',
   },
   {
@@ -36,14 +38,14 @@ const REGIONS: Array<{
   {
     id: 'india',
     title: 'India',
-    body: 'OnMeta UPI/IMPS. Submit UTR after pay. Basic KYC limits are typically ₹100,000/tx and ₹20,000/day.',
+    body: 'OnMeta UPI/IMPS. Submit UTR after you pay.',
     provider: 'OnMeta',
   },
   {
     id: 'majors',
     title: 'Majors',
-    body: 'Lydiam/BCB cheap FX. Catalog-only until onboarded. Rheza will not auto-pick this over Bridge.',
-    provider: 'Coming soon',
+    body: 'Coming later. Use Africa, Brazil, India, or Add money for other rails.',
+    provider: 'Waitlist',
   },
 ];
 
@@ -58,103 +60,94 @@ export default function CorridorsPage() {
 function CorridorsBody() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const region = (searchParams.get('region') as RegionId | null) ?? null;
+  const fromUrl = (searchParams.get('region') as RegionId | null) ?? null;
+  const [region, setRegion] = useState<RegionId | null>(fromUrl);
+
+  useEffect(() => {
+    if (fromUrl) {
+      setRegion(fromUrl);
+      writeLastRegion(fromUrl);
+      return;
+    }
+    const stored = readLastRegion();
+    if (stored === 'africa' || stored === 'brazil' || stored === 'india' || stored === 'majors') {
+      router.replace(`/platform/corridors?region=${stored}`);
+    }
+  }, [fromUrl, router]);
+
+  const select = (id: RegionId) => {
+    writeLastRegion(id);
+    router.replace(`/platform/corridors?region=${id}`);
+  };
 
   return (
     <Stack spacing={3}>
       <PageHeader
         title="Payments"
-        subtitle="Region first, then the rail you pick. Rheza never auto-routes across regions."
+        subtitle="Pick a region, then the rail. Rheza never auto-routes."
       />
       <PendingBusinessPanel />
 
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
-          gap: 2,
-        }}
-      >
-        {REGIONS.map((item) => (
-          <Card
-            key={item.id}
-            variant={region === item.id ? 'outlined' : undefined}
-            sx={{
-              cursor: 'pointer',
-              outline: region === item.id ? '2px solid' : 'none',
-              outlineColor: 'primary.main',
-            }}
-            onClick={() => router.replace(`/platform/corridors?region=${item.id}`)}
-          >
-            <CardContent>
-              <Typography sx={{ fontWeight: 700 }}>{item.title}</Typography>
-              <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mt: 0.5 }}>
-                {item.provider}
-              </Typography>
-              <Typography sx={{ fontSize: '0.85rem', mt: 1 }}>{item.body}</Typography>
-            </CardContent>
-          </Card>
-        ))}
-      </Box>
+      <FilterChips
+        value={region}
+        options={REGIONS.map((item) => ({ id: item.id, label: item.title }))}
+        onChange={select}
+      />
+      {region ? (
+        <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+          {REGIONS.find((item) => item.id === region)?.body}
+        </Typography>
+      ) : null}
 
       {!region ? (
-        <Alert severity="info">
-          Pick a region. Add money and cash out also land here when you choose a corridor rail.
-        </Alert>
+        <Callout tone="info">Pick a region to open the payment form.</Callout>
       ) : null}
 
       {region === 'africa' ? (
-        <Card>
-          <CardContent>
-            <Stack direction="row" justifyContent="space-between" sx={{ mb: 2 }}>
-              <Typography variant="h6">Honeycoin</Typography>
-              <Button size="small" component={Link} href="/platform/add-money?rail=honeycoin">
-                Add money
-              </Button>
-            </Stack>
-            <HoneycoinCorridorPanel />
-          </CardContent>
-        </Card>
+        <Stack spacing={2}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Typography variant="h6">Honeycoin</Typography>
+            <Button component={Link} href="/platform/add-money?rail=honeycoin">
+              Add money
+            </Button>
+          </Stack>
+          <HoneycoinCorridorPanel />
+        </Stack>
       ) : null}
 
       {region === 'brazil' ? (
-        <Card>
-          <CardContent>
-            <Stack direction="row" justifyContent="space-between" sx={{ mb: 2 }}>
-              <Typography variant="h6">Avenia PIX</Typography>
-              <Button size="small" component={Link} href="/platform/verification?provider=avenia">
-                Verification
-              </Button>
-            </Stack>
-            <AveniaCorridorPanel />
-          </CardContent>
-        </Card>
+        <Stack spacing={2}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Typography variant="h6">Avenia PIX</Typography>
+            <Button component={Link} href="/platform/verification?provider=avenia">
+              Verification
+            </Button>
+          </Stack>
+          <AveniaCorridorPanel />
+        </Stack>
       ) : null}
 
       {region === 'india' ? (
-        <Card>
-          <CardContent>
-            <Stack direction="row" justifyContent="space-between" sx={{ mb: 2 }}>
-              <Typography variant="h6">OnMeta INR</Typography>
-              <Button size="small" component={Link} href="/platform/verification?provider=onmeta">
-                Verification
-              </Button>
-            </Stack>
-            <OnMetaCorridorPanel />
-          </CardContent>
-        </Card>
+        <Stack spacing={2}>
+          <Stack direction="row" justifyContent="space-between" alignItems="center">
+            <Typography variant="h6">OnMeta INR</Typography>
+            <Button component={Link} href="/platform/verification?provider=onmeta">
+              Verification
+            </Button>
+          </Stack>
+          <OnMetaCorridorPanel />
+        </Stack>
       ) : null}
 
       {region === 'majors' ? (
-        <NotConfiguredState
-          title="Majors rails are not live"
-          description="Lydiam/BCB stay catalog-only. Open Connections to see them listed. A pending majors connection never disables Privy banking or a working corridor."
-          action={
-            <Button size="small" variant="outlined" component={Link} href="/platform/connections">
-              Open Connections
-            </Button>
-          }
-        />
+        <Card>
+          <CardContent>
+            <Typography sx={{ fontWeight: 700 }}>Majors</Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.75, fontSize: '0.9rem', lineHeight: 1.5 }}>
+              This corridor is not live yet. Use Africa, Brazil, or India for payments today.
+            </Typography>
+          </CardContent>
+        </Card>
       ) : null}
     </Stack>
   );

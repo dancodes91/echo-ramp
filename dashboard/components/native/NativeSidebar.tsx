@@ -2,27 +2,40 @@
 
 import {
   AccountBalanceWallet,
+  Add,
   Business,
   ChevronLeft,
   ChevronRight,
+  DarkMode,
   Home,
+  LightMode,
+  Logout,
+  Settings,
   Payments,
   ReceiptLong,
   VerifiedUser,
 } from '@mui/icons-material';
 import {
+  Avatar,
   Box,
+  Button,
+  Divider,
   IconButton,
+  ListItemButton,
   ListItemIcon,
   ListItemText,
-  MenuItem,
-  MenuList,
+  Stack,
+  Switch,
   Tooltip,
   Typography,
 } from '@mui/material';
+import { usePrivy } from '@privy-io/react-auth';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+
+import { usePlatform } from '@/components/platform/PlatformProvider';
+import { useThemeMode } from '@/theme/ThemeContext';
 
 import { RhezaWordmark } from './RhezaWordmark';
 
@@ -34,8 +47,113 @@ const NAV = [
   { href: '/platform/crypto', label: 'Wallet', icon: AccountBalanceWallet },
 ];
 
+function privyEmail(user: ReturnType<typeof usePrivy>['user']): string | null {
+  if (!user) {
+    return null;
+  }
+  return user.email?.address ?? user.google?.email ?? user.apple?.email ?? null;
+}
+
+function itemSx(active: boolean, collapsed: boolean) {
+  return {
+    flexGrow: 0,
+    flexShrink: 0,
+    borderRadius: '8px',
+    minHeight: 36,
+    height: 36,
+    width: collapsed ? 40 : '100%',
+    py: 0,
+    px: collapsed ? 0 : 1.25,
+    justifyContent: collapsed ? 'center' : 'flex-start',
+    color: active ? 'text.primary' : 'text.secondary',
+    bgcolor: active ? 'action.selected' : 'transparent',
+    '& .MuiListItemText-root': { flex: 'none', my: 0 },
+    '&:hover': { bgcolor: 'action.hover', color: 'text.primary' },
+    '&.Mui-selected': {
+      bgcolor: 'action.selected',
+      color: 'text.primary',
+      '&:hover': { bgcolor: 'action.hover' },
+    },
+  } as const;
+}
+
+function CollapseToggle({ collapsed, onClick }: { collapsed: boolean; onClick: () => void }) {
+  return (
+    <IconButton
+      size="small"
+      onClick={onClick}
+      aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      sx={{
+        width: '28px !important',
+        height: '28px !important',
+        minWidth: 28,
+        borderRadius: '8px',
+        border: '1px solid',
+        borderColor: 'divider',
+        color: 'text.secondary',
+        flexShrink: 0,
+      }}
+    >
+      {collapsed ? <ChevronRight sx={{ fontSize: 16 }} /> : <ChevronLeft sx={{ fontSize: 16 }} />}
+    </IconButton>
+  );
+}
+
+function NavRow({
+  href,
+  label,
+  icon,
+  active,
+  collapsed,
+  onClick,
+}: {
+  href?: string;
+  label: string;
+  icon: ReactNode;
+  active: boolean;
+  collapsed: boolean;
+  onClick?: () => void;
+}) {
+  const row = href ? (
+    <ListItemButton component={Link} href={href} selected={active} sx={itemSx(active, collapsed)}>
+      <ListItemIcon sx={{ minWidth: collapsed ? 0 : 32, color: 'inherit', justifyContent: 'center' }}>
+        {icon}
+      </ListItemIcon>
+      {!collapsed ? (
+        <ListItemText
+          primary={label}
+          primaryTypographyProps={{ fontWeight: active ? 600 : 500, fontSize: '0.875rem' }}
+        />
+      ) : null}
+    </ListItemButton>
+  ) : (
+    <ListItemButton onClick={onClick} selected={active} sx={itemSx(active, collapsed)}>
+      <ListItemIcon sx={{ minWidth: collapsed ? 0 : 32, color: 'inherit', justifyContent: 'center' }}>
+        {icon}
+      </ListItemIcon>
+      {!collapsed ? (
+        <ListItemText
+          primary={label}
+          primaryTypographyProps={{ fontWeight: 500, fontSize: '0.875rem' }}
+        />
+      ) : null}
+    </ListItemButton>
+  );
+
+  return collapsed ? (
+    <Tooltip title={label} placement="right">
+      {row}
+    </Tooltip>
+  ) : (
+    row
+  );
+}
+
 export function NativeSidebar() {
   const pathname = usePathname();
+  const { activeAccount, canMoveMoney, signOut } = usePlatform();
+  const { user } = usePrivy();
+  const { mode, toggleTheme } = useThemeMode();
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -50,180 +168,214 @@ export function NativeSidebar() {
     });
   };
 
+  const email = privyEmail(user);
+  const name = activeAccount?.display_name ?? 'Account';
+  const initial = name.trim().charAt(0).toUpperCase() || 'R';
+  const applyActive = pathname.startsWith('/platform/business');
+
   return (
     <Box
       component="aside"
       sx={{
-        width: collapsed ? 72 : 260,
+        width: collapsed ? 72 : 248,
         flexShrink: 0,
         bgcolor: 'background.default',
         borderRight: '1px solid',
         borderColor: 'divider',
         display: { xs: 'none', md: 'flex' },
         flexDirection: 'column',
-        py: 2,
-        px: collapsed ? 1 : 2,
+        py: 1.5,
+        px: collapsed ? 1 : 1.5,
         position: 'sticky',
         top: 0,
         height: '100vh',
         zIndex: 8,
-        overflow: 'visible',
+        overflowX: 'hidden',
+        overflowY: 'auto',
         transition: 'width 0.2s ease',
       }}
     >
+      <Stack
+        direction={collapsed ? 'column' : 'row'}
+        alignItems="center"
+        justifyContent={collapsed ? 'center' : 'space-between'}
+        spacing={1}
+        sx={{ mb: 2, minHeight: 40 }}
+      >
+        <Link href="/platform" style={{ color: 'inherit', minWidth: 0, flex: collapsed ? undefined : 1 }}>
+          <RhezaWordmark compact={collapsed} />
+        </Link>
+        <CollapseToggle collapsed={collapsed} onClick={toggle} />
+      </Stack>
+
       <Box
+        component={Link}
+        href="/platform/access"
         sx={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: collapsed ? 'center' : 'stretch',
-          mb: 3,
-          minHeight: collapsed ? 40 : 52,
-          width: '100%',
+          gap: 1.25,
+          px: collapsed ? 0 : 1,
+          py: 1,
+          mb: 1.5,
+          borderRadius: '8px',
+          color: 'inherit',
+          textDecoration: 'none',
+          justifyContent: collapsed ? 'center' : 'flex-start',
+          '&:hover': { bgcolor: 'action.hover' },
         }}
       >
-        <Link
-          href="/platform"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            color: 'inherit',
-            width: collapsed ? 'auto' : '100%',
+        <Avatar
+          sx={{
+            width: 28,
+            height: 28,
+            fontSize: '0.75rem',
+            fontWeight: 700,
+            bgcolor: 'background.paperElevation',
+            color: 'text.primary',
           }}
         >
-          <RhezaWordmark compact={collapsed} />
-        </Link>
+          {initial}
+        </Avatar>
+        {!collapsed ? (
+          <Box sx={{ minWidth: 0 }}>
+            <Typography color="text.secondary" sx={{ fontSize: '0.7rem', fontWeight: 600, lineHeight: 1.2 }}>
+              Account
+            </Typography>
+            <Typography noWrap sx={{ fontSize: '0.8rem', fontWeight: 500 }}>
+              {email ?? name}
+            </Typography>
+          </Box>
+        ) : null}
       </Box>
 
-      <Tooltip title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} placement="right">
-        <IconButton
-          size="small"
-          onClick={toggle}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          sx={{
-            position: 'absolute',
-            top: 26,
-            right: -11,
-            width: 22,
-            height: 22,
-            minWidth: 22,
-            p: 0,
-            border: '1px solid',
-            borderColor: 'divider',
-            bgcolor: 'background.default',
-            color: 'text.secondary',
-            boxShadow: '0 1px 3px rgba(15, 23, 42, 0.08)',
-            zIndex: 2,
-            '&:hover': {
-              bgcolor: 'background.default',
-              color: 'text.primary',
-              borderColor: 'text.secondary',
-            },
-            '& .MuiSvgIcon-root': { fontSize: 14 },
-          }}
-        >
-          {collapsed ? <ChevronRight fontSize="inherit" /> : <ChevronLeft fontSize="inherit" />}
-        </IconButton>
-      </Tooltip>
-
-      {!collapsed ? (
-        <Typography
-          variant="caption"
-          sx={{
-            px: 1.5,
-            mb: 1.5,
-            letterSpacing: 0.8,
-            color: 'text.secondary',
-            fontWeight: 700,
-          }}
-        >
-          DASHBOARD
-        </Typography>
-      ) : null}
-      <MenuList
-        sx={{
-          flex: 1,
-          p: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: collapsed ? 2.5 : 1,
-          alignItems: collapsed ? 'center' : 'stretch',
-        }}
-      >
+      <Stack spacing={0.25} sx={{ flex: 1, alignItems: collapsed ? 'center' : 'stretch' }}>
         {NAV.map((item) => {
           const active = item.exact
             ? pathname === item.href
             : pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
-          const link = (
-            <MenuItem
-              component={Link}
+          return (
+            <NavRow
+              key={item.href}
               href={item.href}
-              selected={active}
-              sx={{
-                borderRadius: collapsed ? '9999px' : 2,
-                minHeight: collapsed ? 40 : 48,
-                width: collapsed ? 40 : 'auto',
-                py: collapsed ? 0 : 1.25,
-                px: collapsed ? 0 : 1.5,
-                justifyContent: collapsed ? 'center' : 'flex-start',
-                color: active ? 'primary.main' : 'text.secondary',
-                bgcolor: active ? 'action.selected' : 'transparent',
-                '&:hover': { bgcolor: 'action.hover' },
-                '&.Mui-selected': {
-                  bgcolor: 'action.selected',
-                  color: 'primary.main',
-                  '&:hover': { bgcolor: 'action.hover' },
-                },
-              }}
-            >
-              <ListItemIcon
-                sx={{
-                  minWidth: collapsed ? 0 : 40,
-                  color: 'inherit',
-                  justifyContent: 'center',
-                }}
-              >
-                <Icon fontSize="small" />
-              </ListItemIcon>
-              {!collapsed ? (
-                <ListItemText
-                  primary={item.label}
-                  primaryTypographyProps={{ fontWeight: active ? 700 : 600, fontSize: '0.95rem' }}
-                />
-              ) : null}
-            </MenuItem>
-          );
-          return collapsed ? (
-            <Tooltip key={item.href} title={item.label} placement="right">
-              {link}
-            </Tooltip>
-          ) : (
-            <Box key={item.href}>{link}</Box>
+              label={item.label}
+              icon={<Icon sx={{ fontSize: 20 }} />}
+              active={active}
+              collapsed={collapsed}
+            />
           );
         })}
-      </MenuList>
-      {!collapsed ? (
-        <Box sx={{ mt: 2, px: 0.5 }}>
-          <MenuItem
-            component={Link}
-            href="/platform/business/apply"
+      </Stack>
+
+      <Divider sx={{ my: 1.25 }} />
+
+      <Box sx={{ display: 'flex', justifyContent: collapsed ? 'center' : 'stretch' }}>
+        <NavRow
+          href="/platform/business/apply"
+          label="Apply for Business"
+          icon={<Business sx={{ fontSize: 20 }} />}
+          active={applyActive}
+          collapsed={collapsed}
+        />
+      </Box>
+
+      {canMoveMoney ? (
+        collapsed ? (
+          <Tooltip title="Add money" placement="right">
+            <IconButton
+              component={Link}
+              href="/platform/add-money"
+              aria-label="Add money"
+              sx={{
+                mt: 1.25,
+                mb: 0.5,
+                alignSelf: 'center',
+                width: 40,
+                height: 40,
+                borderRadius: '10px',
+                bgcolor: 'primary.main',
+                color: 'primary.contrastText',
+                '&:hover': { bgcolor: 'primary.main', opacity: 0.88 },
+              }}
+            >
+              <Add />
+            </IconButton>
+          </Tooltip>
+        ) : (
+          <Button variant="contained" component={Link} href="/platform/add-money" fullWidth sx={{ mt: 1.25, mb: 0.5 }}>
+            Add money
+          </Button>
+        )
+      ) : null}
+
+      <Divider sx={{ my: 1 }} />
+
+      <Stack
+        spacing={0.25}
+        sx={{
+          flexGrow: 0,
+          flexShrink: 0,
+          alignItems: collapsed ? 'center' : 'stretch',
+          width: '100%',
+        }}
+      >
+        {!collapsed ? (
+          <Stack
+            direction="row"
+            alignItems="center"
+            spacing={0.75}
             sx={{
-              borderRadius: 2,
-              minHeight: 44,
+              alignSelf: 'flex-start',
+              flexGrow: 0,
+              width: 'auto',
+              height: 36,
+              px: 1.25,
               color: 'text.secondary',
-              '&:hover': { bgcolor: 'action.hover' },
+              '& .MuiSwitch-root': { flexGrow: 0, flexShrink: 0, ml: 0 },
             }}
           >
-            <ListItemIcon sx={{ minWidth: 40, color: 'inherit' }}>
-              <Business fontSize="small" />
-            </ListItemIcon>
-            <ListItemText
-              primary="Apply for Business"
-              primaryTypographyProps={{ fontWeight: 600, fontSize: '0.9rem' }}
+            <LightMode sx={{ fontSize: 16 }} />
+            <Switch
+              size="small"
+              checked={mode === 'dark'}
+              onChange={toggleTheme}
+              inputProps={{ 'aria-label': 'Toggle color mode' }}
             />
-          </MenuItem>
-        </Box>
-      ) : null}
+            <DarkMode sx={{ fontSize: 16 }} />
+          </Stack>
+        ) : (
+          <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'} placement="right">
+            <IconButton
+              onClick={toggleTheme}
+              aria-label="Toggle color mode"
+              sx={{
+                width: '36px !important',
+                height: '36px !important',
+                color: 'text.secondary',
+                borderRadius: '8px',
+              }}
+            >
+              {mode === 'dark' ? <DarkMode sx={{ fontSize: 18 }} /> : <LightMode sx={{ fontSize: 18 }} />}
+            </IconButton>
+          </Tooltip>
+        )}
+
+        <NavRow
+          href="/platform/settings"
+          label="Settings"
+          icon={<Settings sx={{ fontSize: 20 }} />}
+          active={pathname.startsWith('/platform/settings')}
+          collapsed={collapsed}
+        />
+        <NavRow
+          label="Sign out"
+          icon={<Logout sx={{ fontSize: 20 }} />}
+          active={false}
+          collapsed={collapsed}
+          onClick={() => void signOut()}
+        />
+      </Stack>
     </Box>
   );
 }

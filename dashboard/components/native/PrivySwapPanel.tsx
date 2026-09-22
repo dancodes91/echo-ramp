@@ -3,8 +3,10 @@
 import { Alert, Button, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 
+import { Callout } from '@/components/native/Callout';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
+import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { NotConfiguredState } from '@/components/system/NotConfiguredState';
 import { ReceiptCard } from '@/components/system/ReceiptCard';
 import { isValidAmount } from '@/lib/forms/amount';
@@ -30,12 +32,13 @@ export function PrivySwapPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<PlatformWalletAction | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   if (!isPrivyConfigured()) {
     return (
       <NotConfiguredState
-        title="Privy is not configured"
-        description="Set NEXT_PUBLIC_PRIVY_APP_ID to swap from this wallet."
+        title="Swap is not available"
+        description="Wallet swap is not enabled in this environment."
       />
     );
   }
@@ -118,10 +121,10 @@ export function PrivySwapPanel() {
         />
       </Stack>
       {quote ? (
-        <Alert severity="info">
+        <Callout tone="info" title="Quote">
           Receive about {quote.target_amount} {quote.target_asset}. Quote expires{' '}
           {quote.expires_at ? new Date(quote.expires_at).toLocaleTimeString() : 'soon'}.
-        </Alert>
+        </Callout>
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
       {done ? (
@@ -141,10 +144,25 @@ export function PrivySwapPanel() {
         <Button variant="outlined" onClick={() => void onQuote()} disabled={busy || !canMoveMoney || fromAsset === toAsset}>
           {busy ? <CircularProgress size={18} /> : 'Get quote'}
         </Button>
-        <Button variant="contained" onClick={() => void onExecute()} disabled={busy || !quote || !canMoveMoney}>
+        <Button variant="contained" onClick={() => setConfirmOpen(true)} disabled={busy || !quote || !canMoveMoney}>
           Swap
         </Button>
       </Stack>
+      <ConfirmMoneyDialog
+        open={confirmOpen}
+        busy={busy}
+        confirmLabel="Swap"
+        rows={[
+          { label: 'From', value: `${amount} ${fromAsset}` },
+          { label: 'To', value: `${quote?.target_amount ?? '—'} ${toAsset}` },
+          { label: 'Slippage', value: `${slippageBps} bps` },
+        ]}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void onExecute();
+        }}
+      />
     </Stack>
   );
 }

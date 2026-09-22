@@ -9,6 +9,22 @@ import { RailPicker } from '@/components/native/RailPicker';
 import { SettlementNotice } from '@/components/native/SettlementNotice';
 import { MoneyFlowStepper } from '@/components/system/MoneyFlowStepper';
 import type { PlatformRailOption, PlatformRailOrder } from '@/lib/platformApi';
+import { isInFlightStatus, isTerminalStatus } from '@/lib/query/inFlight';
+import { useRailOrder } from '@/lib/query/hooks';
+
+function stepFor(rail: string | null, order: PlatformRailOrder | null, liveStatus?: string): 0 | 1 | 2 {
+  if (!rail) {
+    return 0;
+  }
+  if (!order) {
+    return 1;
+  }
+  const status = (liveStatus ?? order.status).toLowerCase();
+  if (isInFlightStatus(status) || isTerminalStatus(status) || status) {
+    return 2;
+  }
+  return 1;
+}
 
 export function RailMoneyFlow({
   direction,
@@ -24,6 +40,8 @@ export function RailMoneyFlow({
   const initialRail = searchParams.get('rail');
   const [rail, setRail] = useState<string | null>(initialRail);
   const [order, setOrder] = useState<PlatformRailOrder | null>(null);
+  const live = useRailOrder(order?.id ?? null);
+  const current = live.data ?? order;
 
   useEffect(() => {
     setRail(initialRail);
@@ -38,7 +56,7 @@ export function RailMoneyFlow({
     );
   };
 
-  const step: 0 | 1 | 2 = order ? 2 : rail ? 1 : 0;
+  const step = stepFor(rail, order, current?.status);
 
   return (
     <Stack spacing={3}>
@@ -46,18 +64,19 @@ export function RailMoneyFlow({
       <MoneyFlowStepper activeStep={step} />
       {!rail ? (
         <Stack spacing={2}>
-          <Typography variant="h6">{title}</Typography>
+          <Typography variant="h5" sx={{ fontWeight: 700 }}>
+            {title}
+          </Typography>
           <Typography color="text.secondary">{subtitle}</Typography>
           <RailPicker direction={direction} onChoose={choose} />
         </Stack>
       ) : (
         <Stack spacing={2}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h6" sx={{ textTransform: 'capitalize' }}>
+            <Typography variant="h5" sx={{ fontWeight: 700, textTransform: 'capitalize' }}>
               {rail.replaceAll('_', ' ')}
             </Typography>
             <Button
-              size="small"
               variant="text"
               onClick={() => {
                 setRail(null);

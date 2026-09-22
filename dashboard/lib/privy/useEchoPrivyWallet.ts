@@ -1,6 +1,6 @@
 'use client';
 
-import { useCreateWallet, usePrivy, useSendTransaction, useWallets } from '@privy-io/react-auth';
+import { useCreateWallet, usePrivy, useSendTransaction, useSignTypedData, useWallets } from '@privy-io/react-auth';
 import { useCallback, useMemo } from 'react';
 
 import { echoChain } from './chains';
@@ -11,6 +11,7 @@ export function useEchoPrivyWallet() {
   const { wallets } = useWallets();
   const { createWallet } = useCreateWallet();
   const { sendTransaction } = useSendTransaction();
+  const { signTypedData } = useSignTypedData();
 
   const embedded = useMemo(() => {
     return (
@@ -48,6 +49,7 @@ export function useEchoPrivyWallet() {
     chainId,
     chain,
     sendTransaction,
+    signTypedData,
     getAccessToken,
     ensureWallet,
     externalWalletId: embedded?.address ?? user?.id ?? null,

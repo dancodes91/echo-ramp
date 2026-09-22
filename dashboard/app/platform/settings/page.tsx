@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Alert,
   Button,
   Card,
   CardContent,
@@ -11,8 +10,8 @@ import {
 import Link from 'next/link';
 
 import { PageHeader } from '@/components/native/PageHeader';
+import { Callout } from '@/components/native/Callout';
 import { usePlatform } from '@/components/platform/PlatformProvider';
-import { NotConfiguredState } from '@/components/system/NotConfiguredState';
 import { isPrivyConfigured } from '@/lib/privy';
 import { useThemeMode } from '@/theme/ThemeContext';
 
@@ -55,7 +54,7 @@ export default function SettingsPage() {
             <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
               Active account · {activeAccount?.display_name ?? '—'} ({activeAccount?.account_id ?? '—'})
             </Typography>
-            <Button component={Link} href="/platform/access" size="small">
+            <Button component={Link} href="/platform/access">
               Switch account
             </Button>
           </Stack>
@@ -67,16 +66,15 @@ export default function SettingsPage() {
           <Stack spacing={1.5}>
             <Typography variant="h6">Authentication (MFA)</Typography>
             {isPrivyConfigured() ? (
-              <Alert severity="info">
-                Privy owns login for this deployment (email OTP, passkey, or Google). Rheza verifies
-                the Privy access token server-side and never stores TOTP secrets or recovery
-                phrases.
-              </Alert>
+              <Callout tone="info" title="Login">
+                Privy owns sign-in for this deployment (email OTP, passkey, or Google). Rheza
+                verifies the access token server-side and never stores TOTP secrets.
+              </Callout>
             ) : (
-              <NotConfiguredState
-                title="Privy login is not configured"
-                description="Set NEXT_PUBLIC_PRIVY_APP_ID to enable live wallet-provider login on /platform."
-              />
+              <Callout tone="warning" title="Login">
+                Wallet login is not enabled on this origin. Contact the operator if you cannot sign
+                in.
+              </Callout>
             )}
           </Stack>
         </CardContent>

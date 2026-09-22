@@ -31,6 +31,7 @@ import { CopyField } from '@/components/native/CopyField';
 import { TokenWithChainIcon } from '@/components/native/CryptoIcons';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
+import { readLastUsed, writeLastUsed } from '@/lib/lastUsed';
 import {
   echoCaip2,
   echoChain,
@@ -80,8 +81,8 @@ export function EvmCryptoPanel({
   if (!isPrivyConfigured()) {
     return (
       <Alert severity="info">
-        Privy is not configured on this origin. Set <code>NEXT_PUBLIC_PRIVY_APP_ID</code> in the
-        dashboard env, then restart the app to create a Rheza EVM wallet.
+        Wallet funding is not enabled on this origin. Sign in on an environment where Privy is
+        available to create a Rheza EVM wallet.
       </Alert>
     );
   }
@@ -125,6 +126,25 @@ function ConfiguredEvmCryptoPanel({
   const [copied, setCopied] = useState(false);
   const [confirmSend, setConfirmSend] = useState(false);
   const registerAttempted = useRef<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const saved = readLastUsed(accountId, 'evmSend', { toAddress: '', amount: '' });
+    if (saved.toAddress) {
+      setToAddress(saved.toAddress);
+    }
+    if (saved.amount) {
+      setAmount(saved.amount);
+    }
+    setHydrated(true);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    writeLastUsed(accountId, 'evmSend', { toAddress, amount });
+  }, [accountId, toAddress, amount, hydrated]);
 
   const registered = useMemo(() => {
     if (!privy.address) {
@@ -393,9 +413,9 @@ function ConfiguredEvmCryptoPanel({
 
       <Box
         sx={{
-          p: 2.5,
+          p: 2.75,
           minWidth: 0,
-          borderRadius: 2.5,
+          borderRadius: 1,
           border: '1px solid',
           borderColor: 'divider',
           bgcolor: 'background.paper',
@@ -445,16 +465,16 @@ function ConfiguredEvmCryptoPanel({
           <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
             {registered && canMoveMoney ? (
               <>
-                <Button size="small" variant="contained" onClick={() => openAddMoney()}>
-                  Add funds
+                <Button variant="contained" onClick={() => openAddMoney()}>
+                  Add money
                 </Button>
-                <Button size="small" variant="outlined" onClick={() => openCashOut()}>
+                <Button variant="outlined" onClick={() => openCashOut()}>
                   Cash out
                 </Button>
               </>
             ) : null}
             {ethDisplay != null && Number(ethDisplay) === 0 && faucet ? (
-              <Button size="small" href={faucet} target="_blank" rel="noopener noreferrer">
+              <Button href={faucet} target="_blank" rel="noopener noreferrer">
                 Get Sepolia ETH
               </Button>
             ) : null}

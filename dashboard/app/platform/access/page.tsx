@@ -2,9 +2,10 @@
 
 import BusinessIcon from '@mui/icons-material/Business';
 import PersonIcon from '@mui/icons-material/Person';
-import { Alert, Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
+import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import Link from 'next/link';
 
+import { Callout } from '@/components/native/Callout';
 import { PageHeader } from '@/components/native/PageHeader';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 
@@ -34,11 +35,10 @@ export default function AccessPage() {
         }
       />
 
-      <Alert severity="info">
-        Roles: <strong>owner</strong> and <strong>admin</strong> can move money;{' '}
-        <strong>viewer</strong> is read-only. Invitation emails are not in this phase — access is
-        granted by the integrator for now.
-      </Alert>
+      <Callout tone="info" title="Roles">
+        Owner and admin can move money; viewer is read-only. Invitation emails are not in this
+        phase — access is granted by the integrator for now.
+      </Callout>
 
       {accounts.map((account) => {
         const active = account.account_id === activeAccount?.account_id;

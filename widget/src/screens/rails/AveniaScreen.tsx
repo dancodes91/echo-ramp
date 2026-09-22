@@ -7,10 +7,12 @@ import { Alert, Button, Card, ConfirmDialog, Field, TextInput } from '../../comp
 import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
 import { isValidAmount } from '../../lib/amount.js';
 import { openHostedUrl } from '../../lib/hosted.js';
+import { readLastUsed, writeLastUsed } from '../../lib/lastUsed.js';
 import { permitNonce, splitEip2612Signature } from '../../lib/permit.js';
 import { isPrivyConfigured } from '../../lib/privy/env.js';
 import { useEchoPrivyWallet } from '../../lib/privy/useEchoPrivyWallet.js';
 import { InstructionCard } from './InstructionCard.js';
+import { QuoteCard, quoteExpired } from './QuoteCard.js';
 
 export function AveniaScreen({
   api,
@@ -91,7 +93,7 @@ function AveniaForm({
   settlementDetail?: Record<string, unknown>;
   onOrder?: (order: RailOrder) => void;
 }) {
-  const [amount, setAmount] = useState(direction === 'onramp' ? '110' : '20');
+  const [amount, setAmount] = useState('');
   const [pixKey, setPixKey] = useState('');
   const [kyc, setKyc] = useState<CorridorKyc | null>(null);
   const [quote, setQuote] = useState<RailQuote | null>(null);
@@ -99,7 +101,24 @@ function AveniaForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const live = useRailOrderPoll(api, accountId, order);
+
+  useEffect(() => {
+    const saved = readLastUsed(accountId, 'avenia', { amount: '', pixKey: '' });
+    if (saved.amount) {
+      setAmount(saved.amount);
+    }
+    setPixKey(saved.pixKey);
+    setHydrated(true);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    writeLastUsed(accountId, 'avenia', { amount, pixKey });
+  }, [accountId, amount, pixKey, hydrated]);
 
   useEffect(() => {
     const current = live ?? order;
@@ -182,20 +201,24 @@ function AveniaForm({
   };
 
   const current = live ?? order;
+  const expired = quoteExpired(quote);
 
   return (
     <Card title="Avenia · Brazil PIX">
       <Alert variant="info">Quotes last 15 seconds. Settlement is USDC on Base.</Alert>
       <p className="echo-muted">KYC · {kyc?.status ?? 'not_started'}</p>
       <div className="echo-btn-stack">
-        <Button variant="secondary" onClick={() => void onStartKyc()} disabled={busy}>
-          Start KYC
-        </Button>
-        {kyc?.hosted_url ? (
+        {kyc?.status === 'approved' ? (
+          <Alert variant="success">Ready for PIX.</Alert>
+        ) : kyc?.hosted_url ? (
           <Button variant="secondary" onClick={() => kyc.hosted_url && openHostedUrl(kyc.hosted_url)}>
-            Open KYC
+            Continue hosted KYC
           </Button>
-        ) : null}
+        ) : (
+          <Button variant="secondary" onClick={() => void onStartKyc()} disabled={busy}>
+            Start KYC
+          </Button>
+        )}
       </div>
       <Field label={direction === 'onramp' ? 'BRL amount' : 'USDC amount'}>
         <TextInput value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" />
@@ -206,11 +229,7 @@ function AveniaForm({
         </Field>
       ) : null}
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {quote ? (
-        <Alert variant="success">
-          {quote.fiat_amount} {quote.fiat_currency} ↔ {quote.crypto_amount} {quote.asset}
-        </Alert>
-      ) : null}
+      {quote ? <QuoteCard quote={quote} /> : null}
       {current ? <InstructionCard instruction={current.instruction} /> : null}
       <div className="echo-btn-stack">
         <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
@@ -218,7 +237,7 @@ function AveniaForm({
         </Button>
         <Button
           onClick={() => setConfirmOpen(true)}
-          disabled={busy || !quote || (direction === 'offramp' && !pixKey.trim())}
+          disabled={busy || !quote || expired || (direction === 'offramp' && !pixKey.trim())}
         >
           Create order
         </Button>

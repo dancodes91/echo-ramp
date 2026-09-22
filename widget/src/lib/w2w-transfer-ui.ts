@@ -28,14 +28,10 @@ export function shouldShowW2wHashFallback(input: {
   return input.instructionsError && !input.instructionsLoaded;
 }
 
-export function initialW2wTxHashPrefill(input: {
+export function initialW2wTxHashPrefill(_input: {
   demoSession: boolean;
   palisadeConfigured: boolean;
   randomTxHash: () => string;
 }): string {
-  // Only stub-demo without Palisade gets a fake DEMO… hash for one-click confirm.
-  if (input.demoSession && !input.palisadeConfigured) {
-    return input.randomTxHash();
-  }
   return '';
 }

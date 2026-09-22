@@ -59,7 +59,7 @@ export function FundsModal() {
   return (
     <>
       <Dialog open={fundsOpen} onClose={closeFunds} maxWidth="md" fullWidth>
-        <Box sx={{ p: 2, minHeight: 280 }}>
+        <Box sx={{ p: 2.75, minHeight: 280 }}>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
             <Typography variant="h6">{FUNDS_TITLES[fundsView] ?? 'Funds'}</Typography>
             <IconButton onClick={closeFunds} size="small">

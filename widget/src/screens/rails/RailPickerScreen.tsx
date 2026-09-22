@@ -92,7 +92,20 @@ export function RailPickerScreen({
                   {rail.quote.asset}
                 </p>
               ) : null}
-              {comingSoon ? <Alert variant="info">Catalog-only. Not selectable for money yet.</Alert> : null}
+              {comingSoon ? (
+                <>
+                  <Alert variant="info">Waitlist. Not selectable for money yet.</Alert>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      window.location.href =
+                        'mailto:?subject=Rheza%20Majors%20waitlist&body=Please%20notify%20me%20when%20this%20rail%20is%20live.';
+                    }}
+                  >
+                    Notify me
+                  </Button>
+                </>
+              ) : null}
               <Button
                 disabled={!canUse}
                 onClick={() => {

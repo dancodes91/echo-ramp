@@ -13,13 +13,13 @@ import NextLink from 'next/link';
 import { useEffect, useState } from 'react';
 import { useFiatOnramp } from '@privy-io/react-auth';
 
+import { Callout } from '@/components/native/Callout';
 import { AmountField } from '@/components/system/AmountField';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
+import { readLastUsed, writeLastUsed } from '@/lib/lastUsed';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
-  getPrivyBridgeProvider,
-  getPrivyFundingEnv,
   isPalisadeXrplEnabled,
   isPrivyConfigured,
   useEchoPrivyWallet,
@@ -36,9 +36,6 @@ import {
   shortAddress,
 } from '@/lib/platformApi';
 
-const FUNDING_PRODUCTS_HINT =
-  'Card and bank checkout only work after Stripe/Bridge funding products are enabled on this Privy app. Rheza cannot turn those products on from here.';
-
 function describeFundingError(err: unknown, fallback: string): string {
   const message = err instanceof Error ? err.message : '';
   const lower = message.toLowerCase();
@@ -47,9 +44,13 @@ function describeFundingError(err: unknown, fallback: string): string {
       lower,
     )
   ) {
-    return 'Card or bank funding is not enabled on this Privy app. Enable Stripe/Bridge products in the Privy Dashboard (sandbox), then retry.';
+    return 'Card or bank is not enabled on this Privy app yet. In the Privy Dashboard, turn on Stripe onramp and Bridge, then retry.';
   }
   return message || fallback;
+}
+
+function isProductDisabledError(message: string): boolean {
+  return /not enabled on this Privy app/i.test(message);
 }
 
 function asCaip2(chain: string): `${string}:${string}` {
@@ -68,11 +69,10 @@ function asCardAssets(assets: string[]): CardAsset[] {
 
 export function FeeBandNotice() {
   return (
-    <Alert severity="warning">
-      This is the <strong>fast retail path</strong> via Privy Stripe/Bridge. All-in cost can be around{' '}
-      <strong>100bp</strong>. Lydiam/BCB is the cheap HNW majors rail (~single-digit bp) and is{' '}
-      <strong>not live here</strong>. Rheza does not auto-pick the cheapest route.
-    </Alert>
+    <Callout tone="info" title="Card and bank">
+      Fast retail path via Privy Bridge. All-in cost can be around 100bp. Rheza does not auto-pick a
+      cheaper rail.
+    </Callout>
   );
 }
 
@@ -86,11 +86,10 @@ export function PrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'off_r
 function LegacyRampFallback({ direction }: { direction: 'on_ramp' | 'off_ramp' }) {
   return (
     <Stack spacing={2}>
-      <Typography color="text.secondary">
-        Privy is not configured on this origin. Set <code>NEXT_PUBLIC_PRIVY_APP_ID</code> to add
-        funds or cash out into a USDC wallet. Pick Honeycoin, Avenia, or OnMeta from the rail
-        picker — the XRPL demo widget is no longer the add-money path.
-      </Typography>
+      <Callout tone="warning" title="Wallet funding is unavailable">
+        This origin cannot open card or bank checkout. Use Honeycoin, Avenia, or OnMeta from the
+        rail picker, or sign in on an environment where Privy is enabled.
+      </Callout>
       <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
         Direction: {direction === 'off_ramp' ? 'cash out' : 'add money'}.
       </Typography>
@@ -117,10 +116,65 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
   const [stateCode, setStateCode] = useState('');
   const [postalCode, setPostalCode] = useState('');
   const [confirmKind, setConfirmKind] = useState<'card' | 'cashout' | null>(null);
+  const [hydrated, setHydrated] = useState(false);
 
   const accountId = activeAccount?.account_id ?? session?.account_id ?? null;
   const cashOutAmountOk = isValidAmount(amount);
   const locked = !canMoveMoney;
+
+  useEffect(() => {
+    if (!accountId) {
+      return;
+    }
+    const saved = readLastUsed(accountId, 'bridge', {
+      amount: '100.00',
+      holderName: '',
+      accountNumber: '',
+      routingNumber: '',
+      streetLine1: '',
+      city: '',
+      stateCode: '',
+      postalCode: '',
+    });
+    if (saved.amount) {
+      setAmount(saved.amount);
+    }
+    setHolderName(saved.holderName);
+    setAccountNumber(saved.accountNumber);
+    setRoutingNumber(saved.routingNumber);
+    setStreetLine1(saved.streetLine1);
+    setCity(saved.city);
+    setStateCode(saved.stateCode);
+    setPostalCode(saved.postalCode);
+    setHydrated(true);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    writeLastUsed(accountId, 'bridge', {
+      amount,
+      holderName,
+      accountNumber,
+      routingNumber,
+      streetLine1,
+      city,
+      stateCode,
+      postalCode,
+    });
+  }, [
+    accountId,
+    amount,
+    holderName,
+    accountNumber,
+    routingNumber,
+    streetLine1,
+    city,
+    stateCode,
+    postalCode,
+    hydrated,
+  ]);
 
   useEffect(() => {
     if (!token || !accountId || direction !== 'off_ramp') {
@@ -302,35 +356,29 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
   return (
     <Stack spacing={2}>
       <FeeBandNotice />
-      <Alert severity="info">
-        Card and bank funding credit <strong>USDC on a mainnet chain</strong> (default Base). Stripe
-        does not support testnets. Environment: <code>{getPrivyFundingEnv()}</code>. Standing bank
-        details are dedicated to this wallet — no memo required.
-      </Alert>
-      <Alert severity="warning">{FUNDING_PRODUCTS_HINT}</Alert>
+      <Callout tone="info" title="Settlement">
+        Card and bank credit USDC on Base. Standing bank details are dedicated to this wallet — no
+        memo required.
+      </Callout>
       {privy.address ? (
         <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
           Destination · {shortAddress(privy.address, 6)} · Base USDC
         </Typography>
       ) : (
-        <Alert
-          severity="info"
+        <Callout
+          tone="warning"
+          title="Wallet needed"
           action={
-            <Button color="inherit" size="small" disabled={busy} onClick={() => void privy.ensureWallet()}>
+            <Button variant="outlined" disabled={busy} onClick={() => void privy.ensureWallet()}>
               Create wallet
             </Button>
           }
         >
-          Create an embedded Privy wallet before funding.
-        </Alert>
+          Create an embedded wallet before funding.
+        </Callout>
       )}
-      {privy.address && canMoveMoney ? (
-        <Alert severity="info">
-          Continue provisions the Rheza-linked Privy wallet on Base if it is missing.
-        </Alert>
-      ) : null}
       {locked ? (
-        <Alert severity="warning">Owner or admin access is required to add funds or cash out.</Alert>
+        <Callout tone="warning">Owner or admin access is required to add funds or cash out.</Callout>
       ) : null}
       <AmountField
         label={direction === 'off_ramp' ? 'Amount (USDC)' : 'Amount (optional)'}
@@ -352,22 +400,13 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
             Show standing bank details
           </Button>
           {deposit?.instruction ? (
-            <Alert severity="success">
-              <Typography sx={{ fontWeight: 600 }}>{deposit.instruction.bank_name}</Typography>
-              <Typography sx={{ fontSize: '0.85rem' }}>
-                Account {deposit.instruction.account_number} · Routing {deposit.instruction.routing_number}
-              </Typography>
-              {deposit.instruction.iban ? (
-                <Typography sx={{ fontSize: '0.85rem' }}>
-                  IBAN {deposit.instruction.iban} · BIC {deposit.instruction.bic}
-                </Typography>
-              ) : null}
-            </Alert>
+            <Callout tone="success" title={deposit.instruction.bank_name || 'Bank details'}>
+              Account {deposit.instruction.account_number} · Routing {deposit.instruction.routing_number}
+              {deposit.instruction.iban
+                ? ` · IBAN ${deposit.instruction.iban} · BIC ${deposit.instruction.bic}`
+                : ''}
+            </Callout>
           ) : null}
-          <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-            Enable Stripe onramp and Bridge deposits in the Privy Dashboard for this app ID. Funding
-            env: {getPrivyFundingEnv()} ({getPrivyBridgeProvider()}).
-          </Typography>
         </Stack>
       ) : (
         <Stack spacing={1}>
@@ -454,8 +493,16 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
           </Button>
         </Stack>
       )}
-      {error ? <Alert severity="error">{error}</Alert> : null}
-      {done ? <Alert severity="success">{done}</Alert> : null}
+      {error ? (
+        isProductDisabledError(error) ? (
+          <Callout tone="warning" title="Enable Bridge in the Dashboard">
+            {error}
+          </Callout>
+        ) : (
+          <Alert severity="error">{error}</Alert>
+        )
+      ) : null}
+      {done ? <Callout tone="success">{done}</Callout> : null}
       {isPalisadeXrplEnabled() ? (
         <Button component={NextLink} href="/platform/crypto" variant="text">
           XRPL demo is on Crypto

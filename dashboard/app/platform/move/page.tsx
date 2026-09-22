@@ -4,7 +4,6 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import CallReceivedIcon from '@mui/icons-material/CallReceived';
 import NorthEastIcon from '@mui/icons-material/NorthEast';
 import PaymentsIcon from '@mui/icons-material/Payments';
-import SouthWestIcon from '@mui/icons-material/SouthWest';
 import {
   Alert,
   Box,
@@ -39,6 +38,7 @@ import {
   type PlatformActivityItem,
   type PlatformWallet,
 } from '@/lib/platformApi';
+import { isPalisadeXrplEnabled } from '@/lib/privy';
 import { usePlatformActivity, usePlatformWallets } from '@/lib/query/hooks';
 import { buildRlusdPayment, prepareEncodedTransaction } from '@/lib/xrpl-payment';
 
@@ -49,7 +49,7 @@ const QUICK_AMOUNTS = ['25.00', '50.00', '100.00', '250.00'];
 export default function MovePage() {
   const { token, accounts, activeAccount, canMoveMoney, refresh } = usePlatform();
   const palisade = usePalisadeWallet();
-  const { openFunds, openAddMoney, openCashOut } = useNativeUi();
+  const { openFunds, openAddMoney } = useNativeUi();
   const [step, setStep] = useState<Step>('choose');
   const [destAccountId, setDestAccountId] = useState('');
   const [amount, setAmount] = useState('25.00');
@@ -94,28 +94,31 @@ export default function MovePage() {
         amount: amount.trim(),
       });
       const instructions = await getTransferPaymentInstructions(token, transfer.transfer_id);
-      let hash = `stub-${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`;
-      if (isPalisadeConfigured()) {
-        if (!palisade.wallet?.Address) {
-          palisade.connect('connect');
-          throw new Error('Sign in with the source passkey, then send again.');
-        }
-        if (palisade.wallet.Address !== instructions.source_address) {
-          throw new Error('Connected wallet does not match the source Rheza wallet.');
-        }
-        const payment = buildRlusdPayment({
-          account: palisade.wallet.Address,
-          publicKey: palisade.wallet.PublicKey,
-          destination: instructions.destination,
-          amount: instructions.amount,
-          currency: instructions.currency,
-          issuer: instructions.issuer,
-          destinationTag: instructions.destination_tag,
-          memo: instructions.memo,
-        });
-        const { signingPayload } = await prepareEncodedTransaction(instructions.ws_url, payment);
-        const approved = await palisade.submitEncodedTransaction(signingPayload);
-        hash = approved.transactionId?.trim() || hash;
+      if (!isPalisadeConfigured() || !isPalisadeXrplEnabled()) {
+        throw new Error('XRPL send is not enabled on this origin.');
+      }
+      if (!palisade.wallet?.Address) {
+        palisade.connect('connect');
+        throw new Error('Sign in with the source passkey, then send again.');
+      }
+      if (palisade.wallet.Address !== instructions.source_address) {
+        throw new Error('Connected wallet does not match the source Rheza wallet.');
+      }
+      const payment = buildRlusdPayment({
+        account: palisade.wallet.Address,
+        publicKey: palisade.wallet.PublicKey,
+        destination: instructions.destination,
+        amount: instructions.amount,
+        currency: instructions.currency,
+        issuer: instructions.issuer,
+        destinationTag: instructions.destination_tag,
+        memo: instructions.memo,
+      });
+      const { signingPayload } = await prepareEncodedTransaction(instructions.ws_url, payment);
+      const approved = await palisade.submitEncodedTransaction(signingPayload);
+      const hash = approved.transactionId?.trim();
+      if (!hash) {
+        throw new Error('Passkey did not return a transaction hash.');
       }
       const confirmed = await confirmPlatformTransfer(token, transfer.transfer_id, hash);
       setLastTxHash(confirmed.tx_hash ?? hash);
@@ -142,19 +145,41 @@ export default function MovePage() {
         <PendingBusinessPanel />
         <PageHeader
           title="Move"
-          subtitle="Send between Rheza accounts, receive, add money, or cash out."
+          subtitle="Send USDC from your wallet, or receive. Confirm before every send."
         />
+        <Card>
+          <CardContent>
+            <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Send USDC</Typography>
+            <PrivyTransferPanel />
+          </CardContent>
+        </Card>
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(4, minmax(0, 1fr))' },
+            gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
             gap: 2,
           }}
         >
           <ActionTile
+            icon={<CallReceivedIcon />}
+            title="Receive"
+            body="Show your wallet address and QR."
+            action="Show details"
+            onClick={() => openFunds('receive')}
+          />
+          <ActionTile
+            icon={<PaymentsIcon />}
+            title="Add money"
+            body="Card, bank, or a corridor you pick."
+            action="Add funds"
+            onClick={() => openAddMoney()}
+          />
+        </Box>
+        {isPalisadeXrplEnabled() ? (
+          <ActionTile
             icon={<NorthEastIcon />}
-            title="Send"
-            body="Move RLUSD to another Rheza account you can access."
+            title="Send RLUSD"
+            body="Move RLUSD to another Rheza account on XRPL."
             action="To another account"
             disabled={!canMoveMoney}
             onClick={() => {
@@ -163,35 +188,7 @@ export default function MovePage() {
               setStep('send');
             }}
           />
-          <ActionTile
-            icon={<CallReceivedIcon />}
-            title="Receive"
-            body="Show cash details or your XRPL address and QR."
-            action="Show details"
-            onClick={() => openFunds('receive')}
-          />
-          <ActionTile
-            icon={<PaymentsIcon />}
-            title="Add money"
-            body="Fund this Privy USDC wallet with card or bank. Fast retail path via Stripe/Bridge — not the cheap BCB rail."
-            action="Add funds"
-            onClick={() => openAddMoney()}
-          />
-          <ActionTile
-            icon={<SouthWestIcon />}
-            title="Cash out"
-            body="Request a Bridge bank payout from USDC. Programme rail (Lydiam/BCB) is not live here."
-            action="Request cash out"
-            disabled={!canMoveMoney}
-            onClick={() => openCashOut()}
-          />
-        </Box>
-        <Card>
-          <CardContent>
-            <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Send from your Privy wallet</Typography>
-            <PrivyTransferPanel />
-          </CardContent>
-        </Card>
+        ) : null}
         {!canMoveMoney ? (
           <Alert severity="warning">View-only access cannot send or cash out. Ask an owner to grant admin.</Alert>
         ) : null}
@@ -379,13 +376,11 @@ export default function MovePage() {
             </CardContent>
           </Card>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            {isPalisadeConfigured()
-              ? 'You will approve this payment with the source passkey. Rheza does not custody the key.'
-              : 'Palisade is not configured on this origin, so this demo will confirm with a stub hash.'}
+            You will approve this payment with the source passkey. Rheza does not custody the key.
           </Typography>
           {error ? <Alert severity="error">{error}</Alert> : null}
           <Button variant="contained" disabled={busy || !canContinue} onClick={() => void send()}>
-            {busy ? 'Sending…' : isPalisadeConfigured() ? 'Approve with passkey' : 'Send RLUSD'}
+            {busy ? 'Sending…' : 'Approve with passkey'}
           </Button>
         </Stack>
       )}
@@ -450,7 +445,7 @@ function AccountPick({
     <Box
       onClick={locked ? undefined : onSelect}
       sx={{
-        p: 1.75,
+        p: 2.25,
         borderRadius: 2,
         border: '1px solid',
         borderColor: selected || locked ? 'text.primary' : 'divider',

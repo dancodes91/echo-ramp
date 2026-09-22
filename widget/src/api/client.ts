@@ -556,6 +556,14 @@ export class ApiClient {
     );
   }
 
+  listHoneycoinUptime(accountId: string, currency: string) {
+    return this.request<{ currencies: Array<{ overallStatus?: string }> }>(
+      'GET',
+      `/v1/client/accounts/${accountId}/corridors/honeycoin/uptime?currency=${encodeURIComponent(currency)}`,
+      { idempotent: false },
+    );
+  }
+
   getAveniaKyc(accountId: string) {
     return this.request<import('./rails-types.js').CorridorKyc>(
       'GET',

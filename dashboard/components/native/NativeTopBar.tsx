@@ -25,17 +25,21 @@ export function NativeTopBar() {
         alignItems: 'center',
         justifyContent: 'space-between',
         px: { xs: 2, md: 3 },
-        py: 2,
+        py: 1.25,
         bgcolor: 'background.default',
         borderBottom: '1px solid',
         borderColor: 'divider',
       }}
     >
-      <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+      <Typography
+        color="text.secondary"
+        sx={{ fontSize: '0.85rem', display: { xs: 'block', md: 'none' } }}
+      >
         {activeAccount
           ? `${activeAccount.display_name} · ${activeAccount.role}`
           : 'Loading account…'}
       </Typography>
+      <Box sx={{ display: { xs: 'none', md: 'block' } }} />
       <Stack direction="row" spacing={1.25} alignItems="center">
         <Tooltip title="Move money">
           <IconButton
@@ -44,6 +48,7 @@ export function NativeTopBar() {
             sx={{
               width: 40,
               height: 40,
+              borderRadius: '10px',
               bgcolor: 'primary.main',
               color: 'primary.contrastText',
               '&:hover': { bgcolor: 'primary.main', opacity: 0.88 },
@@ -57,6 +62,7 @@ export function NativeTopBar() {
             onClick={openApps}
             aria-label="Apps"
             sx={{
+              borderRadius: '10px',
               bgcolor: 'background.paperElevation',
               color: 'text.secondary',
               '&:hover': { bgcolor: 'background.paperElevationHigher', color: 'text.primary' },
@@ -66,18 +72,21 @@ export function NativeTopBar() {
           </IconButton>
         </Tooltip>
         <AccountSelector />
-        <IconButton
-          aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-          onClick={toggleTheme}
-          sx={{
-            bgcolor: 'background.paperElevation',
-            color: 'text.secondary',
-            '&:hover': { bgcolor: 'background.paperElevationHigher', color: 'text.primary' },
-          }}
-        >
-          {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
-        </IconButton>
-        <UserMenu />
+        <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 1.25 }}>
+          <IconButton
+            aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={toggleTheme}
+            sx={{
+              borderRadius: '10px',
+              bgcolor: 'background.paperElevation',
+              color: 'text.secondary',
+              '&:hover': { bgcolor: 'background.paperElevationHigher', color: 'text.primary' },
+            }}
+          >
+            {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+          </IconButton>
+          <UserMenu />
+        </Box>
       </Stack>
     </Box>
   );

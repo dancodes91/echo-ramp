@@ -1,15 +1,7 @@
 'use client';
 
-import {
-  AccountBalanceWallet,
-  ArrowDownward,
-  ArrowUpward,
-  Payments,
-  SouthWest,
-} from '@mui/icons-material';
-import { Box, Button, LinearProgress, Stack, Typography } from '@mui/material';
+import { Box, Button, Stack, Typography } from '@mui/material';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
 
 export function ReadinessMeter({
   tone,
@@ -24,37 +16,36 @@ export function ReadinessMeter({
   href?: string;
   actionLabel?: string;
 }) {
-  const value = tone === 'success' ? 100 : tone === 'warning' ? 48 : 18;
-  const color = tone === 'success' ? 'success' : tone === 'warning' ? 'warning' : 'error';
+  const color = tone === 'success' ? 'success.main' : tone === 'warning' ? 'warning.main' : 'error.main';
 
   return (
     <Box
       sx={{
-        p: 2.5,
-        height: '100%',
-        borderRadius: 2.5,
+        px: 2.5,
+        py: 1.75,
+        borderRadius: 1,
         border: '1px solid',
         borderColor: 'divider',
         bgcolor: 'background.paper',
       }}
     >
-      <Stack spacing={2} alignItems="flex-start">
-        <Box sx={{ width: '100%', minWidth: 0 }}>
-          <Typography color="text.secondary" sx={{ fontWeight: 700, letterSpacing: '0.06em' }}>
-            PAYMENT READINESS
-          </Typography>
-          <Typography variant="h6" sx={{ mt: 0.5 }}>
-            {label}
-          </Typography>
-          <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1.5}
+        alignItems={{ xs: 'flex-start', sm: 'center' }}
+        justifyContent="space-between"
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.35 }}>
+            <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: color, flexShrink: 0 }} />
+            <Typography color="text.secondary" sx={{ fontWeight: 700, letterSpacing: '0.06em', fontSize: '0.7rem' }}>
+              NEXT STEP
+            </Typography>
+          </Stack>
+          <Typography sx={{ fontWeight: 700 }}>{label}</Typography>
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
             {detail}
           </Typography>
-          <LinearProgress
-            variant="determinate"
-            value={value}
-            color={color}
-            sx={{ mt: 1.5, height: 8, borderRadius: 999, bgcolor: 'action.disabledBackground' }}
-          />
         </Box>
         {href && actionLabel ? (
           <Button variant="contained" component={Link} href={href}>
@@ -78,8 +69,8 @@ export function MetricTile({
   return (
     <Box
       sx={{
-        p: 2,
-        borderRadius: 2.5,
+        p: 2.75,
+        borderRadius: 1,
         border: '1px solid',
         borderColor: 'divider',
         bgcolor: 'background.paper',
@@ -87,7 +78,7 @@ export function MetricTile({
         height: '100%',
       }}
     >
-      <Typography color="text.secondary" sx={{ fontWeight: 600 }}>
+      <Typography color="text.secondary" sx={{ fontWeight: 600, fontSize: '0.8rem' }}>
         {label}
       </Typography>
       <Typography
@@ -97,81 +88,18 @@ export function MetricTile({
           fontVariantNumeric: 'tabular-nums',
           fontWeight: 700,
           fontSize: '1.25rem',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
         }}
       >
         {value}
       </Typography>
       {hint ? (
-        <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography color="text.secondary" sx={{ mt: 0.5, fontSize: '0.8rem' }}>
           {hint}
         </Typography>
       ) : null}
-    </Box>
-  );
-}
-
-function CircleAction({
-  label,
-  icon,
-  disabled,
-  onClick,
-  href,
-}: {
-  label: string;
-  icon: ReactNode;
-  disabled?: boolean;
-  onClick?: () => void;
-  href?: string;
-}) {
-  const inner = (
-    <Stack alignItems="center" spacing={1} sx={{ minWidth: 76, opacity: disabled ? 0.4 : 1 }}>
-      <Box
-        sx={{
-          width: 56,
-          height: 56,
-          borderRadius: '9999px',
-          display: 'grid',
-          placeItems: 'center',
-          backgroundImage: 'linear-gradient(135deg, #1E3A8A, #5D57E0)',
-          color: '#fff',
-        }}
-      >
-        {icon}
-      </Box>
-      <Typography sx={{ fontWeight: 600, textAlign: 'center' }}>{label}</Typography>
-    </Stack>
-  );
-
-  if (href) {
-    return (
-      <Box
-        component={Link}
-        href={disabled ? '#' : href}
-        aria-disabled={disabled}
-        onClick={disabled ? (event) => event.preventDefault() : undefined}
-        sx={{ color: 'inherit', textDecoration: 'none' }}
-      >
-        {inner}
-      </Box>
-    );
-  }
-
-  return (
-    <Box
-      component="button"
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      sx={{
-        border: 'none',
-        background: 'none',
-        color: 'inherit',
-        cursor: disabled ? 'not-allowed' : 'pointer',
-        font: 'inherit',
-        p: 0,
-      }}
-    >
-      {inner}
     </Box>
   );
 }
@@ -180,49 +108,41 @@ export function QuickActions({
   payDisabled,
   moneyDisabled,
   receiveDisabled,
-  onCollect,
+  onAddMoney,
   onCashOut,
   onReceive,
 }: {
   payDisabled?: boolean;
   moneyDisabled?: boolean;
   receiveDisabled?: boolean;
-  onCollect: () => void;
+  onAddMoney: () => void;
   onCashOut: () => void;
   onReceive: () => void;
 }) {
   return (
-    <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap justifyContent="flex-start">
-      <CircleAction
-        label="Pay"
-        icon={<ArrowUpward fontSize="small" />}
+    <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap>
+      <Button variant="contained" onClick={onAddMoney} disabled={moneyDisabled}>
+        Add money
+      </Button>
+      <Button
+        variant="outlined"
+        component={Link}
         href="/platform/move"
         disabled={payDisabled}
-      />
-      <CircleAction
-        label="Collect"
-        icon={<ArrowDownward fontSize="small" />}
-        onClick={onCollect}
-        disabled={moneyDisabled}
-      />
-      <CircleAction
-        label="Add money"
-        icon={<Payments fontSize="small" />}
-        href="/platform/add-money"
-        disabled={moneyDisabled}
-      />
-      <CircleAction
-        label="Cash out"
-        icon={<SouthWest fontSize="small" />}
-        onClick={onCashOut}
-        disabled={payDisabled}
-      />
-      <CircleAction
-        label="Receive"
-        icon={<AccountBalanceWallet fontSize="small" />}
-        onClick={onReceive}
-        disabled={receiveDisabled}
-      />
+        onClick={(event) => {
+          if (payDisabled) {
+            event.preventDefault();
+          }
+        }}
+      >
+        Send
+      </Button>
+      <Button variant="outlined" onClick={onCashOut} disabled={payDisabled}>
+        Cash out
+      </Button>
+      <Button variant="outlined" onClick={onReceive} disabled={receiveDisabled}>
+        Receive
+      </Button>
     </Stack>
   );
 }

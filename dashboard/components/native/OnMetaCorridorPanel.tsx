@@ -7,17 +7,20 @@ import {
   CircularProgress,
   Stack,
   TextField,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
 } from '@mui/material';
 import { useEffect, useState } from 'react';
 
+import { Callout } from '@/components/native/Callout';
+import { DirectionTabs } from '@/components/native/DirectionTabs';
+import { FilterChips } from '@/components/native/FilterChips';
+import { QuoteCard, quoteExpired } from '@/components/native/QuoteCard';
 import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
+import { readLastUsed, writeLastUsed } from '@/lib/lastUsed';
 import {
   createOnmetaOrder,
   getOnmetaKyc,
@@ -34,9 +37,7 @@ import {
   type PlatformRailQuote,
 } from '@/lib/platformApi';
 
-function secondsLeft(expiresAt: string) {
-  return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000));
-}
+const LAST_KEY = 'onmeta';
 
 export function OnMetaCorridorPanel({
   fixedDirection,
@@ -48,7 +49,7 @@ export function OnMetaCorridorPanel({
   const { token, activeAccount, canMoveMoney } = usePlatform();
   const [direction, setDirection] = useState<'onramp' | 'offramp'>(fixedDirection ?? 'onramp');
   const [method, setMethod] = useState<'INR_UPI' | 'INR_IMPS'>('INR_UPI');
-  const [amount, setAmount] = useState('500');
+  const [amount, setAmount] = useState('');
   const [email, setEmail] = useState('');
   const [utr, setUtr] = useState('');
   const [txHash, setTxHash] = useState('');
@@ -59,13 +60,55 @@ export function OnMetaCorridorPanel({
   const [limits, setLimits] = useState<PlatformOnmetaLimits | null>(null);
   const [quote, setQuote] = useState<PlatformRailQuote | null>(null);
   const [order, setOrder] = useState<PlatformRailOrder | null>(null);
-  const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   const accountId = activeAccount?.account_id ?? null;
   const locked = !canMoveMoney;
+  const kycStatus = kyc?.status?.toLowerCase() ?? 'not_started';
+  const kycApproved = kycStatus === 'approved';
+  const expired = quoteExpired(quote);
+
+  useEffect(() => {
+    if (!accountId) {
+      return;
+    }
+    const saved = readLastUsed(accountId, LAST_KEY, {
+      amount: '',
+      method: 'INR_UPI',
+      email: '',
+      accountNumber: '',
+      ifsc: '',
+      upiId: '',
+    });
+    if (saved.amount) {
+      setAmount(saved.amount);
+    }
+    if (saved.method === 'INR_UPI' || saved.method === 'INR_IMPS') {
+      setMethod(saved.method);
+    }
+    setEmail(saved.email);
+    setAccountNumber(saved.accountNumber);
+    setIfsc(saved.ifsc);
+    setUpiId(saved.upiId);
+    setHydrated(true);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    writeLastUsed(accountId, LAST_KEY, {
+      amount,
+      method,
+      email,
+      accountNumber,
+      ifsc,
+      upiId,
+    });
+  }, [accountId, amount, method, email, accountNumber, ifsc, upiId, hydrated]);
 
   useEffect(() => {
     if (!token || !accountId) {
@@ -84,17 +127,6 @@ export function OnMetaCorridorPanel({
       .catch(() => setLimits(null));
   }, [token, accountId]);
 
-  useEffect(() => {
-    if (!quote) {
-      setRemaining(null);
-      return;
-    }
-    const tick = () => setRemaining(secondsLeft(quote.expires_at));
-    tick();
-    const id = window.setInterval(tick, 250);
-    return () => window.clearInterval(id);
-  }, [quote]);
-
   const onStartKyc = async () => {
     if (!token || !accountId || !email.trim()) {
       return;
@@ -102,7 +134,11 @@ export function OnMetaCorridorPanel({
     setBusy(true);
     setError(null);
     try {
-      setKyc(await startOnmetaKyc(token, accountId, { email: email.trim() }));
+      const next = await startOnmetaKyc(token, accountId, { email: email.trim() });
+      setKyc(next);
+      if (next.hosted_url) {
+        window.open(next.hosted_url, '_blank', 'noopener,noreferrer');
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'KYC start failed');
     } finally {
@@ -126,6 +162,7 @@ export function OnMetaCorridorPanel({
         }),
       );
     } catch (err) {
+      setQuote(null);
       setError(err instanceof Error ? err.message : 'Quote failed');
     } finally {
       setBusy(false);
@@ -221,75 +258,91 @@ export function OnMetaCorridorPanel({
     }
   };
 
-  const quoteExpired = remaining === 0;
+  const needsUtr = Boolean(order?.instruction.requires_utr);
+  const needsTxHash = Boolean(order?.instruction.requires_tx_hash);
 
   return (
     <Stack spacing={2}>
-      <Alert severity="warning">
-        OnMeta is the India INR corridor. Settlement is USDC on Base. Buy quotes last 60 seconds;
-        sell quotes last 30 seconds. Orders expire in 3 hours if the UTR is not submitted. Basic
-        KYC is typically ₹100,000 per transaction and ₹20,000 per day. Link a bank or UPI and wait
-        for penny-drop SUCCESS before creating an order.
-      </Alert>
+      <Callout tone="info" title="OnMeta · India">
+        Buy quotes last 60 seconds; sell quotes last 30 seconds. Submit the UTR within 3 hours.
+        Link bank or UPI and wait for penny-drop SUCCESS before creating an order.
+      </Callout>
 
       {limits ? (
-        <Alert severity="info">
-          Remaining OnMeta limit · ₹{limits.remaining_amount} of ₹{limits.user_limit}. {limits.note}
-        </Alert>
+        <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+          Remaining limit · ₹{limits.remaining_amount} of ₹{limits.user_limit}
+          {limits.note ? ` · ${limits.note}` : ''}
+        </Typography>
       ) : null}
 
       <Typography sx={{ fontWeight: 700 }}>OnMeta KYC</Typography>
-      <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-        Status · {kyc?.status ?? 'not_started'}
-        {kyc?.email ? ` · ${kyc.email}` : ''}
-      </Typography>
-      {kyc?.hosted_url ? (
-        <Typography sx={{ fontSize: '0.9rem', wordBreak: 'break-all' }}>
-          Continue verification at {kyc.hosted_url}
-        </Typography>
-      ) : null}
-      {kyc?.rejection_reason ? <Alert severity="warning">{kyc.rejection_reason}</Alert> : null}
-      <TextField
-        label="Email for OnMeta KYC"
-        value={email}
-        onChange={(event) => setEmail(event.target.value)}
-      />
-      <Button variant="outlined" onClick={() => void onStartKyc()} disabled={busy || locked || !email.trim()}>
-        Start KYC
-      </Button>
+      {kycApproved ? (
+        <Callout tone="success" title="Ready">
+          OnMeta KYC is approved{kyc?.email ? ` for ${kyc.email}` : ''}.
+        </Callout>
+      ) : (
+        <Stack spacing={1.25}>
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+            Status · {kyc?.status ?? 'not_started'}
+            {kyc?.email ? ` · ${kyc.email}` : ''}
+          </Typography>
+          {kyc?.rejection_reason ? <Alert severity="warning">{kyc.rejection_reason}</Alert> : null}
+          <TextField
+            label="Email for OnMeta KYC"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          {kyc?.hosted_url ? (
+            <Button
+              variant="contained"
+              component="a"
+              href={kyc.hosted_url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Continue OnMeta widget
+            </Button>
+          ) : (
+            <Button
+              variant="contained"
+              onClick={() => void onStartKyc()}
+              disabled={busy || locked || !email.trim()}
+            >
+              Start KYC
+            </Button>
+          )}
+        </Stack>
+      )}
 
       {!fixedDirection ? (
-        <ToggleButtonGroup
-          exclusive
+        <DirectionTabs
           value={direction}
-          onChange={(_, value: 'onramp' | 'offramp' | null) => {
-            if (value) {
-              setDirection(value);
-              setQuote(null);
-              setOrder(null);
-              setAmount(value === 'onramp' ? '500' : '10');
-            }
+          onChange={(value) => {
+            setDirection(value);
+            setQuote(null);
+            setOrder(null);
           }}
-        >
-          <ToggleButton value="onramp">Add money</ToggleButton>
-          <ToggleButton value="offramp">Cash out</ToggleButton>
-        </ToggleButtonGroup>
+        />
       ) : null}
 
       {direction === 'onramp' ? (
-        <ToggleButtonGroup
-          exclusive
-          value={method}
-          onChange={(_, value: 'INR_UPI' | 'INR_IMPS' | null) => {
-            if (value) {
+        <Stack spacing={1}>
+          <Typography color="text.secondary" sx={{ fontSize: '0.8rem', fontWeight: 600 }}>
+            Pay with
+          </Typography>
+          <FilterChips
+            value={method}
+            options={[
+              { id: 'INR_UPI', label: 'UPI' },
+              { id: 'INR_IMPS', label: 'Bank transfer' },
+            ]}
+            onChange={(value) => {
               setMethod(value);
               setQuote(null);
-            }
-          }}
-        >
-          <ToggleButton value="INR_UPI">UPI</ToggleButton>
-          <ToggleButton value="INR_IMPS">IMPS</ToggleButton>
-        </ToggleButtonGroup>
+            }}
+          />
+        </Stack>
       ) : null}
 
       <Typography sx={{ fontWeight: 700 }}>Payment details</Typography>
@@ -313,75 +366,81 @@ export function OnMetaCorridorPanel({
         <TextField label="IFSC" value={ifsc} onChange={(event) => setIfsc(event.target.value)} />
         {direction === 'onramp' && method === 'INR_UPI' ? (
           <TextField
-            label="Linked UPI ID"
+            label="Linked UPI ID / VPA"
             value={upiId}
             onChange={(event) => setUpiId(event.target.value)}
+            placeholder="name@bank"
           />
         ) : null}
       </Box>
-      <Button
-        variant="text"
-        onClick={() => void onLinkBank()}
-        disabled={busy || locked || !accountNumber.trim() || !ifsc.trim()}
-      >
-        Link bank
-      </Button>
-
-      {direction === 'onramp' && method === 'INR_UPI' ? (
-        <Button variant="text" onClick={() => void onLinkUpi()} disabled={busy || locked || !upiId.trim()}>
-          Link UPI
+      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+        <Button
+          variant="text"
+          onClick={() => void onLinkBank()}
+          disabled={busy || locked || !accountNumber.trim() || !ifsc.trim()}
+        >
+          Link bank
         </Button>
-      ) : null}
+        {direction === 'onramp' && method === 'INR_UPI' ? (
+          <Button variant="text" onClick={() => void onLinkUpi()} disabled={busy || locked || !upiId.trim()}>
+            Link UPI
+          </Button>
+        ) : null}
+      </Stack>
 
       {error ? <Alert severity="error">{error}</Alert> : null}
-      {quote ? (
-        <Alert severity={quoteExpired ? 'warning' : 'success'}>
-          {quote.fiat_amount} {quote.fiat_currency} ↔ {quote.crypto_amount} {quote.asset}.{' '}
-          {quoteExpired
-            ? 'Quote expired — request a new one.'
-            : `Expires in ${remaining ?? 0}s.`}
-        </Alert>
-      ) : null}
+      {quote ? <QuoteCard quote={quote} /> : null}
+
       {order ? (
-        <RailOrderReceipt
-          order={order}
-          extra={
-            <Stack spacing={1}>
-              {order.instruction.requires_utr ? (
-                <>
-                  <TextField
-                    label="UTR after payment"
-                    value={utr}
-                    onChange={(event) => setUtr(event.target.value)}
-                  />
-                  <Button
-                    variant="outlined"
-                    onClick={() => void onSubmitUtr()}
-                    disabled={busy || locked || !utr.trim()}
-                  >
-                    Submit UTR
-                  </Button>
-                </>
-              ) : null}
-              {order.instruction.requires_tx_hash ? (
-                <>
-                  <TextField
-                    label="Transaction hash after send"
-                    value={txHash}
-                    onChange={(event) => setTxHash(event.target.value)}
-                  />
-                  <Button
-                    variant="outlined"
-                    onClick={() => void onSubmitTxHash()}
-                    disabled={busy || locked || !txHash.trim()}
-                  >
-                    Submit tx hash
-                  </Button>
-                </>
-              ) : null}
-            </Stack>
-          }
-        />
+        <Stack spacing={2}>
+          <RailOrderReceipt
+            order={order}
+            extra={
+              needsUtr || needsTxHash ? (
+                <Stack spacing={1.5} sx={{ mt: 1 }}>
+                  {needsUtr ? (
+                    <>
+                      <Typography sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
+                        After you pay — submit UTR
+                      </Typography>
+                      <TextField
+                        label="UTR"
+                        value={utr}
+                        onChange={(event) => setUtr(event.target.value)}
+                      />
+                      <Button
+                        variant="contained"
+                        onClick={() => void onSubmitUtr()}
+                        disabled={busy || locked || !utr.trim()}
+                      >
+                        Submit UTR
+                      </Button>
+                    </>
+                  ) : null}
+                  {needsTxHash ? (
+                    <>
+                      <Typography sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
+                        After you send USDC — submit the hash
+                      </Typography>
+                      <TextField
+                        label="Transaction hash"
+                        value={txHash}
+                        onChange={(event) => setTxHash(event.target.value)}
+                      />
+                      <Button
+                        variant="contained"
+                        onClick={() => void onSubmitTxHash()}
+                        disabled={busy || locked || !txHash.trim()}
+                      >
+                        Submit tx hash
+                      </Button>
+                    </>
+                  ) : null}
+                </Stack>
+              ) : null
+            }
+          />
+        </Stack>
       ) : null}
 
       <Stack spacing={1.5}>
@@ -391,7 +450,7 @@ export function OnMetaCorridorPanel({
         <Button
           variant="contained"
           onClick={() => setConfirmOpen(true)}
-          disabled={busy || locked || !quote || quoteExpired}
+          disabled={busy || locked || !quote || expired}
         >
           Create order
         </Button>

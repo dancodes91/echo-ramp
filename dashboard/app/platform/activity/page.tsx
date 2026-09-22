@@ -1,14 +1,27 @@
 'use client';
 
-import { Button, Card, CardContent, Chip, Stack, useMediaQuery } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import {
+  Button,
+  Card,
+  CardContent,
+  InputAdornment,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  useMediaQuery,
+} from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { type GridColDef } from '@mui/x-data-grid';
 import { useMemo, useState } from 'react';
 
 import { ActivityList } from '@/components/native/ActivityList';
+import { FilterChips } from '@/components/native/FilterChips';
 import { PageHeader } from '@/components/native/PageHeader';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
 import { useNativeUi } from '@/components/native/NativeUiContext';
+import { ActivityKindBars } from '@/components/system/ActivityKindBars';
 import { EchoDataGrid } from '@/components/system/EchoDataGrid';
 import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import { QueryState } from '@/components/system/QueryState';
@@ -17,17 +30,31 @@ import type { PlatformActivityItem } from '@/lib/platformApi';
 import { usePlatformActivity } from '@/lib/query/hooks';
 
 type DirectionTab = 'all' | 'in' | 'out';
-type KindFilter = 'all' | 'transfer' | 'order' | 'rail_order' | 'wallet_action' | 'bank_link' | 'wallet';
+type KindChip = 'all' | 'transfer' | 'corridor' | 'wallet' | 'bank';
 
-const KIND_LABELS: Record<KindFilter, string> = {
-  all: 'All types',
-  transfer: 'Transfer',
-  order: 'Legacy ramp',
-  rail_order: 'Corridor',
-  wallet_action: 'Wallet',
-  bank_link: 'Bank',
-  wallet: 'Wallet added',
-};
+const KIND_OPTIONS: Array<{ id: KindChip; label: string }> = [
+  { id: 'all', label: 'All types' },
+  { id: 'transfer', label: 'Transfer' },
+  { id: 'corridor', label: 'Corridor' },
+  { id: 'wallet', label: 'Wallet' },
+  { id: 'bank', label: 'Bank' },
+];
+
+function matchesKind(item: PlatformActivityItem, kind: KindChip): boolean {
+  if (kind === 'all') {
+    return true;
+  }
+  if (kind === 'transfer') {
+    return item.kind === 'transfer';
+  }
+  if (kind === 'corridor') {
+    return item.kind === 'rail_order' || item.kind === 'order';
+  }
+  if (kind === 'wallet') {
+    return item.kind === 'wallet' || item.kind === 'wallet_action';
+  }
+  return item.kind === 'bank_link';
+}
 
 const columns: GridColDef<PlatformActivityItem>[] = [
   { field: 'created_at', headerName: 'When', flex: 1, minWidth: 160,
@@ -58,22 +85,31 @@ export default function ActivityPage() {
   const theme = useTheme();
   const compact = useMediaQuery(theme.breakpoints.down('md'));
   const [direction, setDirection] = useState<DirectionTab>('all');
-  const [kind, setKind] = useState<KindFilter>('all');
+  const [kind, setKind] = useState<KindChip>('all');
+  const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<PlatformActivityItem | null>(null);
   const activityQuery = usePlatformActivity();
   const items = activityQuery.data?.items ?? [];
 
   const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
     return items.filter((item) => {
       if (direction !== 'all' && item.direction !== direction) {
         return false;
       }
-      if (kind !== 'all' && item.kind !== kind) {
+      if (!matchesKind(item, kind)) {
         return false;
       }
-      return true;
+      if (!needle) {
+        return true;
+      }
+      const haystack = [item.title, item.kind, item.reference, item.counterparty_label, item.status]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(needle);
     });
-  }, [items, direction, kind]);
+  }, [items, direction, kind, query]);
 
   return (
     <Stack spacing={3}>
@@ -89,7 +125,7 @@ export default function ActivityPage() {
             >
               Export CSV
             </Button>
-            <Button variant="outlined" onClick={() => openAddMoney()}>
+            <Button variant="contained" onClick={() => openAddMoney()}>
               Add money
             </Button>
           </Stack>
@@ -98,30 +134,38 @@ export default function ActivityPage() {
 
       <Card>
         <CardContent>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
-            {(['all', 'in', 'out'] as DirectionTab[]).map((value) => (
-              <Button
-                key={value}
-                size="small"
-                variant={direction === value ? 'outlined' : 'text'}
-                onClick={() => setDirection(value)}
-              >
-                {value === 'all' ? 'All' : value === 'in' ? 'In' : 'Out'}
-              </Button>
-            ))}
+          <Stack spacing={2.5} sx={{ mb: 2.5 }}>
+            <Tabs
+              value={direction}
+              onChange={(_, value: DirectionTab) => setDirection(value)}
+              variant="scrollable"
+              allowScrollButtonsMobile
+              sx={{
+                minHeight: 44,
+                borderBottom: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
+              <Tab value="all" label="All" />
+              <Tab value="in" label="Incoming" />
+              <Tab value="out" label="Outgoing" />
+            </Tabs>
+            <FilterChips value={kind} options={KIND_OPTIONS} onChange={setKind} />
+            <TextField
+              label="Search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Title, reference, counterparty"
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              }}
+            />
           </Stack>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
-            {(Object.keys(KIND_LABELS) as KindFilter[]).map((value) => (
-              <Chip
-                key={value}
-                size="small"
-                label={KIND_LABELS[value]}
-                color={kind === value ? 'primary' : 'default'}
-                variant={kind === value ? 'filled' : 'outlined'}
-                onClick={() => setKind(value)}
-              />
-            ))}
-          </Stack>
+          <ActivityKindBars items={items} />
           <QueryState
             isPending={activityQuery.isPending}
             isError={activityQuery.isError}

@@ -16,6 +16,7 @@ import {
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 
+import { Callout } from '@/components/native/Callout';
 import { PageHeader } from '@/components/native/PageHeader';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { getKycStatus, initiateKyc, type KycStatusResult } from '@/lib/platformApi';
@@ -67,7 +68,7 @@ export default function YouPage() {
           <Stack spacing={2}>
             <Row label="Email">
               <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-                Sign-in email arrives with Cognito magic links
+                Sign-in email is the one you used with Privy
               </Typography>
             </Row>
             <Row label="Person KYC">
@@ -93,9 +94,7 @@ export default function YouPage() {
                 </Button>
               </Stack>
             ) : (
-              <Alert severity="success">
-                Identity verified. You can open cash and business accounts.
-              </Alert>
+              <Callout tone="success">Identity verified. You can open cash and business accounts.</Callout>
             )}
             {error ? <Alert severity="error">{error}</Alert> : null}
           </Stack>

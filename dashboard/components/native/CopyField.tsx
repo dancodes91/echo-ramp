@@ -28,8 +28,8 @@ export function CopyField({
         alignItems="center"
         spacing={1}
         sx={{
-          px: 1.5,
-          py: 1,
+          px: 2,
+          py: 1.25,
           borderRadius: 2,
           bgcolor: 'background.paperElevation',
           border: '1px solid',

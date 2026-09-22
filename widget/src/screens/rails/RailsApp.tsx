@@ -118,7 +118,7 @@ export function RailsApp({
           onLinked={() => setWalletLinked(true)}
         />
       ) : (
-        <Alert variant="info">Wallet signing needs VITE_PRIVY_APP_ID on the widget origin.</Alert>
+        <Alert variant="info">Wallet signing is not enabled on this widget origin.</Alert>
       )}
       {!walletLinked ? (
         <Alert variant="info">Connect Privy to pick a rail. Pending KYC on one rail does not disable another.</Alert>
@@ -239,32 +239,26 @@ function PrivyBindCard({
     }
   }, [privy.authenticated, linked, busy, connect]);
 
+  if (privy.authenticated && linked) {
+    return <p className="echo-muted">Wallet {privy.address ?? 'linked'}</p>;
+  }
+
   if (!privy.ready) {
-    return (
-      <Card title="Wallet">
-        <p className="echo-muted">Loading Privy…</p>
-      </Card>
-    );
+    return <p className="echo-muted">Loading wallet…</p>;
   }
 
   return (
-    <Card title="Wallet">
-      {privy.authenticated && linked ? (
-        <Alert variant="success">Privy wallet linked. Address {privy.address ?? 'syncing…'}</Alert>
-      ) : (
-        <>
-          <p className="echo-muted">
-            {authMode === 'session'
-              ? 'Sign in with Privy to bind this embed to your Rheza session user. This does not create a separate platform account.'
-              : 'Sign in with Privy to continue.'}
-          </p>
-          <Button onClick={() => void connect()} disabled={busy}>
-            {privy.authenticated ? 'Link wallet' : 'Sign in with Privy'}
-          </Button>
-        </>
-      )}
+    <div className="echo-section">
+      <p className="echo-muted">
+        {authMode === 'session'
+          ? 'Sign in with Privy to bind this embed to your Rheza session.'
+          : 'Sign in with Privy to continue.'}
+      </p>
+      <Button onClick={() => void connect()} disabled={busy}>
+        {privy.authenticated ? 'Link wallet' : 'Sign in with Privy'}
+      </Button>
       {error ? <Alert variant="error">{error}</Alert> : null}
-    </Card>
+    </div>
   );
 }
 

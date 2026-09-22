@@ -291,7 +291,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       >
         <NotConfiguredState
           title="Wallet login is not configured"
-          description="Set NEXT_PUBLIC_PRIVY_APP_ID (and matching server Privy credentials) to sign in to /platform. Demo /v1/dev/sessions is stub-only."
+          description="This environment does not have wallet sign-in enabled. Ask an operator to finish Privy setup, then reload."
         />
       </Box>
     );

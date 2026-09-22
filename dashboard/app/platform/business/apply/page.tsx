@@ -11,11 +11,12 @@ import {
   Select,
   Stack,
   TextField,
-  Typography,
 } from '@mui/material';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { Callout } from '@/components/native/Callout';
+import { PageHeader } from '@/components/native/PageHeader';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { applyForBusiness } from '@/lib/platformApi';
 
@@ -77,26 +78,26 @@ export default function ApplyForBusinessPage() {
   };
 
   return (
-    <Card>
-      <CardContent>
-        <Stack spacing={2}>
-          <Typography variant="h6">Apply for Business</Typography>
-          <Typography color="text.secondary">
-            Short Rheza preflight only. Company documents, ownership, and nested identity checks are
-            collected by Sumsub. The account appears immediately as pending and stays locked until
-            both Sumsub and partner approval complete.
-          </Typography>
+    <Stack spacing={3}>
+      <PageHeader
+        title="Apply for Business"
+        subtitle="Short Rheza preflight. Company documents are collected by Sumsub. The account stays locked until both Sumsub and partner approval complete."
+      />
+      <Card>
+        <CardContent>
+          <Stack spacing={2}>
           {!kycOk ? (
-            <Alert
-              severity="warning"
+            <Callout
+              tone="warning"
+              title="Person KYC first"
               action={
-                <Button color="inherit" size="small" onClick={() => router.push('/platform/you')}>
+                <Button variant="outlined" onClick={() => router.push('/platform/you')}>
                   Verify
                 </Button>
               }
             >
               Complete personal identity verification before applying for a business account.
-            </Alert>
+            </Callout>
           ) : null}
           <TextField label="Legal name" value={legalName} onChange={(event) => setLegalName(event.target.value)} />
           <TextField
@@ -167,7 +168,8 @@ export default function ApplyForBusinessPage() {
             Start application
           </Button>
         </Stack>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </Stack>
   );
 }

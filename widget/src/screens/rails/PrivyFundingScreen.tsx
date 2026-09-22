@@ -5,6 +5,7 @@ import type { ApiClient } from '../../api/client.js';
 import type { DepositAccount, PayoutAccount } from '../../api/rails-types.js';
 import { Alert, Button, Card, ConfirmDialog, Field, Select, TextInput } from '../../components/ui.js';
 import { isValidAmount } from '../../lib/amount.js';
+import { readLastUsed, writeLastUsed } from '../../lib/lastUsed.js';
 import { isPrivyConfigured } from '../../lib/privy/env.js';
 import { useEchoPrivyWallet } from '../../lib/privy/useEchoPrivyWallet.js';
 import { InstructionCard } from './InstructionCard.js';
@@ -35,8 +36,7 @@ export function PrivyFundingScreen({
     return (
       <Card title="Privy Bridge / card">
         <Alert variant="info">
-          Privy is not configured on this widget origin. Set VITE_PRIVY_APP_ID. Other rails remain
-          selectable.
+          Wallet funding is not enabled on this widget origin. Other rails remain selectable.
         </Alert>
       </Card>
     );
@@ -70,6 +70,47 @@ function ConfiguredPrivyFundingScreen({
   const [city, setCity] = useState('');
   const [stateCode, setStateCode] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const saved = readLastUsed(accountId, 'bridge', {
+      amount: '100.00',
+      holderName: '',
+      accountNumber: '',
+      routingNumber: '',
+      streetLine1: '',
+      city: '',
+      stateCode: '',
+      postalCode: '',
+    });
+    if (saved.amount) {
+      setAmount(saved.amount);
+    }
+    setHolderName(saved.holderName);
+    setAccountNumber(saved.accountNumber);
+    setRoutingNumber(saved.routingNumber);
+    setStreetLine1(saved.streetLine1);
+    setCity(saved.city);
+    setStateCode(saved.stateCode);
+    setPostalCode(saved.postalCode);
+    setHydrated(true);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    writeLastUsed(accountId, 'bridge', {
+      amount,
+      holderName,
+      accountNumber,
+      routingNumber,
+      streetLine1,
+      city,
+      stateCode,
+      postalCode,
+    });
+  }, [accountId, amount, holderName, accountNumber, routingNumber, streetLine1, city, stateCode, postalCode, hydrated]);
 
   useEffect(() => {
     if (direction !== 'offramp') {
@@ -124,7 +165,15 @@ function ConfiguredPrivyFundingScreen({
           : 'Card onramp submitted. USDC credits Base when the provider settles.',
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Card funding failed');
+      setError(
+        /not enabled|not available|funding method|no funding methods|product(?:s)? (?:are|is) not configured|has not been enabled/i.test(
+          (err instanceof Error ? err.message : '').toLowerCase(),
+        )
+          ? 'Card or bank is not enabled on this Privy app yet. Turn on Stripe onramp and Bridge in the Privy Dashboard, then retry.'
+          : err instanceof Error
+            ? err.message
+            : 'Card funding failed',
+      );
     } finally {
       setBusy(false);
     }

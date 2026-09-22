@@ -20,10 +20,10 @@ export function EmptyState({
   actionHref?: string;
 }) {
   return (
-    <Stack spacing={1.5} alignItems="flex-start" sx={{ py: 4, px: 1 }}>
-      <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
+    <Stack spacing={1.5} alignItems="flex-start" sx={{ py: 5, px: 1 }}>
+      <Typography sx={{ fontWeight: 700, fontSize: '1.05rem' }}>{title}</Typography>
       {description ? (
-        <Typography color="text.secondary" sx={{ fontSize: '0.9rem', maxWidth: 420 }}>
+        <Typography color="text.secondary" sx={{ fontSize: '0.9rem', maxWidth: 440, lineHeight: 1.5 }}>
           {description}
         </Typography>
       ) : null}
@@ -63,7 +63,6 @@ export function MoneyHero({
   subtitle?: string;
   actions?: ReactNode;
   icon?: ReactNode;
-  /** Status chip next to the label — not mixed with action buttons. */
   badge?: ReactNode;
 }) {
   return (
@@ -72,7 +71,7 @@ export function MoneyHero({
         p: 3,
         height: '100%',
         minWidth: 0,
-        borderRadius: 2.5,
+        borderRadius: 1,
         border: '1px solid',
         borderColor: 'divider',
         bgcolor: 'background.paper',
@@ -104,7 +103,7 @@ export function MoneyHero({
         {formatMoney(amount, currency)}
       </Typography>
       {subtitle ? (
-        <Typography color="text.secondary" sx={{ mt: 0.75, fontSize: '0.8rem' }}>
+        <Typography color="text.secondary" sx={{ mt: 0.75, fontSize: '0.85rem' }}>
           {subtitle}
         </Typography>
       ) : null}
@@ -115,7 +114,7 @@ export function MoneyHero({
           flexWrap="wrap"
           useFlexGap
           alignItems="center"
-          sx={{ mt: 2, minWidth: 0 }}
+          sx={{ mt: 2.5, minWidth: 0 }}
         >
           {actions}
         </Stack>

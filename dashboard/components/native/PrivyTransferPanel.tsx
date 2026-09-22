@@ -1,8 +1,9 @@
 'use client';
 
 import { Alert, Button, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import { Callout } from '@/components/native/Callout';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { AmountField } from '@/components/system/AmountField';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
@@ -10,6 +11,7 @@ import { NotConfiguredState } from '@/components/system/NotConfiguredState';
 import { ReceiptCard } from '@/components/system/ReceiptCard';
 import { explorerTxUrl } from '@/lib/explorer';
 import { isValidAmount } from '@/lib/forms/amount';
+import { readLastUsed, writeLastUsed } from '@/lib/lastUsed';
 import { isPrivyConfigured, useEchoPrivyWallet } from '@/lib/privy';
 import {
   executePlatformWalletTransfer,
@@ -36,12 +38,42 @@ export function PrivyTransferPanel() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<PlatformWalletAction | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [recent, setRecent] = useState<string[]>([]);
+  const [hydrated, setHydrated] = useState(false);
+
+  const accountId = activeAccount?.account_id ?? null;
+
+  useEffect(() => {
+    if (!accountId) {
+      return;
+    }
+    const saved = readLastUsed(accountId, 'move', { toAddress: '', amount: '10.00', recent: '' });
+    if (saved.toAddress) {
+      setToAddress(saved.toAddress);
+    }
+    if (saved.amount) {
+      setAmount(saved.amount);
+    }
+    setRecent(saved.recent ? saved.recent.split(',').filter(Boolean) : []);
+    setHydrated(true);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    writeLastUsed(accountId, 'move', {
+      toAddress,
+      amount,
+      recent: recent.join(','),
+    });
+  }, [accountId, toAddress, amount, recent, hydrated]);
 
   if (!isPrivyConfigured()) {
     return (
       <NotConfiguredState
-        title="Privy is not configured"
-        description="Set NEXT_PUBLIC_PRIVY_APP_ID to send from this wallet."
+        title="Transfer is not available"
+        description="Wallet send is not enabled in this environment."
       />
     );
   }
@@ -94,6 +126,9 @@ export function PrivyTransferPanel() {
       });
       setDone(action);
       setQuote(null);
+      if (toAddress.startsWith('0x')) {
+        setRecent((current) => [toAddress.trim(), ...current.filter((item) => item !== toAddress.trim())].slice(0, 5));
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Transfer failed');
     } finally {
@@ -108,6 +143,15 @@ export function PrivyTransferPanel() {
         see the estimated output before you confirm.
       </Typography>
       <TextField label="Destination address" value={toAddress} onChange={(event) => setToAddress(event.target.value)} />
+      {recent.length > 0 ? (
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          {recent.map((address) => (
+            <Button key={address} variant="text" onClick={() => setToAddress(address)}>
+              {`${address.slice(0, 6)}…${address.slice(-4)}`}
+            </Button>
+          ))}
+        </Stack>
+      ) : null}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
       <AmountField label="Amount (USDC)" value={amount} onChange={setAmount} />
         <TextField
@@ -123,9 +167,9 @@ export function PrivyTransferPanel() {
         </TextField>
       </Stack>
       {quote ? (
-        <Alert severity="info">
+        <Callout tone="info" title="Bridge quote">
           Recipient receives about {quote.target_amount} {quote.target_asset} on {quote.target_chain}.
-        </Alert>
+        </Callout>
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
       {done ? (

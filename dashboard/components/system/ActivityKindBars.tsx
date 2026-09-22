@@ -1,0 +1,47 @@
+'use client';
+
+import { Box, Typography } from '@mui/material';
+import { BarChart } from '@mui/x-charts/BarChart';
+import { useMemo } from 'react';
+
+import type { PlatformActivityItem } from '@/lib/platformApi';
+
+const LABELS: Record<string, string> = {
+  transfer: 'Transfer',
+  rail_order: 'Corridor',
+  order: 'Ramp',
+  wallet_action: 'Wallet',
+  wallet: 'Wallet added',
+  bank_link: 'Bank',
+};
+
+export function ActivityKindBars({ items }: { items: PlatformActivityItem[] }) {
+  const rows = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
+    }
+    return [...counts.entries()].map(([kind, count]) => ({
+      label: LABELS[kind] ?? kind.replace(/_/g, ' '),
+      count,
+    }));
+  }, [items]);
+
+  if (rows.length === 0) {
+    return null;
+  }
+
+  return (
+    <Box sx={{ mb: 1 }}>
+      <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mb: 0.5 }}>
+        Count by type · not volume
+      </Typography>
+      <BarChart
+        height={160}
+        xAxis={[{ data: rows.map((row) => row.label), scaleType: 'band' }]}
+        series={[{ data: rows.map((row) => row.count), label: 'Count', color: '#5D57E0' }]}
+        margin={{ left: 36, right: 8, top: 8, bottom: 32 }}
+      />
+    </Box>
+  );
+}

@@ -4,18 +4,22 @@ import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/ma
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
+import { AccountSummaryCard } from '@/components/native/AccountSummaryCard';
 import { ActivityList } from '@/components/native/ActivityList';
-import { TokenWithChainIcon } from '@/components/native/CryptoIcons';
-import { MoneyHero, formatMoney } from '@/components/native/MoneyHero';
-import { MetricTile, QuickActions, ReadinessMeter } from '@/components/native/PaymentHome';
+import { FilterChips } from '@/components/native/FilterChips';
+import { HoldingsTable } from '@/components/native/HoldingsTable';
+import { formatMoney } from '@/components/native/MoneyHero';
+import { QuickActions, ReadinessMeter } from '@/components/native/PaymentHome';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { PageHeader } from '@/components/native/PageHeader';
 import { StatusDrawer, isInFlightStatus } from '@/components/native/StatusDrawer';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { HoldingsDonut } from '@/components/system/HoldingsDonut';
 import { MovementChart } from '@/components/system/MovementChart';
-import { QueryState } from '@/components/system/QueryState';
+import { CardSkeleton, QueryState } from '@/components/system/QueryState';
 import { formatBaseUnits } from '@/lib/forms/amount';
+import { chainCounts, filterHoldingsByChain, firstUsdc } from '@/lib/holdings';
 import {
   isPendingBusinessAccount,
   shortAddress,
@@ -27,29 +31,35 @@ import {
   usePlatformConnections,
   useSettlementDestination,
 } from '@/lib/query/hooks';
-import { preferAccountWallet, isEvmChain } from '@/lib/wallets';
-import { echoCaip2 } from '@/lib/privy';
+import { preferAccountWallet } from '@/lib/wallets';
 
 export default function PlatformHomePage() {
   const { activeAccount, session, canMoveMoney } = usePlatform();
-  const { openFunds, openAddMoney, openCashOut } = useNativeUi();
+  const { openFunds, openCashOut, openAddMoney } = useNativeUi();
   const activityQuery = usePlatformActivity();
   const balancesQuery = usePlatformBalances();
   const connectionsQuery = usePlatformConnections();
   const settlementQuery = useSettlementDestination();
   const [selected, setSelected] = useState<PlatformActivityItem | null>(null);
+  const [chainFilter, setChainFilter] = useState<string>('all');
 
   const activity = activityQuery.data?.items ?? [];
   const named = session?.named_account ?? null;
   const wallet = preferAccountWallet(session?.wallets ?? []);
   const kycOk = session?.kyc.status === 'approved';
   const locked = isPendingBusinessAccount(activeAccount);
-  const moneyDisabled = locked || !kycOk;
+  const moneyDisabled = locked || !canMoveMoney;
   const sendDisabled = !canMoveMoney || locked;
 
-  const usdc = (balancesQuery.data?.balances ?? []).find((row) => row.asset === 'USDC');
+  const holdings = balancesQuery.data?.balances ?? [];
+  const usdc = firstUsdc(holdings);
   const cryptoAmount = usdc ? formatBaseUnits(usdc.amount, usdc.decimals) : null;
   const dest = settlementQuery.data;
+  const visibleHoldings = useMemo(
+    () => filterHoldingsByChain(holdings, chainFilter),
+    [holdings, chainFilter],
+  );
+  const chains = useMemo(() => chainCounts(holdings), [holdings]);
 
   const inFlight = useMemo(
     () =>
@@ -65,7 +75,6 @@ export default function PlatformHomePage() {
   );
 
   const recent = activity.slice(0, 5);
-  const last = activity[0];
   const railReady = (connectionsQuery.data?.connections ?? []).some(
     (row) =>
       row.status === 'active' ||
@@ -112,6 +121,11 @@ export default function PlatformHomePage() {
               : 'USDC on Base settles to your Rheza wallet unless a host destination is locked.',
           };
 
+  const chainOptions = [
+    { id: 'all', label: `All (${holdings.length})` },
+    ...chains.map((row) => ({ id: row.chain, label: `${row.label} (${row.count})` })),
+  ];
+
   return (
     <Stack spacing={3}>
       <PageHeader
@@ -125,41 +139,13 @@ export default function PlatformHomePage() {
 
       <PendingBusinessPanel />
 
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.15fr) minmax(0, 1fr)' },
-          gap: 2,
-          alignItems: 'stretch',
-        }}
-      >
-        <ReadinessMeter {...readiness} />
-
-        <MoneyHero
-          label={wallet ? `Wallet · ${shortAddress(wallet.address, 6)}` : 'Wallet'}
-          amount={cryptoAmount}
-          currency={usdc?.asset ?? (wallet && isEvmChain(wallet.chain) ? 'USDC' : 'USDC')}
-          icon={
-            <TokenWithChainIcon
-              asset={usdc?.asset ?? 'USDC'}
-              chain={wallet?.chain ?? echoCaip2()}
-              size={28}
-              chainSize={14}
-            />
-          }
-          subtitle={
-            wallet
-              ? `${isEvmChain(wallet.chain) ? 'USDC on Base' : wallet.chain}`
-              : 'Create a Rheza wallet to hold USDC'
-          }
-        />
-      </Box>
+      {readiness.tone !== 'success' ? <ReadinessMeter {...readiness} /> : null}
 
       <QuickActions
         payDisabled={sendDisabled}
         moneyDisabled={moneyDisabled}
         receiveDisabled={locked || !wallet}
-        onCollect={() => openAddMoney()}
+        onAddMoney={() => openAddMoney()}
         onCashOut={() => openCashOut()}
         onReceive={() => openFunds('receive')}
       />
@@ -170,31 +156,65 @@ export default function PlatformHomePage() {
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(4, minmax(0, 1fr))' },
+          gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.15fr) minmax(0, 1fr)' },
           gap: 2,
+          alignItems: 'stretch',
         }}
       >
-        <MetricTile
-          label="Cash"
-          value={named ? formatMoney(named.available_balance, named.currency ?? 'USD') : '—'}
-          hint={named ? `Rheza USD · ${named.status}` : 'Opens when you add money'}
+        <AccountSummaryCard
+          headlineAmount={cryptoAmount}
+          headlineCurrency="USDC"
+          walletAmount={cryptoAmount}
+          cashAmount={named?.available_balance ?? null}
+          cashCurrency={named?.currency ?? 'USD'}
         />
-        <MetricTile
-          label="In flight"
-          value={String(inFlight.length)}
-          hint={inFlight.length ? 'Live corridor and wallet moves' : 'No open payments'}
-        />
-        <MetricTile
-          label="Settlement"
-          value={dest?.destination_address ? shortAddress(dest.destination_address, 6) : 'Privy wallet'}
-          hint={dest?.locked ? 'On-ramp destination locked' : 'Host can lock a Base USDC address'}
-        />
-        <MetricTile
-          label="Last activity"
-          value={last ? last.title : '—'}
-          hint={last ? new Date(last.created_at).toLocaleString() : 'Nothing yet'}
-        />
+        <HoldingsDonut holdings={visibleHoldings} />
       </Box>
+
+      {holdings.length > 0 ? (
+        <FilterChips value={chainFilter} options={chainOptions} onChange={setChainFilter} />
+      ) : null}
+
+      <QueryState
+        isPending={balancesQuery.isPending && holdings.length === 0}
+        isError={balancesQuery.isError && holdings.length === 0}
+        error={balancesQuery.error}
+        onRetry={() => void balancesQuery.refetch()}
+        isEmpty={holdings.length === 0}
+        emptyTitle="No balances yet"
+        emptyDescription="Create a Rheza wallet. Tokens appear here once observed on-chain."
+      >
+        <HoldingsTable
+          holdings={visibleHoldings}
+          footer={
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1}
+              justifyContent="space-between"
+              sx={{ pt: 1.5 }}
+            >
+              <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                In flight · {inFlight.length}
+                {inFlight.length
+                  ? ` · ${inFlight
+                      .slice(0, 2)
+                      .map((item) => item.title)
+                      .join(', ')}`
+                  : ''}
+              </Typography>
+              <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                Settlement ·{' '}
+                {dest?.destination_address ? shortAddress(dest.destination_address, 6) : 'Privy wallet'}
+              </Typography>
+              {named ? (
+                <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                  Cash · {formatMoney(named.available_balance, named.currency ?? 'USD')} · {named.status}
+                </Typography>
+              ) : null}
+            </Stack>
+          }
+        />
+      </QueryState>
 
       {inFlight.length > 0 ? (
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
@@ -220,7 +240,7 @@ export default function PlatformHomePage() {
             isError={activityQuery.isError}
             error={activityQuery.error}
             onRetry={() => void activityQuery.refetch()}
-            skeleton={<Typography color="text.secondary">Loading chart…</Typography>}
+            skeleton={<CardSkeleton rows={3} />}
           >
             <MovementChart items={activity} />
           </QueryState>

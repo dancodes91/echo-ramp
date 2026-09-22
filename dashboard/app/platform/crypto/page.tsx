@@ -25,8 +25,10 @@ import { QRCodeSVG } from 'qrcode.react';
 
 import { ActivityList } from '@/components/native/ActivityList';
 import { CopyField } from '@/components/native/CopyField';
-import { ChainIcon, TokenWithChainIcon } from '@/components/native/CryptoIcons';
+import { TokenWithChainIcon } from '@/components/native/CryptoIcons';
 import { DetailCopyRow, DetailLinkRow, DetailSheet } from '@/components/native/DetailSheet';
+import { FilterChips } from '@/components/native/FilterChips';
+import { HoldingsTable } from '@/components/native/HoldingsTable';
 import { MoneyHero } from '@/components/native/MoneyHero';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
@@ -37,8 +39,10 @@ import {
 } from '@/components/platform/crypto/EvmCryptoPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { QueryState } from '@/components/system/QueryState';
-import { chainNetworkLabel, explorerAddressUrl } from '@/lib/explorer';
-import { formatBaseUnits, formatDecimalDisplay } from '@/lib/forms/amount';
+import { HoldingsDonut } from '@/components/system/HoldingsDonut';
+import { chainNetworkLabel } from '@/lib/explorer';
+import { formatDecimalDisplay } from '@/lib/forms/amount';
+import { chainCounts, filterHoldingsByChain } from '@/lib/holdings';
 import {
   deriveWalletStepPhase,
   isPalisadeConfigured,
@@ -127,6 +131,7 @@ export default function CryptoPage() {
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
   const [liveHoldings, setLiveHoldings] = useState<LiveWalletHoldings | null>(null);
+  const [chainFilter, setChainFilter] = useState('all');
   const onLiveHoldings = useCallback((holdings: LiveWalletHoldings | null) => {
     setLiveHoldings(holdings);
   }, []);
@@ -135,6 +140,11 @@ export default function CryptoPage() {
     () => mergeLiveHoldings(balancesQuery.data?.balances ?? [], liveHoldings),
     [balancesQuery.data?.balances, liveHoldings],
   );
+  const visibleHoldings = useMemo(
+    () => filterHoldingsByChain(holdings, chainFilter),
+    [holdings, chainFilter],
+  );
+  const chains = useMemo(() => chainCounts(holdings), [holdings]);
   const activityQuery = usePlatformActivity();
   const activity = (activityQuery.data?.items ?? [])
     .filter((item) => item.kind === 'wallet' || item.kind === 'transfer')
@@ -205,18 +215,6 @@ export default function CryptoPage() {
       <PageHeader
         title="Crypto"
         subtitle={`USDC on the ${echoNetworkLabel()} network via Privy. Keys stay with you.`}
-        actions={
-          selected && !selectedIsEvm ? (
-            <>
-              <Button variant="outlined" onClick={() => setReceiveOpen(true)}>
-                Receive
-              </Button>
-              <Button variant="contained" component={NextLink} href="/platform/move">
-                Send
-              </Button>
-            </>
-          ) : null
-        }
       />
 
       {error ? <Alert severity="error">{error}</Alert> : null}
@@ -241,6 +239,16 @@ export default function CryptoPage() {
             </Typography>
           ) : null}
         </Stack>
+        {holdings.length > 0 ? (
+          <FilterChips
+            value={chainFilter}
+            options={[
+              { id: 'all', label: `All (${holdings.length})` },
+              ...chains.map((row) => ({ id: row.chain, label: `${row.label} (${row.count})` })),
+            ]}
+            onChange={setChainFilter}
+          />
+        ) : null}
         <QueryState
           isPending={balancesQuery.isPending && holdings.length === 0}
           isError={balancesQuery.isError && holdings.length === 0}
@@ -250,23 +258,18 @@ export default function CryptoPage() {
           emptyTitle="No balances yet"
           emptyDescription="Create or register a Rheza wallet. USDC, USDT, and other tokens appear here once observed on-chain."
         >
-          <Card>
-            <CardContent sx={{ py: 1, px: { xs: 1.5, sm: 2 } }}>
-              <Stack>
-                {holdings.map((row, index) => (
-                  <Box
-                    key={`${row.wallet_id}:${row.chain}:${row.token}:${row.asset}`}
-                    sx={{
-                      borderBottom: index < holdings.length - 1 ? '1px solid' : 'none',
-                      borderColor: 'divider',
-                    }}
-                  >
-                    <AssetHoldingRow row={row} />
-                  </Box>
-                ))}
-              </Stack>
-            </CardContent>
-          </Card>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', md: 'minmax(280px, 0.9fr) minmax(0, 1.1fr)' },
+              gap: 2,
+              mt: holdings.length > 0 ? 1.5 : 0,
+              alignItems: 'stretch',
+            }}
+          >
+            <HoldingsDonut holdings={visibleHoldings} />
+            <HoldingsTable holdings={visibleHoldings} />
+          </Box>
         </QueryState>
       </Box>
 
@@ -279,7 +282,7 @@ export default function CryptoPage() {
         onLiveHoldings={onLiveHoldings}
       />
 
-      {selected && !selectedIsEvm ? (
+      {selected && !selectedIsEvm && isPalisadeXrplEnabled() ? (
         <Box
           sx={{
             display: 'grid',
@@ -295,19 +298,11 @@ export default function CryptoPage() {
               icon={<TokenWithChainIcon asset={selected.asset} chain={selected.chain} size={28} chainSize={14} />}
               subtitle={`XRP reserve ${xrp} · XRPL ${xrpl.network} · ${readinessLabel(readiness)}`}
               actions={
-                <>
-                  <Button size="small" variant="contained" onClick={() => setReceiveOpen(true)}>
-                    Receive
-                  </Button>
-                  <Button size="small" variant="outlined" component={NextLink} href="/platform/move">
-                    Send
-                  </Button>
-                  <Chip
-                    size="small"
-                    color={readinessColor(readiness?.status)}
-                    label={readinessLabel(readiness)}
-                  />
-                </>
+                <Chip
+                  size="small"
+                  color={readinessColor(readiness?.status)}
+                  label={readinessLabel(readiness)}
+                />
               }
             />
 
@@ -569,63 +564,6 @@ function mergeLiveHoldings(
   return next.sort((a, b) => rank(a.asset) - rank(b.asset) || a.asset.localeCompare(b.asset));
 }
 
-function AssetHoldingRow({ row }: { row: PlatformTokenBalance }) {
-  const network = chainNetworkLabel(row.chain);
-  const explorer = explorerAddressUrl(row.chain, row.wallet_address);
-  return (
-    <Stack
-      direction="row"
-      spacing={1.5}
-      alignItems="center"
-      sx={{ py: 1.5, px: 0.5, minWidth: 0 }}
-    >
-      <TokenWithChainIcon asset={row.asset} chain={row.chain} size={40} chainSize={16} />
-      <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography sx={{ fontWeight: 700, fontSize: '0.95rem', lineHeight: 1.2 }}>
-          {row.asset}
-        </Typography>
-        <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 0.25, minWidth: 0 }}>
-          <ChainIcon chain={row.chain} size={14} />
-          <Typography
-            color="text.secondary"
-            sx={{ fontSize: '0.75rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-          >
-            {network}
-          </Typography>
-        </Stack>
-      </Box>
-      <Stack alignItems="flex-end" spacing={0.35} sx={{ flexShrink: 0 }}>
-        <Typography
-          sx={{
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-            fontVariantNumeric: 'tabular-nums',
-            fontWeight: 700,
-            fontSize: '1.05rem',
-            letterSpacing: '-0.02em',
-          }}
-        >
-          {formatBaseUnits(row.amount, row.decimals)}
-        </Typography>
-        {explorer ? (
-          <MuiLink
-            href={explorer}
-            target="_blank"
-            rel="noopener noreferrer"
-            underline="hover"
-            sx={{ fontSize: '0.7rem', fontWeight: 650, lineHeight: 1 }}
-          >
-            {shortAddress(row.wallet_address, 4)}
-          </MuiLink>
-        ) : (
-          <Typography color="text.secondary" sx={{ fontSize: '0.7rem', fontFamily: 'ui-monospace, monospace' }}>
-            {shortAddress(row.wallet_address, 4)}
-          </Typography>
-        )}
-      </Stack>
-    </Stack>
-  );
-}
-
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <Stack direction="row" justifyContent="space-between" spacing={2}>
@@ -653,9 +591,9 @@ function WalletRow({
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        px: 1.5,
-        py: 1.25,
-        borderRadius: 2,
+        px: 2,
+        py: 1.5,
+        borderRadius: 1,
         cursor: 'pointer',
         border: '1px solid',
         borderColor: selected ? 'text.primary' : 'divider',

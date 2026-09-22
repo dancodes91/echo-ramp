@@ -28,9 +28,12 @@ declare module '@mui/material/styles' {
   }
 }
 
-const CONTROL_HEIGHT = 48;
-const FIELD_RADIUS = 16;
-const CARD_RADIUS = 20;
+const FIELD_HEIGHT = 48;
+const BUTTON_HEIGHT = 40;
+const FIELD_RADIUS = 10;
+const BUTTON_RADIUS = 10;
+const CARD_RADIUS = 12;
+const CHIP_RADIUS = 8;
 
 const brand = {
   ground: '#100F26',
@@ -48,8 +51,8 @@ const brand = {
 };
 
 const borderRadius = {
-  default: '1.25rem',
-  medium: '1rem',
+  default: '0.75rem',
+  medium: '0.625rem',
   small: '0.5rem',
   tiny: '0.25rem',
   full: '9999px',
@@ -183,13 +186,13 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         defaultProps: { disableRipple: true, size: 'medium', disableElevation: true },
         styleOverrides: {
           root: ({ ownerState }) => ({
-            borderRadius: 9999,
+            borderRadius: BUTTON_RADIUS,
             fontWeight: 600,
             textTransform: 'none',
             letterSpacing: '-0.01em',
-            minHeight: CONTROL_HEIGHT,
-            paddingLeft: 20,
-            paddingRight: 20,
+            minHeight: BUTTON_HEIGHT,
+            paddingLeft: 16,
+            paddingRight: 16,
             boxShadow: 'none',
             width: ownerState.fullWidth ? '100%' : 'max-content',
             maxWidth: '100%',
@@ -197,9 +200,9 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             '& .MuiButton-startIcon, & .MuiButton-endIcon': { color: 'inherit' },
           }),
           sizeSmall: {
-            minHeight: 40,
-            paddingLeft: 16,
-            paddingRight: 16,
+            minHeight: 32,
+            paddingLeft: 12,
+            paddingRight: 12,
           },
           contained: ({ theme, ownerState }) => {
             if (ownerState.color === 'secondary' || ownerState.color === 'inherit') {
@@ -287,8 +290,8 @@ export function createEchoTheme(mode: PaletteMode): Theme {
           root: ({ theme }) => ({
             textTransform: 'none',
             fontWeight: 600,
-            minHeight: CONTROL_HEIGHT,
-            borderRadius: FIELD_RADIUS,
+            minHeight: BUTTON_HEIGHT,
+            borderRadius: BUTTON_RADIUS,
             paddingLeft: 16,
             paddingRight: 16,
             borderColor: theme.palette.divider,
@@ -322,6 +325,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             borderRadius: FIELD_RADIUS,
             alignItems: 'center',
             boxShadow: 'none',
+            padding: '16px 20px',
           },
           standardWarning: ({ theme }) => alertTone(theme, theme.palette.warning.main),
           standardInfo: ({ theme }) => alertTone(theme, theme.palette.info.main),
@@ -337,8 +341,9 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         defaultProps: { size: 'small', variant: 'outlined' },
         styleOverrides: {
           root: ({ theme }) => ({
+            height: 32,
             fontWeight: 600,
-            borderRadius: 9999,
+            borderRadius: CHIP_RADIUS,
             borderColor: theme.palette.divider,
             color: theme.palette.text.secondary,
             backgroundColor: 'transparent',
@@ -368,6 +373,19 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             borderColor: alpha(theme.palette.info.main, 0.28),
             backgroundColor: alpha(theme.palette.info.main, 0.08),
           }),
+          filled: ({ theme }) => ({
+            backgroundColor: theme.palette.background.paperElevation,
+            color: theme.palette.text.primary,
+            borderColor: 'transparent',
+          }),
+          filledPrimary: ({ theme }) => ({
+            backgroundColor: theme.palette.primary.main,
+            color: theme.palette.primary.contrastText,
+            borderColor: theme.palette.primary.main,
+            '&:hover': {
+              backgroundColor: theme.palette.primary.main,
+            },
+          }),
         },
       },
       MuiPaper: {
@@ -388,6 +406,16 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             boxShadow:
               theme.palette.mode === 'light' ? '0 1px 2px rgba(16, 15, 38, 0.06)' : 'none',
           }),
+        },
+      },
+      MuiCardContent: {
+        styleOverrides: {
+          root: {
+            padding: 24,
+            '&:last-child': {
+              paddingBottom: 24,
+            },
+          },
         },
       },
       MuiDialog: {
@@ -418,7 +446,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: ({ theme }) => ({
             color: theme.palette.text.primary,
-            borderRadius: 12,
+            borderRadius: CHIP_RADIUS,
           }),
         },
       },
@@ -429,7 +457,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: ({ theme }) => ({
             borderRadius: FIELD_RADIUS,
-            minHeight: CONTROL_HEIGHT,
+            minHeight: FIELD_HEIGHT,
             backgroundColor: theme.palette.background.paperElevation,
             color: theme.palette.text.primary,
             '&:before, &:after': { display: 'none' },
@@ -444,25 +472,42 @@ export function createEchoTheme(mode: PaletteMode): Theme {
           input: {
             paddingTop: 18,
             paddingBottom: 10,
+            paddingLeft: 16,
+            paddingRight: 16,
           },
         },
       },
       MuiInputLabel: {
         styleOverrides: {
           filled: {
-            transform: 'translate(12px, 14px) scale(1)',
+            transform: 'translate(16px, 14px) scale(1)',
             '&.MuiInputLabel-shrink': {
-              transform: 'translate(12px, 6px) scale(0.75)',
+              transform: 'translate(16px, 6px) scale(0.75)',
             },
           },
+        },
+      },
+      MuiTabs: {
+        styleOverrides: {
+          root: {
+            minHeight: 44,
+          },
+          indicator: ({ theme }) => ({
+            height: 2,
+            borderRadius: 1,
+            backgroundColor: theme.palette.primary.main,
+          }),
         },
       },
       MuiTab: {
         styleOverrides: {
           root: {
             textTransform: 'none',
-            fontWeight: 600,
-            minHeight: 48,
+            fontWeight: 650,
+            minHeight: 44,
+            paddingLeft: 4,
+            paddingRight: 20,
+            marginRight: 8,
           },
         },
       },

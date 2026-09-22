@@ -62,7 +62,7 @@ export function QueryState({
         severity="error"
         action={
           onRetry ? (
-            <Button color="inherit" size="small" onClick={onRetry}>
+            <Button color="inherit" onClick={onRetry}>
               Retry
             </Button>
           ) : undefined

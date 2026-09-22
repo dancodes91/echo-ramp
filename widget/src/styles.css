@@ -329,9 +329,9 @@ body {
 }
 
 .echo-alert--info {
-  background: rgba(56, 189, 248, 0.1);
-  color: #bae6fd;
-  border-color: rgba(56, 189, 248, 0.22);
+  background: rgba(93, 87, 224, 0.1);
+  color: #c7c4f5;
+  border-color: rgba(93, 87, 224, 0.35);
 }
 
 .echo-alert--error {
@@ -344,6 +344,34 @@ body {
   background: rgba(52, 211, 153, 0.1);
   color: #a7f3d0;
   border-color: rgba(52, 211, 153, 0.25);
+}
+
+.echo-quote {
+  border: 1px solid var(--echo-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin: 8px 0 14px;
+  background: var(--echo-surface-2);
+}
+
+.echo-quote--expired {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.echo-quote__head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+}
+
+.echo-quote p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 6px 0 0;
+  font-size: 0.88rem;
 }
 
 .echo-muted {

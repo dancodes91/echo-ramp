@@ -8,9 +8,11 @@ import { Alert, Button, Card, ConfirmDialog, Field, Select, TextInput } from '..
 import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
 import { chainIdFromCaip2, decimalToBaseUnits, isValidAmount } from '../../lib/amount.js';
 import { openHostedUrl } from '../../lib/hosted.js';
+import { readLastUsed, writeLastUsed } from '../../lib/lastUsed.js';
 import { isPrivyConfigured } from '../../lib/privy/env.js';
 import { useEchoPrivyWallet } from '../../lib/privy/useEchoPrivyWallet.js';
 import { InstructionCard } from './InstructionCard.js';
+import { QuoteCard, quoteExpired } from './QuoteCard.js';
 
 export function OnMetaScreen({
   api,
@@ -115,7 +117,7 @@ function OnMetaForm({
   settlementDetail?: Record<string, unknown>;
   onOrder?: (order: RailOrder) => void;
 }) {
-  const [amount, setAmount] = useState(direction === 'onramp' ? '500' : '10');
+  const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'INR_UPI' | 'INR_IMPS'>('INR_UPI');
   const [email, setEmail] = useState('');
   const [utr, setUtr] = useState('');
@@ -130,8 +132,45 @@ function OnMetaForm({
   const [error, setError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sendConfirmOpen, setSendConfirmOpen] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const live = useRailOrderPoll(api, accountId, order);
   const current = live ?? order;
+
+  useEffect(() => {
+    const saved = readLastUsed(accountId, 'onmeta', {
+      amount: '',
+      method: 'INR_UPI',
+      email: '',
+      accountNumber: '',
+      ifsc: '',
+      upiId: '',
+    });
+    if (saved.amount) {
+      setAmount(saved.amount);
+    }
+    if (saved.method === 'INR_UPI' || saved.method === 'INR_IMPS') {
+      setMethod(saved.method);
+    }
+    setEmail(saved.email);
+    setAccountNumber(saved.accountNumber);
+    setIfsc(saved.ifsc);
+    setUpiId(saved.upiId);
+    setHydrated(true);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+    writeLastUsed(accountId, 'onmeta', {
+      amount,
+      method,
+      email,
+      accountNumber,
+      ifsc,
+      upiId,
+    });
+  }, [accountId, amount, method, email, accountNumber, ifsc, upiId, hydrated]);
 
   useEffect(() => {
     if (current) {
@@ -305,11 +344,7 @@ function OnMetaForm({
         </>
       ) : null}
       {error ? <Alert variant="error">{error}</Alert> : null}
-      {quote ? (
-        <Alert variant="success">
-          {quote.fiat_amount} {quote.fiat_currency} ↔ {quote.crypto_amount} {quote.asset}
-        </Alert>
-      ) : null}
+      {quote ? <QuoteCard quote={quote} /> : null}
       {current ? (
         <InstructionCard
           instruction={current.instruction}
@@ -358,7 +393,7 @@ function OnMetaForm({
         <Button variant="secondary" onClick={() => void onQuote()} disabled={busy || !isValidAmount(amount)}>
           Quote
         </Button>
-        <Button onClick={() => setConfirmOpen(true)} disabled={busy || !quote}>
+        <Button onClick={() => setConfirmOpen(true)} disabled={busy || !quote || quoteExpired(quote)}>
           Create order
         </Button>
       </div>
