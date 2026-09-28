@@ -67,7 +67,7 @@ function asPack(raw: Record<string, unknown> | undefined): Pack {
   return (raw ?? {}) as Pack;
 }
 
-export function EchoKybPackCard() {
+export function EchoKybPackCard({ embedded = false }: { embedded?: boolean }) {
   const { token, activeAccount } = usePlatform();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -118,19 +118,21 @@ export function EchoKybPackCard() {
     }
   };
 
-  return (
-    <Card>
-      <CardContent>
+  const form = (
         <Stack spacing={2}>
-          <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h6">Rheza business pack</Typography>
-            <LiveStatusChip status={packQuery.data?.status ?? 'draft'} />
-          </Stack>
-          <Alert severity="info">
-            Complete once here. Each rail still has to accept you. Pending on one rail does not
-            block another. Honeycoin has no end-user KYC API. Avenia and OnMeta still run their
-            hosted checks; we only prefill or import where those APIs exist.
-          </Alert>
+          {embedded ? null : (
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Typography variant="h6">Rheza business pack</Typography>
+              <LiveStatusChip status={packQuery.data?.status ?? 'draft'} />
+            </Stack>
+          )}
+          {embedded ? null : (
+            <Alert severity="info">
+              Complete once here. Each rail still has to accept you. Pending on one rail does not
+              block another. Honeycoin has no end-user KYC API. Avenia and OnMeta still run their
+              hosted checks; we only prefill or import where those APIs exist.
+            </Alert>
+          )}
           <Stepper activeStep={step} alternativeLabel>
             {STEPS.map((label) => (
               <Step key={label}>
@@ -408,7 +410,15 @@ export function EchoKybPackCard() {
             }}
           />
         </Stack>
-      </CardContent>
+  );
+
+  if (embedded) {
+    return form;
+  }
+
+  return (
+    <Card>
+      <CardContent>{form}</CardContent>
     </Card>
   );
 }

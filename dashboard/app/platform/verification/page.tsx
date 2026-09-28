@@ -6,9 +6,8 @@ import {
   Button,
   Card,
   CardContent,
+  Chip,
   Stack,
-  Tab,
-  Tabs,
   TextField,
   Typography,
 } from '@mui/material';
@@ -36,11 +35,28 @@ import {
   useAveniaKyc,
   useKybPack,
   useOnmetaKyc,
-  usePlatformConnections,
   useSumsubKyc,
 } from '@/lib/query/hooks';
 import { queryKeys } from '@/lib/query/keys';
 import { useQueryClient } from '@tanstack/react-query';
+
+type RowId = 'pack' | 'privy' | 'avenia' | 'onmeta' | 'person';
+
+function focusToRow(focus: string | null): RowId | null {
+  if (focus === 'avenia') {
+    return 'avenia';
+  }
+  if (focus === 'onmeta') {
+    return 'onmeta';
+  }
+  if (focus === 'privy') {
+    return 'privy';
+  }
+  if (focus === 'sumsub') {
+    return 'person';
+  }
+  return null;
+}
 
 export default function VerificationPage() {
   return (
@@ -53,164 +69,154 @@ export default function VerificationPage() {
 function VerificationBody() {
   const searchParams = useSearchParams();
   const focus = searchParams.get('provider');
-  const initialTab = focus === 'avenia' || focus === 'onmeta' ? 'rails' : focus ? 'identity' : 'pack';
-  const [tab, setTab] = useState(initialTab);
+  const [open, setOpen] = useState<RowId | null>(focusToRow(focus));
 
   useEffect(() => {
-    if (focus === 'avenia' || focus === 'onmeta') {
-      setTab('rails');
-    } else if (focus === 'privy' || focus === 'sumsub') {
-      setTab('identity');
-    }
+    setOpen(focusToRow(focus));
   }, [focus]);
+
+  const toggle = (id: RowId) => {
+    setOpen((current) => (current === id ? null : id));
+  };
 
   return (
     <Stack spacing={3}>
       <PageHeader
         title="Business"
-        subtitle="Complete the Rheza pack once. Each rail still has to accept you — a pending Avenia case does not block Honeycoin or Privy."
+        subtitle="One Rheza pack. Each rail still accepts you on its own — a pending row does not block the others."
       />
       <PendingBusinessPanel />
-      <Tabs
-        value={tab}
-        onChange={(_, next: string) => setTab(next)}
-        variant="scrollable"
-        allowScrollButtonsMobile
-        sx={{
-          minHeight: 44,
-          borderBottom: '1px solid',
-          borderColor: 'divider',
-        }}
-      >
-        <Tab value="pack" label="Rheza pack" />
-        <Tab value="identity" label="Identity" />
-        <Tab value="rails" label="Rails" />
-      </Tabs>
-      {tab === 'pack' ? <EchoKybPackCard /> : null}
-      {tab === 'identity' ? (
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-            gap: 2,
-            alignItems: 'stretch',
-          }}
-        >
-          <EchoPersonKycCard />
-          <PrivyVerificationCard />
-        </Box>
-      ) : null}
-      {tab === 'rails' ? (
-        <Stack spacing={2}>
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-              gap: 2,
-              alignItems: 'stretch',
-            }}
-          >
-            <AveniaVerificationCard />
-            <OnMetaVerificationCard />
-          </Box>
-          <ConnectionStatuses />
-        </Stack>
-      ) : null}
+      <Card>
+        <CardContent sx={{ py: 0.5, '&:last-child': { pb: 0.5 } }}>
+          <PackRow open={open === 'pack'} onToggle={() => toggle('pack')} />
+          <PrivyRow
+            open={open === 'privy'}
+            onOpen={() => setOpen('privy')}
+            onToggle={() => toggle('privy')}
+          />
+          <HoneycoinRow />
+          <AveniaRow open={open === 'avenia'} onToggle={() => toggle('avenia')} />
+          <OnMetaRow
+            open={open === 'onmeta'}
+            onOpen={() => setOpen('onmeta')}
+            onToggle={() => toggle('onmeta')}
+          />
+          <PersonRow open={open === 'person'} onToggle={() => toggle('person')} />
+        </CardContent>
+      </Card>
     </Stack>
   );
 }
 
-function VerifyCard({
+function ChecklistRow({
   title,
-  summary,
+  note,
   status,
+  action,
+  open,
+  onToggle,
   children,
-  actions,
+  divider = true,
 }: {
   title: string;
-  summary: string;
-  status?: string | null;
+  note: string;
+  status: ReactNode;
+  action?: ReactNode;
+  open?: boolean;
+  onToggle?: () => void;
   children?: ReactNode;
-  actions?: ReactNode;
+  divider?: boolean;
 }) {
   return (
-    <Card sx={{ height: '100%' }}>
-      <CardContent>
-        <Stack spacing={2} sx={{ height: '100%' }}>
-          <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={1.5}>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
-              <Typography color="text.secondary" sx={{ mt: 0.5, fontSize: '0.85rem', lineHeight: 1.5 }}>
-                {summary}
-              </Typography>
-            </Box>
-            {status ? <LiveStatusChip status={status} /> : null}
-          </Stack>
-          {children ? <Box sx={{ flex: 1, minWidth: 0 }}>{children}</Box> : null}
-          {actions}
+    <Box
+      sx={{
+        py: 1.75,
+        borderBottom: divider ? '1px solid' : 'none',
+        borderColor: 'divider',
+      }}
+    >
+      <Stack
+        direction={{ xs: 'column', sm: 'row' }}
+        spacing={1.5}
+        alignItems={{ sm: 'center' }}
+        justifyContent="space-between"
+      >
+        <Box
+          sx={{ minWidth: 0, flex: 1, cursor: onToggle ? 'pointer' : 'default' }}
+          onClick={onToggle}
+          onKeyDown={
+            onToggle
+              ? (event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onToggle();
+                  }
+                }
+              : undefined
+          }
+          role={onToggle ? 'button' : undefined}
+          tabIndex={onToggle ? 0 : undefined}
+        >
+          <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.35, fontSize: '0.85rem', lineHeight: 1.45 }}>
+            {note}
+          </Typography>
+        </Box>
+        <Stack
+          direction="row"
+          spacing={1.25}
+          alignItems="center"
+          flexShrink={0}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          {status}
+          {action}
         </Stack>
-      </CardContent>
-    </Card>
+      </Stack>
+      {open && children ? <Box sx={{ mt: 2 }}>{children}</Box> : null}
+    </Box>
   );
 }
 
-function EchoPersonKycCard() {
-  const { token, session } = usePlatform();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const kycQuery = useSumsubKyc();
-  const status = kycQuery.data?.status ?? session?.kyc.status ?? 'not_started';
-  const [busy, setBusy] = useState(false);
-
-  const start = async () => {
-    if (!token) {
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await initiateKyc(token);
-      if (result.redirect_url) {
-        window.open(result.redirect_url, '_blank', 'noopener,noreferrer');
-      }
-      await queryClient.invalidateQueries({ queryKey: queryKeys.sumsubKyc });
-      toast.success('Rheza person KYC updated');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not start Rheza KYC');
-    } finally {
-      setBusy(false);
-    }
-  };
+function PackRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const pack = useKybPack();
+  const status = pack.data?.status ?? 'draft';
 
   return (
-    <VerifyCard
-      title="Rheza person"
-      summary="Optional Sumsub pre-screen for this user. Corridor KYC still belongs to Avenia, OnMeta, or Privy."
-      status={status}
-      actions={
-        status !== 'approved' ? (
-          <Button variant="contained" disabled={busy} onClick={() => void start()}>
-            Continue Rheza KYC
-          </Button>
-        ) : (
-          <Callout tone="success">Person KYC is approved for this Rheza user.</Callout>
-        )
+    <ChecklistRow
+      title="Rheza pack"
+      note="Company, directors, and owners, entered once. This is not a rail approval."
+      status={<LiveStatusChip status={status} />}
+      onToggle={onToggle}
+      open={open}
+      action={
+        <Button variant={status === 'submitted' ? 'outlined' : 'contained'} onClick={onToggle}>
+          {status === 'submitted' ? 'View pack' : 'Continue pack'}
+        </Button>
       }
     >
       <QueryState
-        isPending={kycQuery.isPending}
-        isError={kycQuery.isError}
-        error={kycQuery.error}
-        onRetry={() => void kycQuery.refetch()}
+        isPending={pack.isPending}
+        isError={pack.isError}
+        error={pack.error}
+        onRetry={() => void pack.refetch()}
       >
-        <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-          Level · {kycQuery.data?.level ?? session?.kyc.level ?? 'basic'}
-        </Typography>
+        <EchoKybPackCard embedded />
       </QueryState>
-    </VerifyCard>
+    </ChecklistRow>
   );
 }
 
-function PrivyVerificationCard() {
+function PrivyRow({
+  open,
+  onOpen,
+  onToggle,
+}: {
+  open: boolean;
+  onOpen: () => void;
+  onToggle: () => void;
+}) {
   const { token, activeAccount } = usePlatform();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -226,13 +232,16 @@ function PrivyVerificationCard() {
     }
   }, [kybPack.data, kycEmail]);
 
+  const data = verification.data;
+  const isBusiness = data?.subject_type === 'business' || activeAccount?.type === 'business';
+  const approved = data?.status === 'approved';
+
   const run = async (kind: 'tos' | 'start') => {
     if (!token || !activeAccount) {
       return;
     }
-    const isBusiness =
-      verification.data?.subject_type === 'business' || activeAccount.type === 'business';
     if (isBusiness && !kycEmail.trim()) {
+      onOpen();
       toast.error('Business KYB requires an email so Bridge can send information requests.');
       return;
     }
@@ -246,11 +255,7 @@ function PrivyVerificationCard() {
       if (kind === 'tos') {
         await acceptPlatformVerificationTos(token, activeAccount.account_id, payload);
       } else {
-        const result = await startPlatformAccountVerification(
-          token,
-          activeAccount.account_id,
-          payload,
-        );
+        const result = await startPlatformAccountVerification(token, activeAccount.account_id, payload);
         if (result.hosted_url) {
           window.open(result.hosted_url, '_blank', 'noopener,noreferrer');
         }
@@ -266,36 +271,34 @@ function PrivyVerificationCard() {
     }
   };
 
+  const button = !data || approved ? null : data.hosted_url ? (
+    <Button
+      variant="contained"
+      component="a"
+      href={data.hosted_url}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Open Privy
+    </Button>
+  ) : (
+    <Button
+      variant="contained"
+      disabled={busy}
+      onClick={() => void run(data.tos_accepted ? 'start' : 'tos')}
+    >
+      {data.tos_accepted ? 'Continue Privy' : 'Accept terms'}
+    </Button>
+  );
+
   return (
-    <VerifyCard
-      title="Privy / Bridge"
-      summary="Needed for named deposits, card, and payouts. Rheza stores the verdict, not documents."
-      status={verification.data?.status}
-      actions={
-        verification.data ? (
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            {verification.data.hosted_url ? (
-              <Button
-                component="a"
-                href={verification.data.hosted_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="outlined"
-              >
-                Open hosted flow
-              </Button>
-            ) : null}
-            {!verification.data.tos_accepted ? (
-              <Button variant="outlined" disabled={busy} onClick={() => void run('tos')}>
-                Accept terms
-              </Button>
-            ) : null}
-            <Button variant="contained" disabled={busy} onClick={() => void run('start')}>
-              Start or continue
-            </Button>
-          </Stack>
-        ) : null
-      }
+    <ChecklistRow
+      title="Privy"
+      note="Card, bank, and payouts. Rheza stores the verdict, not the documents."
+      status={data?.status ? <LiveStatusChip status={data.status} /> : <LiveStatusChip status="not_started" />}
+      onToggle={onToggle}
+      open={open}
+      action={button}
     >
       <QueryState
         isPending={verification.isPending}
@@ -303,42 +306,53 @@ function PrivyVerificationCard() {
         error={verification.error}
         onRetry={() => void verification.refetch()}
       >
-        {verification.data ? (
+        {data ? (
           <Stack spacing={1.5}>
             <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-              Subject · {verification.data.subject_type} · {verification.data.provider_status}
+              Subject · {data.subject_type}
+              {data.provider_status ? ` · ${data.provider_status}` : ''}
             </Typography>
-            {verification.data.subject_type === 'business' || activeAccount?.type === 'business' ? (
+            {isBusiness ? (
               <TextField
                 label="Business email for Bridge KYB"
                 type="email"
                 value={kycEmail}
                 onChange={(event) => setKycEmail(event.target.value)}
-                helperText="Bridge sends information requests to this address."
+                helperText="Bridge sends information requests to this address. Filled from the Rheza pack when that email is saved."
               />
             ) : null}
-            {verification.data.outstanding_requirements.length > 0 ? (
+            {data.outstanding_requirements.length > 0 ? (
               <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-                {verification.data.outstanding_requirements.join(' · ')}
+                {data.outstanding_requirements.join(' · ')}
               </Typography>
             ) : null}
-            {verification.data.rejection_reason ? (
-              <Alert severity="warning">{verification.data.rejection_reason}</Alert>
-            ) : null}
+            {data.rejection_reason ? <Alert severity="warning">{data.rejection_reason}</Alert> : null}
           </Stack>
         ) : null}
       </QueryState>
-    </VerifyCard>
+    </ChecklistRow>
   );
 }
 
-function AveniaVerificationCard() {
+function HoneycoinRow() {
+  return (
+    <ChecklistRow
+      title="Honeycoin"
+      note="Africa. Customers are not asked for Honeycoin KYC."
+      status={<Chip size="small" variant="outlined" label="No end-user KYC" />}
+    />
+  );
+}
+
+function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const { token, activeAccount, canMoveMoney } = usePlatform();
   const toast = useToast();
   const queryClient = useQueryClient();
   const kyc = useAveniaKyc();
   const [importToken, setImportToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const data = kyc.data;
+  const approved = data?.status === 'approved';
 
   const start = async () => {
     if (!token || !activeAccount) {
@@ -379,46 +393,30 @@ function AveniaVerificationCard() {
     }
   };
 
+  const button = approved ? null : data?.hosted_url ? (
+    <Button
+      variant="contained"
+      component="a"
+      href={data.hosted_url}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Continue Avenia
+    </Button>
+  ) : (
+    <Button variant="contained" disabled={busy || !canMoveMoney} onClick={() => void start()}>
+      Start Avenia
+    </Button>
+  );
+
   return (
-    <VerifyCard
-      title="Avenia · Brazil PIX"
-      summary="Hosted Level-1 KYC before PIX tickets. Importing a Sumsub token is optional and is not an approval."
-      status={kyc.data?.status}
-      actions={
-        <Stack spacing={1.25}>
-          {kyc.data?.status === 'approved' ? (
-            <Callout tone="success">Avenia KYC is complete.</Callout>
-          ) : kyc.data?.hosted_url ? (
-            <Button
-              variant="contained"
-              component="a"
-              href={kyc.data.hosted_url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Continue hosted KYC
-            </Button>
-          ) : (
-            <Button variant="contained" disabled={busy || !canMoveMoney} onClick={() => void start()}>
-              Start Avenia KYC
-            </Button>
-          )}
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
-            <TextField
-              label="Sumsub import token"
-              value={importToken}
-              onChange={(event) => setImportToken(event.target.value)}
-            />
-            <Button
-              variant="outlined"
-              disabled={busy || !canMoveMoney || !importToken.trim()}
-              onClick={() => void importExisting()}
-            >
-              Import
-            </Button>
-          </Stack>
-        </Stack>
-      }
+    <ChecklistRow
+      title="Avenia"
+      note="Brazil. Their hosted check still has to finish. A Sumsub import is not an approval."
+      status={<LiveStatusChip status={data?.status ?? 'not_started'} />}
+      onToggle={onToggle}
+      open={open}
+      action={button}
     >
       <QueryState
         isPending={kyc.isPending}
@@ -426,44 +424,77 @@ function AveniaVerificationCard() {
         error={kyc.error}
         onRetry={() => void kyc.refetch()}
       >
-        {kyc.data ? (
-          <Stack spacing={0.75}>
-            {kyc.data.sub_account_id ? (
-              <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-                Subaccount · {kyc.data.sub_account_id}
-              </Typography>
-            ) : null}
-            {kyc.data.outstanding_requirements.length > 0 ? (
-              <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-                {kyc.data.outstanding_requirements.join(' · ')}
-              </Typography>
-            ) : null}
-            {kyc.data.rejection_reason ? (
-              <Alert severity="warning">{kyc.data.rejection_reason}</Alert>
-            ) : null}
-          </Stack>
-        ) : null}
+        <Stack spacing={1.25}>
+          {approved ? <Callout tone="success">Avenia has accepted this account.</Callout> : null}
+          {data?.sub_account_id ? (
+            <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+              Subaccount · {data.sub_account_id}
+            </Typography>
+          ) : null}
+          {data && data.outstanding_requirements.length > 0 ? (
+            <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+              {data.outstanding_requirements.join(' · ')}
+            </Typography>
+          ) : null}
+          {data?.rejection_reason ? <Alert severity="warning">{data.rejection_reason}</Alert> : null}
+          {approved ? null : (
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+              <TextField
+                label="Sumsub import token"
+                value={importToken}
+                onChange={(event) => setImportToken(event.target.value)}
+              />
+              <Button
+                variant="text"
+                disabled={busy || !canMoveMoney || !importToken.trim()}
+                onClick={() => void importExisting()}
+              >
+                Import
+              </Button>
+            </Stack>
+          )}
+        </Stack>
       </QueryState>
-    </VerifyCard>
+    </ChecklistRow>
   );
 }
 
-function OnMetaVerificationCard() {
+function OnMetaRow({
+  open,
+  onOpen,
+  onToggle,
+}: {
+  open: boolean;
+  onOpen: () => void;
+  onToggle: () => void;
+}) {
   const { token, activeAccount, canMoveMoney } = usePlatform();
   const toast = useToast();
   const queryClient = useQueryClient();
   const kyc = useOnmetaKyc();
+  const kybPack = useKybPack();
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
+  const data = kyc.data;
+  const approved = data?.status === 'approved';
 
   useEffect(() => {
-    if (kyc.data?.email) {
-      setEmail(kyc.data.email);
+    if (data?.email) {
+      setEmail(data.email);
+      return;
     }
-  }, [kyc.data?.email]);
+    const packed = typeof kybPack.data?.pack.contactEmail === 'string' ? kybPack.data.pack.contactEmail : '';
+    if (packed) {
+      setEmail((current) => current || packed);
+    }
+  }, [data?.email, kybPack.data]);
 
   const start = async () => {
-    if (!token || !activeAccount || !email.trim()) {
+    if (!email.trim()) {
+      onOpen();
+      return;
+    }
+    if (!token || !activeAccount) {
       return;
     }
     setBusy(true);
@@ -483,43 +514,30 @@ function OnMetaVerificationCard() {
     }
   };
 
+  const button = approved ? null : data?.hosted_url ? (
+    <Button
+      variant="contained"
+      component="a"
+      href={data.hosted_url}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Continue OnMeta
+    </Button>
+  ) : (
+    <Button variant="contained" disabled={busy || !canMoveMoney} onClick={() => void start()}>
+      Start OnMeta
+    </Button>
+  );
+
   return (
-    <VerifyCard
-      title="OnMeta · India INR"
-      summary="OnMeta KYC uses email (PAN / Aadhaar / liveness in their widget). Rheza prefills email when the pack has it."
-      status={kyc.data?.status}
-      actions={
-        kyc.data?.status === 'approved' ? (
-          <Callout tone="success">OnMeta KYC is complete.</Callout>
-        ) : (
-          <Stack spacing={1.25}>
-            <TextField
-              label="Email for OnMeta KYC"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            {kyc.data?.hosted_url ? (
-              <Button
-                variant="contained"
-                component="a"
-                href={kyc.data.hosted_url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Continue OnMeta widget
-              </Button>
-            ) : (
-              <Button
-                variant="contained"
-                disabled={busy || !canMoveMoney || !email.trim()}
-                onClick={() => void start()}
-              >
-                Start OnMeta KYC
-              </Button>
-            )}
-          </Stack>
-        )
-      }
+    <ChecklistRow
+      title="OnMeta"
+      note="India. Their widget still runs PAN, Aadhaar, and liveness. Email is filled from the Rheza pack when it is saved."
+      status={<LiveStatusChip status={data?.status ?? 'not_started'} />}
+      onToggle={onToggle}
+      open={open}
+      action={button}
     >
       <QueryState
         isPending={kyc.isPending}
@@ -527,67 +545,82 @@ function OnMetaVerificationCard() {
         error={kyc.error}
         onRetry={() => void kyc.refetch()}
       >
-        {kyc.data ? (
-          <Stack spacing={0.75}>
-            {kyc.data.outstanding_requirements.length > 0 ? (
-              <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-                {kyc.data.outstanding_requirements.join(' · ')}
-              </Typography>
-            ) : null}
-            {kyc.data.rejection_reason ? (
-              <Alert severity="warning">{kyc.data.rejection_reason}</Alert>
-            ) : null}
-          </Stack>
-        ) : null}
+        <Stack spacing={1.25}>
+          {approved ? <Callout tone="success">OnMeta has accepted this account.</Callout> : null}
+          {approved ? null : (
+            <TextField
+              label="Email for OnMeta"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          )}
+          {data && data.outstanding_requirements.length > 0 ? (
+            <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+              {data.outstanding_requirements.join(' · ')}
+            </Typography>
+          ) : null}
+          {data?.rejection_reason ? <Alert severity="warning">{data.rejection_reason}</Alert> : null}
+        </Stack>
       </QueryState>
-    </VerifyCard>
+    </ChecklistRow>
   );
 }
 
-function ConnectionStatuses() {
-  const connectionsQuery = usePlatformConnections();
-  const kycConnections = (connectionsQuery.data?.connections ?? []).filter(
-    (row) => row.capability === 'kyc',
-  );
+function PersonRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const { token, session } = usePlatform();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const kycQuery = useSumsubKyc();
+  const status = kycQuery.data?.status ?? session?.kyc.status ?? 'not_started';
+  const [busy, setBusy] = useState(false);
+  const approved = status === 'approved';
+
+  const start = async () => {
+    if (!token) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await initiateKyc(token);
+      if (result.redirect_url) {
+        window.open(result.redirect_url, '_blank', 'noopener,noreferrer');
+      }
+      await queryClient.invalidateQueries({ queryKey: queryKeys.sumsubKyc });
+      toast.success('Rheza person KYC updated');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not start Rheza KYC');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <Card>
-      <CardContent>
-        <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Rail KYC status</Typography>
-        <QueryState
-          isPending={connectionsQuery.isPending}
-          isError={connectionsQuery.isError}
-          error={connectionsQuery.error}
-          onRetry={() => void connectionsQuery.refetch()}
-          isEmpty={kycConnections.length === 0}
-          emptyTitle="No KYC connections listed"
-        >
-          <Stack spacing={0.5}>
-            {kycConnections.map((row) => (
-              <Stack
-                key={`${row.provider}:${row.capability}`}
-                direction="row"
-                justifyContent="space-between"
-                alignItems="center"
-                spacing={2}
-                sx={{
-                  py: 1.25,
-                  px: 0.25,
-                  borderBottom: '1px solid',
-                  borderColor: 'divider',
-                  '&:last-of-type': { borderBottom: 'none' },
-                }}
-              >
-                <Typography sx={{ fontSize: '0.9rem', fontWeight: 600 }}>{row.display_name}</Typography>
-                <LiveStatusChip status={row.verification_status || row.status} />
-              </Stack>
-            ))}
-          </Stack>
-        </QueryState>
-        <Typography color="text.secondary" sx={{ mt: 1.5, fontSize: '0.8rem' }}>
-          Honeycoin does not collect end-user KYC. Use Privy, Avenia, or OnMeta for rails that require it.
+    <ChecklistRow
+      title="Person pre-screen"
+      note="Optional. A rail does not wait on this."
+      status={<LiveStatusChip status={status} />}
+      onToggle={onToggle}
+      open={open}
+      divider={false}
+      action={
+        approved ? null : (
+          <Button variant="outlined" disabled={busy} onClick={() => void start()}>
+            Continue
+          </Button>
+        )
+      }
+    >
+      <QueryState
+        isPending={kycQuery.isPending}
+        isError={kycQuery.isError}
+        error={kycQuery.error}
+        onRetry={() => void kycQuery.refetch()}
+      >
+        <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+          Level · {kycQuery.data?.level ?? session?.kyc.level ?? 'basic'}
         </Typography>
-      </CardContent>
-    </Card>
+      </QueryState>
+    </ChecklistRow>
   );
 }
