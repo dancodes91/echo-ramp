@@ -205,19 +205,45 @@ export function NativeSidebar() {
         spacing={1}
         sx={{ mb: 2, minHeight: 40 }}
       >
-        <Link href="/platform" style={{ color: 'inherit', lineHeight: 0 }}>
-          <Box
-            component="img"
-            src="/branding/rheza_mark_colour.svg"
-            alt="Rheza"
-            sx={{
-              display: 'block',
-              width: collapsed ? 24 : 32,
-              height: collapsed ? 24 : 32,
-              // Clear space equals half the mark height.
-              m: collapsed ? '12px' : '16px',
-            }}
-          />
+        <Link
+          href="/platform"
+          style={{
+            color: 'inherit',
+            lineHeight: 0,
+            ...(collapsed ? {} : { flex: 1, minWidth: 0 }),
+          }}
+        >
+          {collapsed ? (
+            <Box
+              component="img"
+              src="/branding/rheza_mark_colour.svg"
+              alt="Rheza"
+              sx={{
+                display: 'block',
+                width: 24,
+                height: 24,
+                // Clear space equals half the mark height.
+                m: '12px',
+              }}
+            />
+          ) : (
+            <Box
+              component="img"
+              src={
+                mode === 'dark'
+                  ? '/branding/rheza_lockup_colour_dark.svg'
+                  : '/branding/rheza_lockup_colour_light.svg'
+              }
+              alt="Rheza"
+              sx={{
+                display: 'block',
+                width: '100%',
+                height: 'auto',
+                py: '12px',
+                pl: '4px',
+              }}
+            />
+          )}
         </Link>
         <CollapseToggle collapsed={collapsed} onClick={toggle} />
       </Stack>
