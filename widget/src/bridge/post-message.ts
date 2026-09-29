@@ -2,6 +2,9 @@ import type { InitMessage, WidgetEvent, WidgetTheme } from '../types.js';
 import { SDK_MESSAGE_PREFIX } from '../types.js';
 
 let eventTargetOrigin: string | null = null;
+let latestInit: InitMessage | null = null;
+let initCaptureInstalled = false;
+const initSubscribers = new Set<(message: InitMessage) => void>();
 
 export function getEventTargetOrigin(): string | null {
   return eventTargetOrigin;
@@ -9,6 +12,7 @@ export function getEventTargetOrigin(): string | null {
 
 export function resetEventTargetOrigin(): void {
   eventTargetOrigin = null;
+  latestInit = null;
 }
 
 export function isTrustedInit(eventOrigin: string, data: unknown): data is InitMessage {
@@ -41,16 +45,39 @@ export function isTrustedInit(eventOrigin: string, data: unknown): data is InitM
   return true;
 }
 
+function acceptSdkInit(event: MessageEvent): void {
+  if (!isTrustedInit(event.origin, event.data)) {
+    return;
+  }
+  eventTargetOrigin = event.data.parentOrigin;
+  latestInit = event.data;
+  for (const subscriber of initSubscribers) {
+    subscriber(event.data);
+  }
+}
+
+/**
+ * Start listening before React mounts. The SDK posts init once, on the iframe
+ * load event, which can fire before the first effect subscribes.
+ */
+export function captureSdkInit(): void {
+  if (initCaptureInstalled) {
+    return;
+  }
+  initCaptureInstalled = true;
+  window.addEventListener('message', acceptSdkInit);
+}
+
+/** Delivers the init already received (if any), then every later trusted init. */
 export function listenForSdkInit(onInit: (message: InitMessage) => void): () => void {
-  const handler = (event: MessageEvent) => {
-    if (!isTrustedInit(event.origin, event.data)) {
-      return;
-    }
-    eventTargetOrigin = event.data.parentOrigin;
-    onInit(event.data);
+  captureSdkInit();
+  initSubscribers.add(onInit);
+  if (latestInit) {
+    onInit(latestInit);
+  }
+  return () => {
+    initSubscribers.delete(onInit);
   };
-  window.addEventListener('message', handler);
-  return () => window.removeEventListener('message', handler);
 }
 
 export function emitWidgetEvent(event: WidgetEvent): void {

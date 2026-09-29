@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  captureSdkInit,
   emitWidgetEvent,
   isTrustedInit,
   listenForSdkInit,
@@ -89,5 +90,36 @@ describe('emitWidgetEvent', () => {
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0]?.[1]).toBe(parent);
     expect(spy.mock.calls[0]?.[1]).not.toBe('*');
+  });
+});
+
+describe('listenForSdkInit', () => {
+  afterEach(() => {
+    resetEventTargetOrigin();
+  });
+
+  it('delivers an init that arrived before the subscriber mounted', () => {
+    captureSdkInit();
+    window.dispatchEvent(new MessageEvent('message', { origin: parent, data: sessionInit }));
+
+    const onInit = vi.fn();
+    const stop = listenForSdkInit(onInit);
+    stop();
+
+    expect(onInit).toHaveBeenCalledTimes(1);
+    expect(onInit.mock.calls[0]?.[0]).toMatchObject({ clientToken: 'tok', parentOrigin: parent });
+  });
+
+  it('ignores an untrusted early init', () => {
+    captureSdkInit();
+    window.dispatchEvent(
+      new MessageEvent('message', { origin: 'https://evil.example', data: sessionInit }),
+    );
+
+    const onInit = vi.fn();
+    const stop = listenForSdkInit(onInit);
+    stop();
+
+    expect(onInit).not.toHaveBeenCalled();
   });
 });
