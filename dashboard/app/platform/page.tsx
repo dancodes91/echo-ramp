@@ -6,8 +6,7 @@ import { useMemo, useState } from 'react';
 
 import { AccountSummaryCard } from '@/components/native/AccountSummaryCard';
 import { ActivityList } from '@/components/native/ActivityList';
-import { FilterChips } from '@/components/native/FilterChips';
-import { HoldingsTable } from '@/components/native/HoldingsTable';
+import { AccountBreakdown } from '@/components/native/HoldingsTable';
 import { formatMoney } from '@/components/native/MoneyHero';
 import { QuickActions, ReadinessMeter } from '@/components/native/PaymentHome';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
@@ -15,23 +14,30 @@ import { PageHeader } from '@/components/native/PageHeader';
 import { StatusDrawer, isInFlightStatus } from '@/components/native/StatusDrawer';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { usePlatform } from '@/components/platform/PlatformProvider';
-import { HoldingsDonut } from '@/components/system/HoldingsDonut';
+import { AccountMixDonut, type AccountMixSlice } from '@/components/system/HoldingsDonut';
 import { MovementChart } from '@/components/system/MovementChart';
 import { CardSkeleton, QueryState } from '@/components/system/QueryState';
-import { formatBaseUnits } from '@/lib/forms/amount';
-import { chainCounts, filterHoldingsByChain, firstUsdc } from '@/lib/holdings';
+import { decimalToChartNumber } from '@/lib/forms/amount';
 import {
   isPendingBusinessAccount,
-  shortAddress,
   type PlatformActivityItem,
 } from '@/lib/platformApi';
+import {
+  inProgressAccountAmount,
+  portalActivityTitle,
+  SETTLEMENT_SENTENCE,
+  stableAccountAmount,
+} from '@/lib/portal-language';
 import {
   usePlatformActivity,
   usePlatformBalances,
   usePlatformConnections,
-  useSettlementDestination,
 } from '@/lib/query/hooks';
 import { preferAccountWallet } from '@/lib/wallets';
+
+const AVAILABLE_COLOR = '#5D57E0';
+const IN_PROGRESS_COLOR = '#F59E0B';
+const NAMED_COLOR = '#8FA3E8';
 
 export default function PlatformHomePage() {
   const { activeAccount, session, canMoveMoney } = usePlatform();
@@ -39,9 +45,7 @@ export default function PlatformHomePage() {
   const activityQuery = usePlatformActivity();
   const balancesQuery = usePlatformBalances();
   const connectionsQuery = usePlatformConnections();
-  const settlementQuery = useSettlementDestination();
   const [selected, setSelected] = useState<PlatformActivityItem | null>(null);
-  const [chainFilter, setChainFilter] = useState<string>('all');
 
   const activity = activityQuery.data?.items ?? [];
   const named = session?.named_account ?? null;
@@ -52,14 +56,13 @@ export default function PlatformHomePage() {
   const sendDisabled = !canMoveMoney || locked;
 
   const holdings = balancesQuery.data?.balances ?? [];
-  const usdc = firstUsdc(holdings);
-  const cryptoAmount = usdc ? formatBaseUnits(usdc.amount, usdc.decimals) : null;
-  const dest = settlementQuery.data;
-  const visibleHoldings = useMemo(
-    () => filterHoldingsByChain(holdings, chainFilter),
-    [holdings, chainFilter],
-  );
-  const chains = useMemo(() => chainCounts(holdings), [holdings]);
+  const available = stableAccountAmount(holdings);
+  const inProgress = inProgressAccountAmount(activity);
+  const namedAmount =
+    named?.available_balance != null && named.available_balance !== ''
+      ? named.available_balance
+      : null;
+  const namedCurrency = named?.currency ?? 'USD';
 
   const inFlight = useMemo(
     () =>
@@ -84,16 +87,16 @@ export default function PlatformHomePage() {
 
   let sendReason: string | undefined;
   if (locked) {
-    sendReason = 'Business account is locked until KYB and partner approval finish.';
+    sendReason = 'This business is locked until setup and partner approval finish.';
   } else if (!canMoveMoney) {
-    sendReason = 'Send requires an owner or admin role.';
+    sendReason = 'Sending requires an owner or admin role.';
   }
 
   const readiness = locked
     ? {
         tone: 'error' as const,
         label: 'Account locked',
-        detail: 'Business KYB and partner approval must finish before you can move money.',
+        detail: 'Finish business setup before you can move money.',
         href: '/platform/verification',
         actionLabel: 'Open Business',
       }
@@ -101,30 +104,83 @@ export default function PlatformHomePage() {
       ? {
           tone: 'warning' as const,
           label: 'Verification needed',
-          detail: 'Complete identity so you can pay, collect, and open a USD account.',
+          detail: 'Finish business setup so you can pay and collect.',
           href: '/platform/verification',
           actionLabel: 'Continue',
         }
       : !railReady && !wallet
         ? {
             tone: 'warning' as const,
-            label: 'Rail pending',
-            detail: 'Create a wallet or connect a corridor before the first payment.',
+            label: 'Payment method needed',
+            detail: 'Open a payment method before the first payment.',
             href: '/platform/corridors',
-            actionLabel: 'View corridors',
+            actionLabel: 'View payments',
           }
-        : {
-            tone: 'success' as const,
-            label: 'Ready to pay',
-            detail: dest?.destination_address
-              ? 'Settlement destination is locked for on-ramp. Off-ramp still uses your Privy wallet.'
-              : 'USDC on Base settles to your Rheza wallet unless a host destination is locked.',
-          };
+        : null;
 
-  const chainOptions = [
-    { id: 'all', label: `All (${holdings.length})` },
-    ...chains.map((row) => ({ id: row.chain, label: `${row.label} (${row.count})` })),
+  const bars = [
+    {
+      label: 'Available',
+      value: formatMoney(available, 'USD'),
+      filled: available != null,
+      color: AVAILABLE_COLOR,
+    },
+    {
+      label: 'In progress',
+      value:
+        inProgress != null
+          ? formatMoney(inProgress, 'USD')
+          : inFlight.length > 0
+            ? `${inFlight.length} ${inFlight.length === 1 ? 'payment' : 'payments'}`
+            : '—',
+      filled: inProgress != null || inFlight.length > 0,
+      color: IN_PROGRESS_COLOR,
+    },
+    ...(namedAmount
+      ? [
+          {
+            label: 'Named account',
+            value: formatMoney(namedAmount, namedCurrency),
+            filled: true,
+            color: NAMED_COLOR,
+          },
+        ]
+      : []),
   ];
+
+  const slices: AccountMixSlice[] = [];
+  const availableChart = available ? decimalToChartNumber(available) : null;
+  if (availableChart != null && availableChart > 0 && available) {
+    slices.push({
+      id: 'available',
+      label: 'Available',
+      value: availableChart,
+      display: formatMoney(available, 'USD'),
+      color: AVAILABLE_COLOR,
+    });
+  }
+  const progressChart = inProgress ? decimalToChartNumber(inProgress) : null;
+  if (progressChart != null && progressChart > 0 && inProgress) {
+    slices.push({
+      id: 'progress',
+      label: 'In progress',
+      value: progressChart,
+      display: formatMoney(inProgress, 'USD'),
+      color: IN_PROGRESS_COLOR,
+    });
+  }
+  const namedChart = namedAmount ? decimalToChartNumber(namedAmount.replace(/,/g, '')) : null;
+  if (namedChart != null && namedChart > 0 && namedAmount) {
+    slices.push({
+      id: 'named',
+      label: 'Named account',
+      value: namedChart,
+      display: formatMoney(namedAmount, namedCurrency),
+      color: NAMED_COLOR,
+    });
+  }
+  const showDonut = slices.length >= 2;
+  const breakdownEmpty = available == null && inProgress == null && !namedAmount && inFlight.length === 0;
 
   return (
     <Stack spacing={3}>
@@ -133,13 +189,13 @@ export default function PlatformHomePage() {
         subtitle={
           activeAccount
             ? `${activeAccount.display_name} · ${activeAccount.type}`
-            : 'Cross-border payments for this account'
+            : 'Payments for this account'
         }
       />
 
       <PendingBusinessPanel />
 
-      {readiness.tone !== 'success' ? <ReadinessMeter {...readiness} /> : null}
+      {readiness ? <ReadinessMeter {...readiness} /> : null}
 
       <QuickActions
         payDisabled={sendDisabled}
@@ -161,56 +217,54 @@ export default function PlatformHomePage() {
           alignItems: 'stretch',
         }}
       >
-        <AccountSummaryCard
-          headlineAmount={cryptoAmount}
-          headlineCurrency="USDC"
-          walletAmount={cryptoAmount}
-          cashAmount={named?.available_balance ?? null}
-          cashCurrency={named?.currency ?? 'USD'}
-        />
-        <HoldingsDonut holdings={visibleHoldings} />
+        <AccountSummaryCard headlineAmount={available} bars={bars} />
+        {showDonut ? (
+          <AccountMixDonut slices={slices} />
+        ) : (
+          <Card sx={{ height: '100%' }}>
+            <CardContent>
+              <Typography variant="h6" sx={{ mb: 1 }}>
+                Payment volume
+              </Typography>
+              <QueryState
+                isPending={activityQuery.isPending}
+                isError={activityQuery.isError}
+                error={activityQuery.error}
+                onRetry={() => void activityQuery.refetch()}
+                skeleton={<CardSkeleton rows={3} />}
+              >
+                <MovementChart items={activity} />
+              </QueryState>
+            </CardContent>
+          </Card>
+        )}
       </Box>
-
-      {holdings.length > 0 ? (
-        <FilterChips value={chainFilter} options={chainOptions} onChange={setChainFilter} />
-      ) : null}
 
       <QueryState
         isPending={balancesQuery.isPending && holdings.length === 0}
         isError={balancesQuery.isError && holdings.length === 0}
         error={balancesQuery.error}
         onRetry={() => void balancesQuery.refetch()}
-        isEmpty={holdings.length === 0}
-        emptyTitle="No balances yet"
-        emptyDescription="Create a Rheza wallet. Tokens appear here once observed on-chain."
       >
-        <HoldingsTable
-          holdings={visibleHoldings}
+        <AccountBreakdown
+          empty={breakdownEmpty}
+          rows={bars.map((bar) => ({ label: bar.label, value: bar.value }))}
           footer={
-            <Stack
-              direction={{ xs: 'column', sm: 'row' }}
-              spacing={1}
-              justifyContent="space-between"
-              sx={{ pt: 1.5 }}
-            >
+            <Stack spacing={0.5} sx={{ pt: 1.5 }}>
               <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
                 In flight · {inFlight.length}
                 {inFlight.length
                   ? ` · ${inFlight
                       .slice(0, 2)
-                      .map((item) => item.title)
+                      .map((item) => portalActivityTitle(item))
                       .join(', ')}`
                   : ''}
               </Typography>
               <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                Settlement ·{' '}
-                {dest?.destination_address ? shortAddress(dest.destination_address, 6) : 'Privy wallet'}
+                {namedAmount
+                  ? `Named account · ${formatMoney(namedAmount, namedCurrency)} · ${named?.status ?? ''}`
+                  : SETTLEMENT_SENTENCE}
               </Typography>
-              {named ? (
-                <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                  Cash · {formatMoney(named.available_balance, named.currency ?? 'USD')} · {named.status}
-                </Typography>
-              ) : null}
             </Stack>
           }
         />
@@ -222,7 +276,7 @@ export default function PlatformHomePage() {
             <Chip
               key={item.id}
               color="warning"
-              label={`In progress · ${item.title}`}
+              label={`In progress · ${portalActivityTitle(item)}`}
               onClick={() => setSelected(item)}
               sx={{ cursor: 'pointer' }}
             />
@@ -230,22 +284,24 @@ export default function PlatformHomePage() {
         </Stack>
       ) : null}
 
-      <Card>
-        <CardContent>
-          <Typography variant="h6" sx={{ mb: 1 }}>
-            Payment volume
-          </Typography>
-          <QueryState
-            isPending={activityQuery.isPending}
-            isError={activityQuery.isError}
-            error={activityQuery.error}
-            onRetry={() => void activityQuery.refetch()}
-            skeleton={<CardSkeleton rows={3} />}
-          >
-            <MovementChart items={activity} />
-          </QueryState>
-        </CardContent>
-      </Card>
+      {showDonut ? (
+        <Card>
+          <CardContent>
+            <Typography variant="h6" sx={{ mb: 1 }}>
+              Payment volume
+            </Typography>
+            <QueryState
+              isPending={activityQuery.isPending}
+              isError={activityQuery.isError}
+              error={activityQuery.error}
+              onRetry={() => void activityQuery.refetch()}
+              skeleton={<CardSkeleton rows={3} />}
+            >
+              <MovementChart items={activity} />
+            </QueryState>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardContent>
@@ -262,7 +318,7 @@ export default function PlatformHomePage() {
             onRetry={() => void activityQuery.refetch()}
             isEmpty={recent.length === 0}
             emptyTitle="No activity yet"
-            emptyDescription="Pay, collect, or cash out to see a ledger here."
+            emptyDescription="Pay, collect, or cash out to see the account here."
           >
             <ActivityList items={recent} onSelect={setSelected} />
           </QueryState>

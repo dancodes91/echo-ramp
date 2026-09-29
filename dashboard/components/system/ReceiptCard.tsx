@@ -103,7 +103,7 @@ export function ReceiptCard({
               startIcon={<OpenInNewIcon />}
               size="small"
             >
-              View on explorer
+              View settlement record
             </Button>
           ) : null}
           {isInFlightStatus(status) ? (

@@ -44,7 +44,7 @@ const NAV = [
   { href: '/platform/corridors', label: 'Payments', icon: Payments },
   { href: '/platform/activity', label: 'Activity', icon: ReceiptLong },
   { href: '/platform/verification', label: 'Business', icon: VerifiedUser },
-  { href: '/platform/crypto', label: 'Wallet', icon: AccountBalanceWallet },
+  { href: '/platform/crypto', label: 'Account', icon: AccountBalanceWallet },
 ];
 
 function privyEmail(user: ReturnType<typeof usePrivy>['user']): string | null {

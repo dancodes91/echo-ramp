@@ -38,7 +38,7 @@ export function PrivySwapPanel() {
     return (
       <NotConfiguredState
         title="Swap is not available"
-        description="Wallet swap is not enabled in this environment."
+        description="Exchange is not enabled in this environment."
       />
     );
   }
@@ -79,7 +79,7 @@ export function PrivySwapPanel() {
     try {
       const userToken = await privy.getAccessToken();
       if (!userToken) {
-        throw new Error('Sign in with Privy to authorise this swap');
+        throw new Error('Sign in to approve this exchange');
       }
       const action = await executePlatformSwap(token, activeAccount.account_id, {
         quote_id: quote.id,
@@ -98,7 +98,7 @@ export function PrivySwapPanel() {
   return (
     <Stack spacing={2}>
       <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-        Swap inside your own Privy wallet. Rheza does not hold the tokens. Slippage is required —
+        Exchange amounts on this account. Rheza does not hold the money. Slippage is required —
         there is no hidden default.
       </Typography>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>

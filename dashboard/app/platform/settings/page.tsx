@@ -67,13 +67,12 @@ export default function SettingsPage() {
             <Typography variant="h6">Authentication (MFA)</Typography>
             {isPrivyConfigured() ? (
               <Callout tone="info" title="Login">
-                Privy owns sign-in for this deployment (email OTP, passkey, or Google). Rheza
-                verifies the access token server-side and never stores TOTP secrets.
+                Sign-in uses email, a passkey, or Google. Rheza verifies the access token and
+                does not store one-time secrets.
               </Callout>
             ) : (
               <Callout tone="warning" title="Login">
-                Wallet login is not enabled on this origin. Contact the operator if you cannot sign
-                in.
+                Sign-in is not enabled on this origin. Contact the operator if you cannot sign in.
               </Callout>
             )}
           </Stack>
@@ -85,11 +84,11 @@ export default function SettingsPage() {
           <Stack spacing={1.5}>
             <Typography variant="h6">Devices and passkeys</Typography>
             <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-              Wallet device shares and recovery live with Privy (or Palisade for the XRPL demo).
-              Rheza does not enumerate devices and does not store private keys.
+              Sign-in devices stay with the account provider. Rheza does not list them and does not
+              store keys.
             </Typography>
             <Button component={Link} href="/platform/crypto" variant="outlined" sx={{ alignSelf: 'flex-start' }}>
-              Open wallet
+              Open account
             </Button>
           </Stack>
         </CardContent>

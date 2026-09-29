@@ -17,9 +17,9 @@ import { isPendingBusinessAccount } from '@/lib/platformApi';
 import { usePlatformBankLinks } from '@/lib/query/hooks';
 
 const CORRIDORS = [
-  { href: '/platform/corridors?region=africa', title: 'Africa', body: 'Honeycoin · mobile money and bank' },
-  { href: '/platform/corridors?region=brazil', title: 'Brazil', body: 'Avenia · PIX' },
-  { href: '/platform/corridors?region=india', title: 'India', body: 'OnMeta · UPI / IMPS' },
+  { href: '/platform/corridors?region=africa', title: 'Africa', body: 'Mobile money and bank' },
+  { href: '/platform/corridors?region=brazil', title: 'Brazil', body: 'PIX' },
+  { href: '/platform/corridors?region=india', title: 'India', body: 'UPI and bank transfer' },
 ];
 
 export default function CashPage() {
@@ -35,8 +35,8 @@ export default function CashPage() {
   return (
     <Stack spacing={3}>
       <PageHeader
-        title="Cash"
-        subtitle="USD account details and payout banks"
+        title="Named account"
+        subtitle="Deposit details and payout banks for this business"
         actions={
           <>
             <Button variant="contained" onClick={() => openAddMoney()} disabled={locked || !canMoveMoney}>
@@ -69,11 +69,11 @@ export default function CashPage() {
         />
       ) : (
         <EmptyState
-          title="No USD account yet"
+          title="No named account yet"
           description={
             kycOk
-              ? 'Add money to provision your Rheza USD virtual account. You can still connect a payout bank below.'
-              : 'Complete identity verification first, then add money to open your Rheza USD account.'
+              ? 'When a named account opens, the account name, currency, and deposit details appear here. You can still connect a payout bank below.'
+              : 'Finish business setup first. When a named account opens, the account name, currency, and deposit details appear here.'
           }
           actionLabel={kycOk ? 'Add money' : 'Continue verification'}
           onAction={kycOk ? () => openAddMoney() : undefined}
@@ -82,7 +82,7 @@ export default function CashPage() {
       )}
 
       <Box>
-        <Typography sx={{ fontWeight: 700, mb: 1.25 }}>Corridors</Typography>
+        <Typography sx={{ fontWeight: 700, mb: 1.25 }}>Last-mile tools</Typography>
         <Stack spacing={1}>
           {CORRIDORS.map((row) => (
             <Box
@@ -140,7 +140,7 @@ export default function CashPage() {
             onRetry={() => void bankQuery.refetch()}
             isEmpty={links.length === 0}
             emptyTitle="No bank connected"
-            emptyDescription="You can still receive on your Rheza account details. Connect a bank when you are ready to cash out."
+            emptyDescription="Connect a bank when you are ready to cash out."
           >
             <Stack spacing={1.5}>
               {links.map((link) => (
@@ -161,7 +161,7 @@ export default function CashPage() {
                       {link.institution_name ?? 'Linked bank'}
                     </Typography>
                     <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                      {link.masked_account_number ?? '••••'} · {link.provider}
+                      {link.masked_account_number ?? '••••'}
                     </Typography>
                   </Box>
                   <Chip size="small" label={link.status} color="success" />
@@ -195,7 +195,6 @@ export default function CashPage() {
             ) : null}
             <DetailCopyRow label="Currency" value={named.currency} />
             <DetailCopyRow label="Status" value={named.status} />
-            <DetailCopyRow label="Provider" value={named.provider} />
           </Stack>
         ) : null}
       </DetailSheet>

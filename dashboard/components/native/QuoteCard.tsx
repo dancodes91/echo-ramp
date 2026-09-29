@@ -4,6 +4,7 @@ import { Box, Stack, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 
 import type { PlatformRailQuote } from '@/lib/platformApi';
+import { portalAssetSuffix, portalIsCashOut } from '@/lib/portal-language';
 
 function secondsLeft(expiresAt: string): number {
   const ms = new Date(expiresAt).getTime() - Date.now();
@@ -27,14 +28,12 @@ export function QuoteCard({ quote }: { quote: PlatformRailQuote }) {
   }, [quote.expires_at, quote.id]);
 
   const expired = left <= 0;
-  const youSend =
-    quote.direction === 'offramp'
-      ? `${quote.crypto_amount} ${quote.asset}`
-      : `${quote.fiat_amount} ${quote.fiat_currency}`;
-  const theyReceive =
-    quote.direction === 'offramp'
-      ? `${quote.fiat_amount} ${quote.fiat_currency}`
-      : `${quote.crypto_amount} ${quote.asset}`;
+  const accountSide = portalAssetSuffix(quote.asset)
+    ? `${quote.crypto_amount} ${portalAssetSuffix(quote.asset)}`
+    : quote.crypto_amount;
+  const cashOut = portalIsCashOut(quote.direction);
+  const youSend = cashOut ? accountSide : `${quote.fiat_amount} ${quote.fiat_currency}`;
+  const theyReceive = cashOut ? `${quote.fiat_amount} ${quote.fiat_currency}` : accountSide;
 
   return (
     <Box

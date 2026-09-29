@@ -13,7 +13,7 @@ function CashOutBody() {
     <RailMoneyFlow
       direction="offramp"
       title="Choose how money leaves"
-      subtitle="You pick the rail. Rheza never auto-routes. Send the exact amount from your Privy wallet when the rail asks for it."
+      subtitle="You choose the payment method. Rheza does not pick one for you. Approve the payment when it asks."
     />
   );
 }
@@ -23,7 +23,7 @@ export default function CashOutPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Cash out"
-        subtitle="Payout bank, PIX, mobile money, or UPI — you choose. Confirmation includes a receipt and explorer link when a hash exists."
+        subtitle="Bank, PIX, mobile money, or UPI. The receipt keeps the payment reference."
       />
       <PendingBusinessPanel />
       <Suspense fallback={<PageSkeleton />}>

@@ -11,14 +11,14 @@ import { isPrivyConfigured } from '@/lib/privy';
 export default function SwapPage() {
   return (
     <Stack spacing={3}>
-      <PageHeader title="Swap" subtitle="Exchange tokens in your own Privy wallet" />
+      <PageHeader title="Exchange" subtitle="Exchange amounts held on this account" />
       <PendingBusinessPanel />
       {isPrivyConfigured() ? (
         <PrivySwapPanel />
       ) : (
         <NotConfiguredState
-          title="Swap needs a wallet"
-          description="Token swap runs in your Privy wallet. Rheza never holds the tokens."
+          title="Exchange is not available"
+          description="Exchange runs on this account. Rheza does not hold the money."
         />
       )}
     </Stack>

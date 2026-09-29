@@ -128,9 +128,8 @@ export function EchoKybPackCard({ embedded = false }: { embedded?: boolean }) {
           )}
           {embedded ? null : (
             <Alert severity="info">
-              Complete once here. Each rail still has to accept you. Pending on one rail does not
-              block another. Honeycoin has no end-user KYC API. Avenia and OnMeta still run their
-              hosted checks; we only prefill or import where those APIs exist.
+              Complete once here. Each payment method still has to accept you. A pending method does
+              not block another. Local checks still run where a country requires them.
             </Alert>
           )}
           <Stepper activeStep={step} alternativeLabel>
@@ -178,7 +177,7 @@ export function EchoKybPackCard({ embedded = false }: { embedded?: boolean }) {
                 type="email"
                 value={pack.contactEmail ?? ''}
                 onChange={(event) => patch({ contactEmail: event.target.value })}
-                helperText="Used to prefill OnMeta and Privy/Bridge when those rails need an email."
+                helperText="Used when a payment method asks for an email."
               />
             </Box>
           ) : null}

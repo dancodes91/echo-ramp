@@ -5,15 +5,7 @@ import { BarChart } from '@mui/x-charts/BarChart';
 import { useMemo } from 'react';
 
 import type { PlatformActivityItem } from '@/lib/platformApi';
-
-const LABELS: Record<string, string> = {
-  transfer: 'Transfer',
-  rail_order: 'Corridor',
-  order: 'Ramp',
-  wallet_action: 'Wallet',
-  wallet: 'Wallet added',
-  bank_link: 'Bank',
-};
+import { portalActivityKind } from '@/lib/portal-language';
 
 export function ActivityKindBars({ items }: { items: PlatformActivityItem[] }) {
   const rows = useMemo(() => {
@@ -21,10 +13,12 @@ export function ActivityKindBars({ items }: { items: PlatformActivityItem[] }) {
     for (const item of items) {
       counts.set(item.kind, (counts.get(item.kind) ?? 0) + 1);
     }
-    return [...counts.entries()].map(([kind, count]) => ({
-      label: LABELS[kind] ?? kind.replace(/_/g, ' '),
-      count,
-    }));
+    const grouped = new Map<string, number>();
+    for (const [kind, count] of counts) {
+      const label = portalActivityKind(kind);
+      grouped.set(label, (grouped.get(label) ?? 0) + count);
+    }
+    return [...grouped.entries()].map(([label, count]) => ({ label, count }));
   }, [items]);
 
   if (rows.length === 0) {

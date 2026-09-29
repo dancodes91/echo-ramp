@@ -27,9 +27,8 @@ import { ActivityList } from '@/components/native/ActivityList';
 import { CopyField } from '@/components/native/CopyField';
 import { TokenWithChainIcon } from '@/components/native/CryptoIcons';
 import { DetailCopyRow, DetailLinkRow, DetailSheet } from '@/components/native/DetailSheet';
-import { FilterChips } from '@/components/native/FilterChips';
-import { HoldingsTable } from '@/components/native/HoldingsTable';
 import { MoneyHero } from '@/components/native/MoneyHero';
+import { useNativeUi } from '@/components/native/NativeUiContext';
 import { PageHeader } from '@/components/native/PageHeader';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
@@ -38,11 +37,9 @@ import {
   type LiveWalletHoldings,
 } from '@/components/platform/crypto/EvmCryptoPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
-import { QueryState } from '@/components/system/QueryState';
-import { HoldingsDonut } from '@/components/system/HoldingsDonut';
 import { chainNetworkLabel } from '@/lib/explorer';
 import { formatDecimalDisplay } from '@/lib/forms/amount';
-import { chainCounts, filterHoldingsByChain } from '@/lib/holdings';
+import { SETTLEMENT_SENTENCE, stableAccountAmount } from '@/lib/portal-language';
 import {
   deriveWalletStepPhase,
   isPalisadeConfigured,
@@ -58,8 +55,6 @@ import {
 } from '@/lib/platformApi';
 import { usePlatformActivity, usePlatformBalances } from '@/lib/query/hooks';
 import {
-  echoCaip2,
-  echoNetworkLabel,
   echoUsdcAddress,
   isPalisadeXrplEnabled,
   isPrivyConfigured,
@@ -114,6 +109,7 @@ function readinessColor(status: AccountReadiness['status'] | undefined): 'succes
 
 export default function CryptoPage() {
   const { token, session, refresh, canMoveMoney, activeAccount } = usePlatform();
+  const { openAddMoney, openCashOut, openFunds } = useNativeUi();
   const palisade = usePalisadeWallet();
   const xrpl = useMemo(() => {
     try {
@@ -131,7 +127,6 @@ export default function CryptoPage() {
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
   const [liveHoldings, setLiveHoldings] = useState<LiveWalletHoldings | null>(null);
-  const [chainFilter, setChainFilter] = useState('all');
   const onLiveHoldings = useCallback((holdings: LiveWalletHoldings | null) => {
     setLiveHoldings(holdings);
   }, []);
@@ -140,15 +135,10 @@ export default function CryptoPage() {
     () => mergeLiveHoldings(balancesQuery.data?.balances ?? [], liveHoldings),
     [balancesQuery.data?.balances, liveHoldings],
   );
-  const visibleHoldings = useMemo(
-    () => filterHoldingsByChain(holdings, chainFilter),
-    [holdings, chainFilter],
-  );
-  const chains = useMemo(() => chainCounts(holdings), [holdings]);
+  const available = stableAccountAmount(holdings);
   const activityQuery = usePlatformActivity();
-  const activity = (activityQuery.data?.items ?? [])
-    .filter((item) => item.kind === 'wallet' || item.kind === 'transfer')
-    .slice(0, 6);
+  const activity = (activityQuery.data?.items ?? []).slice(0, 6);
+  const namedAccount = session?.named_account ?? null;
 
   const wallets = session?.wallets ?? [];
   const selected = wallets.find((wallet) => wallet.id === selectedId) ?? preferAccountWallet(wallets);
@@ -213,65 +203,69 @@ export default function CryptoPage() {
     <Stack spacing={3}>
       <PendingBusinessPanel />
       <PageHeader
-        title="Crypto"
-        subtitle={`USDC on the ${echoNetworkLabel()} network via Privy. Keys stay with you.`}
+        title="Account"
+        subtitle={activeAccount?.display_name ?? 'This business'}
       />
 
       {error ? <Alert severity="error">{error}</Alert> : null}
 
-      <Box>
-        <Stack
-          direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'baseline' }}
-          spacing={0.5}
-          sx={{ mb: 1.5 }}
-        >
-          <Box>
-            <Typography sx={{ fontWeight: 700, fontSize: '1.05rem' }}>Assets</Typography>
-            <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mt: 0.25 }}>
-              Tokens on wallets linked to this account, including USDC, USDT, and gas.
-            </Typography>
-          </Box>
-          {holdings.length > 0 ? (
-            <Typography color="text.secondary" sx={{ fontSize: '0.75rem', fontWeight: 600 }}>
-              {holdings.length} {holdings.length === 1 ? 'asset' : 'assets'}
-            </Typography>
-          ) : null}
-        </Stack>
-        {holdings.length > 0 ? (
-          <FilterChips
-            value={chainFilter}
-            options={[
-              { id: 'all', label: `All (${holdings.length})` },
-              ...chains.map((row) => ({ id: row.chain, label: `${row.label} (${row.count})` })),
-            ]}
-            onChange={setChainFilter}
+      <MoneyHero
+        label="Available"
+        amount={available}
+        currency="USD"
+        subtitle={namedAccount?.status ? `Status · ${namedAccount.status}` : undefined}
+        actions={
+          <>
+            <Button variant="contained" onClick={() => openAddMoney()} disabled={!canMoveMoney}>
+              Add money
+            </Button>
+            <Button variant="outlined" onClick={() => openCashOut()} disabled={!canMoveMoney}>
+              Cash out
+            </Button>
+            <Button variant="outlined" onClick={() => openFunds('send')} disabled={!canMoveMoney}>
+              Send
+            </Button>
+            <Button variant="text" onClick={() => openFunds('receive')} disabled={!selected}>
+              Receive
+            </Button>
+          </>
+        }
+      />
+
+      <Card>
+        <CardContent>
+          <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Account details</Typography>
+          <Stack spacing={1.25}>
+            <Detail label="Business" value={activeAccount?.display_name ?? 'This account'} />
+            <Detail label="Currency" value="USD" />
+            <Detail label="Status" value={namedAccount?.status ?? (selected ? 'Open' : 'Not set up')} />
+            {selected ? (
+              <CopyField
+                label="Settlement reference"
+                value={selected.address}
+                onCopied={() => setCopied(true)}
+              />
+            ) : (
+              <Detail label="Settlement reference" value="Available after account setup" />
+            )}
+          </Stack>
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 2 }}>
+            {SETTLEMENT_SENTENCE}
+          </Typography>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent>
+          <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Recent movements</Typography>
+          <ActivityList
+            items={activity}
+            emptyTitle="No payments yet"
+            emptyDescription="Add money, cash out, or send a payment to see it here."
+            onSelect={setSelectedActivity}
           />
-        ) : null}
-        <QueryState
-          isPending={balancesQuery.isPending && holdings.length === 0}
-          isError={balancesQuery.isError && holdings.length === 0}
-          error={balancesQuery.error}
-          onRetry={() => void balancesQuery.refetch()}
-          isEmpty={holdings.length === 0}
-          emptyTitle="No balances yet"
-          emptyDescription="Create or register a Rheza wallet. USDC, USDT, and other tokens appear here once observed on-chain."
-        >
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', md: 'minmax(280px, 0.9fr) minmax(0, 1.1fr)' },
-              gap: 2,
-              mt: holdings.length > 0 ? 1.5 : 0,
-              alignItems: 'stretch',
-            }}
-          >
-            <HoldingsDonut holdings={visibleHoldings} />
-            <HoldingsTable holdings={visibleHoldings} />
-          </Box>
-        </QueryState>
-      </Box>
+        </CardContent>
+      </Card>
 
       <EvmCryptoPanel
         token={token}

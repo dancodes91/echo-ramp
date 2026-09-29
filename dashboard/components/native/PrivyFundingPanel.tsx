@@ -44,13 +44,13 @@ function describeFundingError(err: unknown, fallback: string): string {
       lower,
     )
   ) {
-    return 'Card or bank is not enabled on this Privy app yet. In the Privy Dashboard, turn on Stripe onramp and Bridge, then retry.';
+    return 'Card or bank is not enabled for this account yet. Turn on card and bank in the account dashboard, then retry.';
   }
   return message || fallback;
 }
 
 function isProductDisabledError(message: string): boolean {
-  return /not enabled on this Privy app/i.test(message);
+  return /not enabled for this account/i.test(message);
 }
 
 function asCaip2(chain: string): `${string}:${string}` {
@@ -70,8 +70,8 @@ function asCardAssets(assets: string[]): CardAsset[] {
 export function FeeBandNotice() {
   return (
     <Callout tone="info" title="Card and bank">
-      Fast retail path via Privy Bridge. All-in cost can be around 100bp. Rheza does not auto-pick a
-      cheaper rail.
+      Card and bank on the US account. The fee is shown before you pay. Rheza does not choose a
+      cheaper method for you.
     </Callout>
   );
 }
@@ -86,9 +86,9 @@ export function PrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'off_r
 function LegacyRampFallback({ direction }: { direction: 'on_ramp' | 'off_ramp' }) {
   return (
     <Stack spacing={2}>
-      <Callout tone="warning" title="Wallet funding is unavailable">
-        This origin cannot open card or bank checkout. Use Honeycoin, Avenia, or OnMeta from the
-        rail picker, or sign in on an environment where Privy is enabled.
+      <Callout tone="warning" title="Card and bank are unavailable">
+        This origin cannot open card or bank checkout. Use Africa, Brazil, or India, or sign in
+        where card and bank are enabled.
       </Callout>
       <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
         Direction: {direction === 'off_ramp' ? 'cash out' : 'add money'}.
@@ -194,7 +194,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     }
     const address = privy.address ?? (await privy.ensureWallet());
     if (!address) {
-      throw new Error('Create a Privy wallet first.');
+      throw new Error('Set up the account first.');
     }
     const created = await synchronizePlatformPrivyWallet(token, accountId);
     await refresh();
@@ -219,8 +219,8 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       });
       setDone(
         result.status === 'confirmed'
-          ? 'Card onramp confirmed. USDC credits the destination chain the API named (mainnet, not a testnet).'
-          : 'Card onramp submitted. USDC credits the destination when the provider settles.',
+          ? 'Card payment confirmed. The account is credited when the payment settles.'
+          : 'Card payment submitted. The account is credited when the payment settles.',
       );
     } catch (err) {
       setError(describeFundingError(err, 'Card funding failed'));
@@ -311,7 +311,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       await ensureFundingWallet();
       const userToken = await privy.getAccessToken();
       if (!userToken) {
-        throw new Error('Privy could not issue a user token to authorise this payout.');
+        throw new Error('Sign in again to approve this payout.');
       }
       const action = await createPlatformPayout(token, accountId, {
         payout_account_id: selectedPayoutId,
@@ -321,8 +321,8 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       });
       setDone(
         action.status === 'confirmed'
-          ? `${action.amount} USDC payout settled to the bank.`
-          : `${action.amount} USDC payout ${action.status}. Rheza will track it until the bank settles.`,
+          ? `${action.amount} payout settled to the bank.`
+          : `${action.amount} payout ${action.status}. Rheza will track it until the bank settles.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cash out request failed');
@@ -344,10 +344,10 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       <Stack spacing={2}>
         <FeeBandNotice />
         <Typography color="text.secondary">
-          Sign in with Privy, then fund or cash out USDC on Base.
+          Sign in, then add money or cash out on this account.
         </Typography>
         <Button variant="contained" onClick={() => void privy.login()}>
-          Continue with Privy
+          Continue
         </Button>
       </Stack>
     );
@@ -357,38 +357,38 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
     <Stack spacing={2}>
       <FeeBandNotice />
       <Callout tone="info" title="Settlement">
-        Card and bank credit USDC on Base. Standing bank details are dedicated to this wallet — no
-        memo required.
+        Card and bank credit this account. Standing bank details belong to this account. No memo
+        is required.
       </Callout>
       {privy.address ? (
         <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-          Destination · {shortAddress(privy.address, 6)} · Base USDC
+          Settlement reference · {shortAddress(privy.address, 6)}
         </Typography>
       ) : (
         <Callout
           tone="warning"
-          title="Wallet needed"
+          title="Account setup needed"
           action={
             <Button variant="outlined" disabled={busy} onClick={() => void privy.ensureWallet()}>
-              Create wallet
+              Set up account
             </Button>
           }
         >
-          Create an embedded wallet before funding.
+          Finish account setup before adding money.
         </Callout>
       )}
       {locked ? (
         <Callout tone="warning">Owner or admin access is required to add funds or cash out.</Callout>
       ) : null}
       <AmountField
-        label={direction === 'off_ramp' ? 'Amount (USDC)' : 'Amount (optional)'}
+        label={direction === 'off_ramp' ? 'Amount' : 'Amount (optional)'}
         value={amount}
         onChange={setAmount}
         disabled={busy || locked}
         helperText={
           direction === 'off_ramp'
-            ? 'Requested USDC to convert via Bridge. Not a quote.'
-            : 'Hint for card checkout. Bank deposits reuse standing details after KYC.'
+            ? 'Amount to cash out. This is not a quote.'
+            : 'Hint for card checkout. Bank deposits reuse the standing details after identity is confirmed.'
         }
       />
       {direction === 'on_ramp' ? (
@@ -411,8 +411,8 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       ) : (
         <Stack spacing={1}>
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            Payouts convert USDC in your wallet to a registered bank. You authorise the move; Rheza
-            cannot send it without your Privy session.
+            Cash out sends money from this account to a registered bank. You approve the payment.
+            Rheza cannot send it without you.
           </Typography>
           {payoutAccounts.length > 0 ? (
             <TextField
@@ -495,7 +495,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       )}
       {error ? (
         isProductDisabledError(error) ? (
-          <Callout tone="warning" title="Enable Bridge in the Dashboard">
+          <Callout tone="warning" title="Turn on card and bank">
             {error}
           </Callout>
         ) : (
@@ -505,11 +505,11 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       {done ? <Callout tone="success">{done}</Callout> : null}
       {isPalisadeXrplEnabled() ? (
         <Button component={NextLink} href="/platform/crypto" variant="text">
-          XRPL demo is on Crypto
+          Demo account tools are on Account
         </Button>
       ) : null}
       <Button component={NextLink} href="/platform/crypto" variant="text">
-        Open Crypto wallet
+        Open account
       </Button>
       <ConfirmMoneyDialog
         open={confirmKind !== null}
@@ -518,14 +518,14 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
         rows={
           confirmKind === 'cashout'
             ? [
-                { label: 'Rail', value: 'Privy Bridge' },
-                { label: 'Amount', value: `${amount} USDC` },
+                { label: 'Method', value: 'US account' },
+                { label: 'Amount', value: amount },
                 { label: 'Destination', value: selectedPayoutId || 'Registered bank' },
               ]
             : [
-                { label: 'Rail', value: 'Privy card' },
+                { label: 'Method', value: 'Card' },
                 { label: 'Amount', value: amount || 'Checkout amount' },
-                { label: 'Credits', value: 'USDC on Base' },
+                { label: 'Credits', value: 'This account' },
               ]
         }
         onClose={() => setConfirmKind(null)}

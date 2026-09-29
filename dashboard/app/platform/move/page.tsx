@@ -145,11 +145,11 @@ export default function MovePage() {
         <PendingBusinessPanel />
         <PageHeader
           title="Move"
-          subtitle="Send USDC from your wallet, or receive. Confirm before every send."
+          subtitle="Send from this account, or receive. Confirm before every send."
         />
         <Card>
           <CardContent>
-            <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Send USDC</Typography>
+            <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Send</Typography>
             <PrivyTransferPanel />
           </CardContent>
         </Card>
@@ -163,7 +163,7 @@ export default function MovePage() {
           <ActionTile
             icon={<CallReceivedIcon />}
             title="Receive"
-            body="Show your wallet address and QR."
+            body="Show the settlement reference and QR."
             action="Show details"
             onClick={() => openFunds('receive')}
           />

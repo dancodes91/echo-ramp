@@ -9,6 +9,8 @@ import type { PlatformActivityItem } from '@/lib/platformApi';
 import { isInFlightStatus } from '@/lib/query/inFlight';
 import { useRailOrder } from '@/lib/query/hooks';
 
+import { portalActivityKind, portalActivityTitle, portalAssetSuffix } from '@/lib/portal-language';
+
 import { formatMoney } from './MoneyHero';
 
 export { isInFlightStatus };
@@ -36,11 +38,12 @@ export function StatusDrawer({
   }
 
   const status = liveOrder.data?.status ?? item.status;
+  const amountSuffix = portalAssetSuffix(item.asset);
   const amountLabel =
     item.amount != null
       ? `${item.direction === 'out' ? '−' : item.direction === 'in' ? '+' : ''}${formatMoney(
           item.amount,
-          item.asset ?? undefined,
+          amountSuffix || undefined,
         )}`
       : '';
 
@@ -53,7 +56,7 @@ export function StatusDrawer({
     >
       <Box sx={{ p: 2.5, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <Box>
-          <Typography variant="h6">{item.title}</Typography>
+          <Typography variant="h6">{portalActivityTitle(item)}</Typography>
           <Typography color="text.secondary" sx={{ mt: 0.5, fontSize: '0.85rem' }}>
             {new Date(item.created_at).toLocaleString()}
           </Typography>
@@ -71,7 +74,7 @@ export function StatusDrawer({
             title="Receipt"
             status={status}
             rows={[
-              { label: 'Type', value: item.kind.replace(/_/g, ' ') },
+              { label: 'Type', value: portalActivityKind(item.kind) },
               { label: 'Amount', value: amountLabel },
               { label: 'Counterparty', value: item.counterparty_label ?? '' },
               { label: 'Reference', value: item.reference ?? '', copy: true },

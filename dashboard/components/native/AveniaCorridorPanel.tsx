@@ -178,11 +178,11 @@ export function AveniaCorridorPanel({
         const typedData = quote.permit?.typed_data;
         if (!typedData) {
           throw new Error(
-            'Avenia cash-out needs a live EIP-2612 permit from this quote. Request a new quote and sign it with your wallet.',
+            'This cash-out needs a fresh approval from this quote. Request a new quote and approve the payment.',
           );
         }
         if (!isPrivyConfigured() || !privy.authenticated) {
-          throw new Error('Sign in with Privy to approve the USDC permit for this cash-out.');
+          throw new Error('Sign in to approve this cash-out.');
         }
         const result = await privy.signTypedData(typedData as never);
         const signature =
@@ -211,12 +211,11 @@ export function AveniaCorridorPanel({
 
   return (
     <Stack spacing={2}>
-      <Callout tone="info" title="Avenia · Brazil PIX">
-        Quotes last 15 seconds. Settlement is USDC on Base. Cash-out signs an EIP-2612 permit from
-        your Privy wallet.
+      <Callout tone="info" title="Brazil · PIX">
+        Quotes last 15 seconds. Cash-out asks you to approve the payment.
       </Callout>
 
-      <Typography sx={{ fontWeight: 700 }}>Avenia KYC</Typography>
+      <Typography sx={{ fontWeight: 700 }}>Identity check</Typography>
       {kycApproved ? (
         <Callout tone="success" title="Ready">
           Level 1 is approved. You can quote PIX tickets.
@@ -236,15 +235,15 @@ export function AveniaCorridorPanel({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Continue hosted KYC
+              Continue identity check
             </Button>
           ) : (
             <Button variant="contained" onClick={() => void onStartKyc()} disabled={busy || locked}>
-              Start KYC
+              Start identity check
             </Button>
           )}
           <TextField
-            label="Optional Sumsub import token"
+            label="Optional identity import token"
             value={importToken}
             onChange={(event) => setImportToken(event.target.value)}
           />
@@ -254,7 +253,7 @@ export function AveniaCorridorPanel({
             disabled={busy || locked || !importToken.trim()}
             sx={{ alignSelf: 'flex-start' }}
           >
-            Import Sumsub token
+            Import identity details
           </Button>
         </Stack>
       )}
@@ -279,7 +278,7 @@ export function AveniaCorridorPanel({
         }}
       >
         <AmountField
-          label={direction === 'onramp' ? 'BRL amount' : 'USDC amount'}
+          label={direction === 'onramp' ? 'BRL amount' : 'Amount'}
           value={amount}
           onChange={setAmount}
         />
@@ -311,20 +310,19 @@ export function AveniaCorridorPanel({
           {!privy.authenticated && isPrivyConfigured() ? (
             <Callout
               tone="warning"
-              title="Wallet signature required"
+              title="Approval required"
               action={
                 <Button variant="outlined" onClick={() => void privy.login()}>
                   Sign in
                 </Button>
               }
             >
-              Cash-out asks your Privy wallet to sign the permit from this quote. Dummy permits are
-              never sent.
+              Cash-out asks you to approve the payment from this quote. A sample approval is never
+              sent.
             </Callout>
           ) : (
             <Callout tone="info">
-              Create order will ask your wallet to sign the quoted permit. Dummy permits are never
-              sent.
+              Creating the payment asks you to approve this quote. A sample approval is never sent.
             </Callout>
           )}
         </Stack>
@@ -355,14 +353,14 @@ export function AveniaCorridorPanel({
       <ConfirmMoneyDialog
         open={confirmOpen}
         busy={busy}
-        confirmLabel="Create order"
+        confirmLabel="Approve payment"
         rows={[
-          { label: 'Rail', value: 'Avenia' },
+          { label: 'Method', value: 'Brazil · PIX' },
           { label: 'Direction', value: direction === 'onramp' ? 'Add money' : 'Cash out' },
           { label: 'Amount', value: amount },
           ...(direction === 'offramp' ? [{ label: 'PIX key', value: pixKey }] : []),
           ...(quote
-            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} → ${quote.crypto_amount}` }]
             : []),
         ]}
         onClose={() => setConfirmOpen(false)}

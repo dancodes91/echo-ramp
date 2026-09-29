@@ -154,7 +154,7 @@ export function FundsModal() {
               {wallet ? (
                 <Box sx={{ textAlign: 'center' }}>
                   <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mb: 1 }}>
-                    Crypto receive · USDC on your registered wallet
+                    Settlement reference
                   </Typography>
                   <QRCodeSVG value={wallet.address} size={140} includeMargin />
                   <Typography sx={{ mt: 1, fontFamily: 'ui-monospace, monospace' }}>
@@ -167,7 +167,7 @@ export function FundsModal() {
               ) : null}
               {!named && !wallet ? (
                 <Typography color="text.secondary">
-                  Open a USD account by adding money, or create a Rheza wallet on Crypto.
+                  A named account is not open yet. Finish account setup to share a settlement reference.
                 </Typography>
               ) : null}
               <Button variant="text" onClick={() => openFunds('selection')}>
@@ -192,7 +192,7 @@ export function FundsModal() {
             <Stack spacing={2}>
               <Typography color="text.secondary">
                 Continue on the dedicated {fundsView === 'cash-out' ? 'cash out' : 'add money'} page
-                so you can pick a rail, follow instructions, and keep a receipt.
+                so you can choose a payment method, follow the instructions, and keep a receipt.
               </Typography>
               <Button
                 variant="contained"

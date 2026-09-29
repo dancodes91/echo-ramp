@@ -11,7 +11,7 @@ export default function EarnPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Earn"
-        subtitle="Put idle USDC to work in a vault you control"
+        subtitle="Interest on money held in this account"
       />
       <PendingBusinessPanel />
       <PrivyEarnPanel />

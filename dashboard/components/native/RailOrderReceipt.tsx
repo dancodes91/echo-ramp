@@ -7,6 +7,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { ReceiptCard, type ReceiptRow } from '@/components/system/ReceiptCard';
 import { explorerTxUrl } from '@/lib/explorer';
 import type { PlatformRailOrder } from '@/lib/platformApi';
+import { portalDirectionLabel, portalIsCashOut, portalPlaceName } from '@/lib/portal-language';
 import { useRailOrder } from '@/lib/query/hooks';
 
 function text(value: unknown): string {
@@ -39,18 +40,15 @@ export function railInstructionRows(order: PlatformRailOrder): ReceiptRow[] {
     rows.push({ label: 'Continue at', value: text(instruction.url), href: text(instruction.url) });
   } else if (kind === 'evm_erc20') {
     rows.push(
-      { label: 'Action', value: 'Send this exact USDC amount from your Privy wallet' },
+      { label: 'Action', value: 'Send this exact amount from your account' },
       { label: 'To', value: text(instruction.to), copy: true },
-      { label: 'Amount', value: `${text(instruction.amount)} USDC` },
+      { label: 'Amount', value: text(instruction.amount) },
       { label: 'Expires', value: text(instruction.expires_at) || order.expires_at || '' },
     );
   }
 
   if (text(instruction.br_code)) {
     rows.push({ label: 'PIX brCode', value: text(instruction.br_code), copy: true });
-  }
-  if (text(instruction.spender)) {
-    rows.push({ label: 'Permit spender', value: text(instruction.spender), copy: true });
   }
   if (text(instruction.upi_code)) {
     rows.push({ label: 'Pay UPI', value: text(instruction.upi_code), copy: true });
@@ -79,20 +77,20 @@ export function RailOrderReceipt({
   const status = current.status.toLowerCase();
   const failed = ['failed', 'rejected', 'cancelled', 'canceled', 'expired'].includes(status);
   const done = ['confirmed', 'completed', 'settled'].includes(status);
+  const cashOut = portalIsCashOut(current.direction);
   const rows: ReceiptRow[] = [
-    { label: 'Provider', value: current.provider },
-    { label: 'Direction', value: current.direction },
+    { label: 'Method', value: portalPlaceName(current.provider) },
+    { label: 'Direction', value: portalDirectionLabel(current.direction) },
     {
-      label: 'Fiat',
-      value: `${current.fiat_amount} ${current.fiat_currency}`,
+      label: 'You send',
+      value: cashOut ? current.crypto_amount : `${current.fiat_amount} ${current.fiat_currency}`,
     },
     {
-      label: 'Crypto',
-      value: `${current.crypto_amount} ${current.asset}`,
+      label: 'You receive',
+      value: cashOut ? `${current.fiat_amount} ${current.fiat_currency}` : current.crypto_amount,
     },
-    { label: 'Chain', value: current.chain },
     { label: 'Rheza reference', value: current.external_reference, copy: true },
-    { label: 'Provider reference', value: current.provider_ref ?? '', copy: true },
+    { label: 'Reference', value: current.provider_ref ?? '', copy: true },
     { label: 'Failure', value: current.failure_reason ?? '' },
     ...railInstructionRows(current),
   ];
@@ -129,7 +127,7 @@ export function RailOrderReceipt({
           extra ??
           (current.provider_status ? (
             <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-              Provider status · {current.provider_status}
+              Status detail · {current.provider_status}
             </Typography>
           ) : null)
         }
@@ -150,7 +148,7 @@ function OrderTimeline({
   const pending = created && !done && !failed;
   const items = [
     { label: 'Created', on: created },
-    { label: pending ? 'With provider' : done ? 'Confirmed' : failed ? 'Failed' : 'With provider', on: pending || done || failed },
+    { label: pending ? 'In progress' : done ? 'Confirmed' : failed ? 'Failed' : 'In progress', on: pending || done || failed },
     { label: done ? 'Settled' : failed ? 'Stopped' : 'Settlement', on: done || failed },
   ];
   return (

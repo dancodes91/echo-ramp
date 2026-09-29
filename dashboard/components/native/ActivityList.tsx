@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 
 import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import type { PlatformActivityItem } from '@/lib/platformApi';
+import { portalActivityKind, portalActivityTitle, portalAssetSuffix } from '@/lib/portal-language';
 
 import { EmptyState } from './MoneyHero';
 
@@ -98,10 +99,10 @@ export function ActivityList({
               <KindIcon kind={item.kind} />
             </Box>
             <Box sx={{ minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>{item.title}</Typography>
+              <Typography sx={{ fontWeight: 700, fontSize: '0.9rem' }}>{portalActivityTitle(item)}</Typography>
               <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
                 {new Date(item.created_at).toLocaleString()}
-                {item.kind !== 'transfer' ? ` · ${item.kind.replace(/_/g, ' ')}` : ''}
+                {item.kind !== 'transfer' ? ` · ${portalActivityKind(item.kind)}` : ''}
               </Typography>
             </Box>
           </Stack>
@@ -117,7 +118,8 @@ export function ActivityList({
                 }}
               >
                 {item.direction === 'out' ? '−' : item.direction === 'in' ? '+' : ''}
-                {item.amount} {item.asset ?? ''}
+                {item.amount}
+                {portalAssetSuffix(item.asset) ? ` ${portalAssetSuffix(item.asset)}` : ''}
               </Typography>
             ) : null}
             <LiveStatusChip status={item.status} />

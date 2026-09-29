@@ -9,6 +9,7 @@ import { AmountField } from '@/components/system/AmountField';
 import { QueryState } from '@/components/system/QueryState';
 import { isValidAmount } from '@/lib/forms/amount';
 import type { PlatformRailOption } from '@/lib/platformApi';
+import { portalFeeLabel, portalOffering, portalQuoteLine } from '@/lib/portal-language';
 import { usePlatformRails } from '@/lib/query/hooks';
 
 export function RailPicker({
@@ -32,19 +33,19 @@ export function RailPicker({
   return (
     <Stack spacing={2}>
       <Callout tone="info">
-        You pick the rail. Rheza never auto-routes. A pending connection on one provider does not
-        disable another.
+        You choose the payment method. Rheza does not pick one for you. A pending method does not
+        block another.
       </Callout>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems="flex-start">
         <Box sx={{ flex: 1, minWidth: 160 }}>
           <AmountField
-            label={direction === 'onramp' ? 'Fiat amount' : 'USDC amount'}
+            label="Amount"
             value={amount}
             onChange={setAmount}
           />
         </Box>
         <TextField
-          label="Fiat currency"
+          label="Currency"
           placeholder="KES / BRL / INR / USD"
           value={currency}
           onChange={(event) => setCurrency(event.target.value.toUpperCase())}
@@ -74,11 +75,13 @@ export function RailPicker({
         error={railsQuery.error}
         onRetry={() => void railsQuery.refetch()}
         isEmpty={rails.length === 0}
-        emptyTitle="No rails listed"
-        emptyDescription="The picker should always list capable rails. Retry if this is empty."
+        emptyTitle="No payment methods listed"
+        emptyDescription="Payment methods should be listed here. Retry if this is empty."
       >
         <Stack spacing={1.5}>
-          {rails.map((rail) => (
+          {rails.map((rail) => {
+            const copy = portalOffering(rail.provider, rail.capability);
+            return (
             <Box
               key={`${rail.provider}:${rail.capability}`}
               sx={{
@@ -95,7 +98,7 @@ export function RailPicker({
             >
               <Box>
                 <Typography sx={{ fontWeight: 700 }}>
-                  {rail.display_name} · {rail.region}
+                  {copy.title} · {copy.method}
                 </Typography>
                 <Typography color="text.secondary">
                   Connection · {rail.connection_status}
@@ -103,8 +106,8 @@ export function RailPicker({
                 </Typography>
               </Box>
               <Typography color="text.secondary">
-                Fee · {rail.fee_band}
-                {rail.settlement_hint ? ` · ${rail.settlement_hint}` : ''}
+                Fee · {portalFeeLabel(rail.fee_band)}
+                {copy.hint ? ` · ${copy.hint}` : ''}
               </Typography>
               <Typography
                 sx={{
@@ -114,7 +117,7 @@ export function RailPicker({
                 }}
               >
                 {rail.quote
-                  ? `${rail.quote.fiat_amount} ${rail.quote.fiat_currency} ↔ ${rail.quote.crypto_amount} ${rail.quote.asset}`
+                  ? portalQuoteLine(rail.quote.fiat_amount, rail.quote.fiat_currency, rail.quote.crypto_amount)
                   : rail.quote_error ?? 'Quote after compare'}
               </Typography>
               {onChoose ? (
@@ -122,7 +125,7 @@ export function RailPicker({
                   variant={rail.selectable ? 'contained' : 'outlined'}
                   onClick={() => onChoose(rail)}
                 >
-                  {rail.selectable ? 'Use this rail' : 'View'}
+                  {rail.selectable ? 'Use this' : 'View'}
                 </Button>
               ) : (
                 <Button
@@ -130,11 +133,12 @@ export function RailPicker({
                   component={Link}
                   href={rail.href}
                 >
-                  {rail.selectable ? 'Use this rail' : 'View'}
+                  {rail.selectable ? 'Use this' : 'View'}
                 </Button>
               )}
             </Box>
-          ))}
+            );
+          })}
         </Stack>
       </QueryState>
     </Stack>

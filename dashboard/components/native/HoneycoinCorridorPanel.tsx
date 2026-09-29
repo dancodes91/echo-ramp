@@ -240,12 +240,12 @@ export function HoneycoinCorridorPanel({
 
   return (
     <Stack spacing={2}>
-      <Callout tone="info" title="Honeycoin · Africa">
-        Settlement is USDC on Base. Bank details are one-time. Rheza does not auto-pick a rail.
+      <Callout tone="info" title="Africa · mobile money and bank">
+        Bank details are one-time. Rheza does not choose the payment method for you.
       </Callout>
       {uptime ? (
         <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-          {currency} corridor · {uptime}
+          {currency} · {uptime}
         </Typography>
       ) : null}
 
@@ -289,7 +289,7 @@ export function HoneycoinCorridorPanel({
           ))}
         </TextField>
         <AmountField
-          label={direction === 'onramp' ? `${currency} amount` : 'USDC amount'}
+          label={direction === 'onramp' ? `${currency} amount` : 'Amount'}
           value={amount}
           onChange={setAmount}
         />
@@ -309,7 +309,7 @@ export function HoneycoinCorridorPanel({
               value={operatorId}
               onChange={(event) => setOperatorId(event.target.value)}
               disabled={operators.length === 0}
-              helperText={operators.length === 0 ? 'Operators load from Honeycoin for this currency.' : undefined}
+              helperText={operators.length === 0 ? 'Operators load for this currency.' : undefined}
             >
               {operators.map((item) => (
                 <MenuItem key={item.id} value={item.id}>
@@ -341,7 +341,7 @@ export function HoneycoinCorridorPanel({
                 value={bankCode}
                 onChange={(event) => setBankCode(event.target.value)}
                 disabled={banks.length === 0}
-                helperText={banks.length === 0 ? 'Banks load from Honeycoin for this country.' : undefined}
+                helperText={banks.length === 0 ? 'Banks load for this country.' : undefined}
               >
                 {banks.map((bank) => (
                   <MenuItem key={bank.code} value={bank.code}>
@@ -390,13 +390,13 @@ export function HoneycoinCorridorPanel({
         busy={busy}
         confirmLabel="Create order"
         rows={[
-          { label: 'Rail', value: 'Honeycoin' },
+          { label: 'Method', value: 'Africa' },
           { label: 'Direction', value: direction === 'onramp' ? 'Add money' : 'Cash out' },
           { label: 'Amount', value: amount },
           { label: 'Currency', value: currency },
           { label: 'Method', value: method },
           ...(quote
-            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} → ${quote.crypto_amount}` }]
             : []),
         ]}
         onClose={() => setConfirmOpen(false)}

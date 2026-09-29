@@ -13,7 +13,7 @@ function AddMoneyBody() {
     <RailMoneyFlow
       direction="onramp"
       title="Choose how money arrives"
-      subtitle="You pick the rail. Rheza never auto-routes. A pending or failed connection does not disable another working one."
+      subtitle="You choose the payment method. Rheza does not pick one for you. A pending method does not block another."
     />
   );
 }
@@ -23,7 +23,7 @@ export default function AddMoneyPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Add money"
-        subtitle="Card, named deposit, or a corridor you choose — then pay the instructions and wait for confirmation."
+        subtitle="Card, a named account, or a country you choose. Then follow the instructions."
       />
       <PendingBusinessPanel />
       <Suspense fallback={<PageSkeleton />}>

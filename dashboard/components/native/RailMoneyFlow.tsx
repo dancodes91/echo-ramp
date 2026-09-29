@@ -9,6 +9,7 @@ import { RailPicker } from '@/components/native/RailPicker';
 import { SettlementNotice } from '@/components/native/SettlementNotice';
 import { MoneyFlowStepper } from '@/components/system/MoneyFlowStepper';
 import type { PlatformRailOption, PlatformRailOrder } from '@/lib/platformApi';
+import { portalPlaceName } from '@/lib/portal-language';
 import { isInFlightStatus, isTerminalStatus } from '@/lib/query/inFlight';
 import { useRailOrder } from '@/lib/query/hooks';
 
@@ -73,8 +74,8 @@ export function RailMoneyFlow({
       ) : (
         <Stack spacing={2}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h5" sx={{ fontWeight: 700, textTransform: 'capitalize' }}>
-              {rail.replaceAll('_', ' ')}
+            <Typography variant="h5" sx={{ fontWeight: 700 }}>
+              {portalPlaceName(rail)}
             </Typography>
             <Button
               variant="text"
@@ -84,7 +85,7 @@ export function RailMoneyFlow({
                 router.replace(direction === 'onramp' ? '/platform/add-money' : '/platform/cash-out');
               }}
             >
-              Choose a different rail
+              Choose another method
             </Button>
           </Stack>
           <CorridorWorkspace provider={rail} direction={direction} onOrder={setOrder} />

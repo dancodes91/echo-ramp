@@ -26,17 +26,17 @@ import { EchoDataGrid } from '@/components/system/EchoDataGrid';
 import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import { QueryState } from '@/components/system/QueryState';
 import { downloadActivityCsv } from '@/lib/activityCsv';
+import { portalActivityKind, portalActivityTitle, portalAssetSuffix } from '@/lib/portal-language';
 import type { PlatformActivityItem } from '@/lib/platformApi';
 import { usePlatformActivity } from '@/lib/query/hooks';
 
 type DirectionTab = 'all' | 'in' | 'out';
-type KindChip = 'all' | 'transfer' | 'corridor' | 'wallet' | 'bank';
+type KindChip = 'all' | 'payment' | 'account' | 'bank';
 
 const KIND_OPTIONS: Array<{ id: KindChip; label: string }> = [
   { id: 'all', label: 'All types' },
-  { id: 'transfer', label: 'Transfer' },
-  { id: 'corridor', label: 'Corridor' },
-  { id: 'wallet', label: 'Wallet' },
+  { id: 'payment', label: 'Payment' },
+  { id: 'account', label: 'Account' },
   { id: 'bank', label: 'Bank' },
 ];
 
@@ -44,13 +44,10 @@ function matchesKind(item: PlatformActivityItem, kind: KindChip): boolean {
   if (kind === 'all') {
     return true;
   }
-  if (kind === 'transfer') {
-    return item.kind === 'transfer';
+  if (kind === 'payment') {
+    return item.kind === 'transfer' || item.kind === 'rail_order' || item.kind === 'order';
   }
-  if (kind === 'corridor') {
-    return item.kind === 'rail_order' || item.kind === 'order';
-  }
-  if (kind === 'wallet') {
+  if (kind === 'account') {
     return item.kind === 'wallet' || item.kind === 'wallet_action';
   }
   return item.kind === 'bank_link';
@@ -59,8 +56,14 @@ function matchesKind(item: PlatformActivityItem, kind: KindChip): boolean {
 const columns: GridColDef<PlatformActivityItem>[] = [
   { field: 'created_at', headerName: 'When', flex: 1, minWidth: 160,
     valueFormatter: (value) => (typeof value === 'string' ? new Date(value).toLocaleString() : '') },
-  { field: 'title', headerName: 'Title', flex: 1.4, minWidth: 180 },
-  { field: 'kind', headerName: 'Type', width: 120, valueFormatter: (value) => String(value).replace(/_/g, ' ') },
+  {
+    field: 'title',
+    headerName: 'Title',
+    flex: 1.4,
+    minWidth: 180,
+    valueGetter: (_value, row) => portalActivityTitle(row),
+  },
+  { field: 'kind', headerName: 'Type', width: 120, valueFormatter: (value) => portalActivityKind(String(value)) },
   { field: 'direction', headerName: 'Dir', width: 80 },
   {
     field: 'amount',
@@ -69,8 +72,13 @@ const columns: GridColDef<PlatformActivityItem>[] = [
     align: 'right',
     headerAlign: 'right',
     cellClassName: 'echo-grid-money',
-    valueGetter: (_value, row) =>
-      row.amount ? `${row.direction === 'out' ? '−' : row.direction === 'in' ? '+' : ''}${row.amount} ${row.asset ?? ''}` : '',
+    valueGetter: (_value, row) => {
+      if (!row.amount) {
+        return '';
+      }
+      const suffix = portalAssetSuffix(row.asset);
+      return `${row.direction === 'out' ? '−' : row.direction === 'in' ? '+' : ''}${row.amount}${suffix ? ` ${suffix}` : ''}`;
+    },
   },
   {
     field: 'status',
@@ -103,7 +111,7 @@ export default function ActivityPage() {
       if (!needle) {
         return true;
       }
-      const haystack = [item.title, item.kind, item.reference, item.counterparty_label, item.status]
+      const haystack = [portalActivityTitle(item), portalActivityKind(item.kind), item.reference, item.counterparty_label, item.status]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
@@ -115,7 +123,7 @@ export default function ActivityPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Activity"
-        subtitle="Ledger for this account — transfers, ramps, banks, and wallets. In-flight rows refresh automatically."
+        subtitle="The ledger for this account. Payments in progress refresh automatically."
         actions={
           <Stack direction="row" spacing={1}>
             <Button

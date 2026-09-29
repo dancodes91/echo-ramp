@@ -13,7 +13,7 @@ const ITEMS = [
   { href: '/platform/corridors', label: 'Pay', icon: PaymentsIcon },
   { href: '/platform/activity', label: 'Activity', icon: ReceiptLongIcon },
   { href: '/platform/verification', label: 'Business', icon: VerifiedUserIcon },
-  { href: '/platform/crypto', label: 'Wallet', icon: AccountBalanceWalletIcon },
+  { href: '/platform/crypto', label: 'Account', icon: AccountBalanceWalletIcon },
 ];
 
 export function NativeBottomNav() {

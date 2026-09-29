@@ -140,7 +140,7 @@ export function OnMetaCorridorPanel({
         window.open(next.hosted_url, '_blank', 'noopener,noreferrer');
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'KYC start failed');
+      setError(err instanceof Error ? err.message : 'Identity check failed');
     } finally {
       setBusy(false);
     }
@@ -263,9 +263,9 @@ export function OnMetaCorridorPanel({
 
   return (
     <Stack spacing={2}>
-      <Callout tone="info" title="OnMeta · India">
-        Buy quotes last 60 seconds; sell quotes last 30 seconds. Submit the UTR within 3 hours.
-        Link bank or UPI and wait for penny-drop SUCCESS before creating an order.
+      <Callout tone="info" title="India · UPI or bank">
+        Add-money quotes last 60 seconds. Cash-out quotes last 30 seconds. Submit the payment
+        reference within 3 hours. Link a bank or UPI and wait until the small test deposit succeeds.
       </Callout>
 
       {limits ? (
@@ -275,10 +275,10 @@ export function OnMetaCorridorPanel({
         </Typography>
       ) : null}
 
-      <Typography sx={{ fontWeight: 700 }}>OnMeta KYC</Typography>
+      <Typography sx={{ fontWeight: 700 }}>Identity check</Typography>
       {kycApproved ? (
         <Callout tone="success" title="Ready">
-          OnMeta KYC is approved{kyc?.email ? ` for ${kyc.email}` : ''}.
+          India has accepted this account{kyc?.email ? ` for ${kyc.email}` : ''}.
         </Callout>
       ) : (
         <Stack spacing={1.25}>
@@ -288,7 +288,7 @@ export function OnMetaCorridorPanel({
           </Typography>
           {kyc?.rejection_reason ? <Alert severity="warning">{kyc.rejection_reason}</Alert> : null}
           <TextField
-            label="Email for OnMeta KYC"
+            label="Email for India"
             type="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -301,7 +301,7 @@ export function OnMetaCorridorPanel({
               target="_blank"
               rel="noopener noreferrer"
             >
-              Continue OnMeta widget
+              Continue identity check
             </Button>
           ) : (
             <Button
@@ -309,7 +309,7 @@ export function OnMetaCorridorPanel({
               onClick={() => void onStartKyc()}
               disabled={busy || locked || !email.trim()}
             >
-              Start KYC
+              Start identity check
             </Button>
           )}
         </Stack>
@@ -354,7 +354,7 @@ export function OnMetaCorridorPanel({
         }}
       >
         <AmountField
-          label={direction === 'onramp' ? 'INR amount' : 'USDC amount'}
+          label={direction === 'onramp' ? 'INR amount' : 'Amount'}
           value={amount}
           onChange={setAmount}
         />
@@ -420,10 +420,10 @@ export function OnMetaCorridorPanel({
                   {needsTxHash ? (
                     <>
                       <Typography sx={{ fontWeight: 700, fontSize: '0.85rem' }}>
-                        After you send USDC — submit the hash
+                        After you send the payment — submit the reference
                       </Typography>
                       <TextField
-                        label="Transaction hash"
+                        label="Payment reference"
                         value={txHash}
                         onChange={(event) => setTxHash(event.target.value)}
                       />
@@ -432,7 +432,7 @@ export function OnMetaCorridorPanel({
                         onClick={() => void onSubmitTxHash()}
                         disabled={busy || locked || !txHash.trim()}
                       >
-                        Submit tx hash
+                        Submit reference
                       </Button>
                     </>
                   ) : null}
@@ -460,12 +460,12 @@ export function OnMetaCorridorPanel({
         busy={busy}
         confirmLabel="Create order"
         rows={[
-          { label: 'Rail', value: 'OnMeta' },
+          { label: 'Method', value: 'India' },
           { label: 'Direction', value: direction === 'onramp' ? 'Add money' : 'Cash out' },
           { label: 'Amount', value: amount },
           { label: 'Method', value: method.replace('INR_', '') },
           ...(quote
-            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} ↔ ${quote.crypto_amount} ${quote.asset}` }]
+            ? [{ label: 'Quote', value: `${quote.fiat_amount} ${quote.fiat_currency} → ${quote.crypto_amount}` }]
             : []),
         ]}
         onClose={() => setConfirmOpen(false)}

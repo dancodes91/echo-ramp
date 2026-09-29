@@ -83,16 +83,30 @@ function VerificationBody() {
     <Stack spacing={3}>
       <PageHeader
         title="Business"
-        subtitle="One Rheza pack. Each rail still accepts you on its own — a pending row does not block the others."
+        subtitle="Business details, your named account, and last-mile tools. A pending row does not block the others."
       />
       <PendingBusinessPanel />
       <Card>
-        <CardContent sx={{ py: 0.5, '&:last-child': { pb: 0.5 } }}>
+        <CardContent sx={{ py: 1, '&:last-child': { pb: 1 } }}>
+          <SectionHeading
+            title="Business details"
+            note="Collected once. Each payment method still accepts you on its own."
+          />
           <PackRow open={open === 'pack'} onToggle={() => toggle('pack')} />
+          <PersonRow open={open === 'person'} onToggle={() => toggle('person')} />
+          <SectionHeading
+            title="Named account"
+            note="The account in this business’s name."
+          />
           <PrivyRow
             open={open === 'privy'}
             onOpen={() => setOpen('privy')}
             onToggle={() => toggle('privy')}
+            divider={false}
+          />
+          <SectionHeading
+            title="Last-mile tools"
+            note="Local ways to collect and pay out. A pending country does not block another."
           />
           <HoneycoinRow />
           <AveniaRow open={open === 'avenia'} onToggle={() => toggle('avenia')} />
@@ -100,11 +114,22 @@ function VerificationBody() {
             open={open === 'onmeta'}
             onOpen={() => setOpen('onmeta')}
             onToggle={() => toggle('onmeta')}
+            divider={false}
           />
-          <PersonRow open={open === 'person'} onToggle={() => toggle('person')} />
         </CardContent>
       </Card>
     </Stack>
+  );
+}
+
+function SectionHeading({ title, note }: { title: string; note: string }) {
+  return (
+    <Box sx={{ px: 0.5, pt: 2.5, pb: 0.5 }}>
+      <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
+      <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mt: 0.25 }}>
+        {note}
+      </Typography>
+    </Box>
   );
 }
 
@@ -186,7 +211,7 @@ function PackRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <ChecklistRow
       title="Rheza pack"
-      note="Company, directors, and owners, entered once. This is not a rail approval."
+      note="Company, directors, and owners, entered once. This does not approve a payment method."
       status={<LiveStatusChip status={status} />}
       onToggle={onToggle}
       open={open}
@@ -212,10 +237,12 @@ function PrivyRow({
   open,
   onOpen,
   onToggle,
+  divider = true,
 }: {
   open: boolean;
   onOpen: () => void;
   onToggle: () => void;
+  divider?: boolean;
 }) {
   const { token, activeAccount } = usePlatform();
   const toast = useToast();
@@ -242,7 +269,7 @@ function PrivyRow({
     }
     if (isBusiness && !kycEmail.trim()) {
       onOpen();
-      toast.error('Business KYB requires an email so Bridge can send information requests.');
+      toast.error('Business setup needs an email so information requests have somewhere to go.');
       return;
     }
     const payload = isBusiness
@@ -263,9 +290,9 @@ function PrivyRow({
       await queryClient.invalidateQueries({
         queryKey: queryKeys.accountVerification(activeAccount.account_id),
       });
-      toast.success('Privy verification updated');
+      toast.success('Account setup updated');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Privy verification failed');
+      toast.error(err instanceof Error ? err.message : 'Account setup failed');
     } finally {
       setBusy(false);
     }
@@ -279,7 +306,7 @@ function PrivyRow({
       target="_blank"
       rel="noopener noreferrer"
     >
-      Open Privy
+      Continue setup
     </Button>
   ) : (
     <Button
@@ -287,14 +314,15 @@ function PrivyRow({
       disabled={busy}
       onClick={() => void run(data.tos_accepted ? 'start' : 'tos')}
     >
-      {data.tos_accepted ? 'Continue Privy' : 'Accept terms'}
+      {data.tos_accepted ? 'Continue' : 'Set up account'}
     </Button>
   );
 
   return (
     <ChecklistRow
-      title="Privy"
-      note="Card, bank, and payouts. Rheza stores the verdict, not the documents."
+      title="US account"
+      divider={divider}
+      note="Card and bank on this account."
       status={data?.status ? <LiveStatusChip status={data.status} /> : <LiveStatusChip status="not_started" />}
       onToggle={onToggle}
       open={open}
@@ -309,16 +337,15 @@ function PrivyRow({
         {data ? (
           <Stack spacing={1.5}>
             <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-              Subject · {data.subject_type}
-              {data.provider_status ? ` · ${data.provider_status}` : ''}
+              Account type · {data.subject_type}
             </Typography>
             {isBusiness ? (
               <TextField
-                label="Business email for Bridge KYB"
+                label="Email for account setup"
                 type="email"
                 value={kycEmail}
                 onChange={(event) => setKycEmail(event.target.value)}
-                helperText="Bridge sends information requests to this address. Filled from the Rheza pack when that email is saved."
+                helperText="Information requests go to this address. Filled from the Rheza pack when that email is saved."
               />
             ) : null}
             {data.outstanding_requirements.length > 0 ? (
@@ -337,9 +364,9 @@ function PrivyRow({
 function HoneycoinRow() {
   return (
     <ChecklistRow
-      title="Honeycoin"
-      note="Africa. Customers are not asked for Honeycoin KYC."
-      status={<Chip size="small" variant="outlined" label="No end-user KYC" />}
+      title="Africa"
+      note="Mobile money and bank. Customers are not asked for a local identity check."
+      status={<Chip size="small" variant="outlined" label="No extra identity check" />}
     />
   );
 }
@@ -367,9 +394,9 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
       await queryClient.invalidateQueries({
         queryKey: queryKeys.aveniaKyc(activeAccount.account_id),
       });
-      toast.success('Avenia KYC started');
+      toast.success('Brazil setup started');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Avenia KYC failed');
+      toast.error(err instanceof Error ? err.message : 'Brazil setup failed');
     } finally {
       setBusy(false);
     }
@@ -385,9 +412,9 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
       await queryClient.invalidateQueries({
         queryKey: queryKeys.aveniaKyc(activeAccount.account_id),
       });
-      toast.success('Avenia imported Sumsub token');
+      toast.success('Identity details imported');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Avenia import failed');
+      toast.error(err instanceof Error ? err.message : 'Identity import failed');
     } finally {
       setBusy(false);
     }
@@ -401,18 +428,18 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
       target="_blank"
       rel="noopener noreferrer"
     >
-      Continue Avenia
+      Continue
     </Button>
   ) : (
     <Button variant="contained" disabled={busy || !canMoveMoney} onClick={() => void start()}>
-      Start Avenia
+      Start
     </Button>
   );
 
   return (
     <ChecklistRow
-      title="Avenia"
-      note="Brazil. Their hosted check still has to finish. A Sumsub import is not an approval."
+      title="Brazil"
+      note="PIX. A local identity check still has to finish."
       status={<LiveStatusChip status={data?.status ?? 'not_started'} />}
       onToggle={onToggle}
       open={open}
@@ -425,12 +452,7 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
         onRetry={() => void kyc.refetch()}
       >
         <Stack spacing={1.25}>
-          {approved ? <Callout tone="success">Avenia has accepted this account.</Callout> : null}
-          {data?.sub_account_id ? (
-            <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-              Subaccount · {data.sub_account_id}
-            </Typography>
-          ) : null}
+          {approved ? <Callout tone="success">Brazil has accepted this account.</Callout> : null}
           {data && data.outstanding_requirements.length > 0 ? (
             <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
               {data.outstanding_requirements.join(' · ')}
@@ -440,7 +462,7 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
           {approved ? null : (
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
               <TextField
-                label="Sumsub import token"
+                label="Identity import token"
                 value={importToken}
                 onChange={(event) => setImportToken(event.target.value)}
               />
@@ -463,10 +485,12 @@ function OnMetaRow({
   open,
   onOpen,
   onToggle,
+  divider = true,
 }: {
   open: boolean;
   onOpen: () => void;
   onToggle: () => void;
+  divider?: boolean;
 }) {
   const { token, activeAccount, canMoveMoney } = usePlatform();
   const toast = useToast();
@@ -506,9 +530,9 @@ function OnMetaRow({
       await queryClient.invalidateQueries({
         queryKey: queryKeys.onmetaKyc(activeAccount.account_id),
       });
-      toast.success('OnMeta KYC started');
+      toast.success('India setup started');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'OnMeta KYC failed');
+      toast.error(err instanceof Error ? err.message : 'India setup failed');
     } finally {
       setBusy(false);
     }
@@ -522,18 +546,19 @@ function OnMetaRow({
       target="_blank"
       rel="noopener noreferrer"
     >
-      Continue OnMeta
+      Continue
     </Button>
   ) : (
     <Button variant="contained" disabled={busy || !canMoveMoney} onClick={() => void start()}>
-      Start OnMeta
+      Start
     </Button>
   );
 
   return (
     <ChecklistRow
-      title="OnMeta"
-      note="India. Their widget still runs PAN, Aadhaar, and liveness. Email is filled from the Rheza pack when it is saved."
+      title="India"
+      divider={divider}
+      note="UPI and bank transfer. A local identity check still has to finish. Email is filled from the Rheza pack when it is saved."
       status={<LiveStatusChip status={data?.status ?? 'not_started'} />}
       onToggle={onToggle}
       open={open}
@@ -546,10 +571,10 @@ function OnMetaRow({
         onRetry={() => void kyc.refetch()}
       >
         <Stack spacing={1.25}>
-          {approved ? <Callout tone="success">OnMeta has accepted this account.</Callout> : null}
+          {approved ? <Callout tone="success">India has accepted this account.</Callout> : null}
           {approved ? null : (
             <TextField
-              label="Email for OnMeta"
+              label="Email for India"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -587,9 +612,9 @@ function PersonRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
         window.open(result.redirect_url, '_blank', 'noopener,noreferrer');
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.sumsubKyc });
-      toast.success('Rheza person KYC updated');
+      toast.success('Identity check updated');
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not start Rheza KYC');
+      toast.error(err instanceof Error ? err.message : 'Could not start the identity check');
     } finally {
       setBusy(false);
     }
@@ -597,8 +622,8 @@ function PersonRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
 
   return (
     <ChecklistRow
-      title="Person pre-screen"
-      note="Optional. A rail does not wait on this."
+      title="Identity check"
+      note="Optional. A payment method does not wait on this."
       status={<LiveStatusChip status={status} />}
       onToggle={onToggle}
       open={open}

@@ -68,10 +68,10 @@ export default function YouPage() {
           <Stack spacing={2}>
             <Row label="Email">
               <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-                Sign-in email is the one you used with Privy
+                Sign-in email is the one you used for this account
               </Typography>
             </Row>
-            <Row label="Person KYC">
+            <Row label="Identity check">
               <Chip
                 size="small"
                 label={status.replace(/_/g, ' ')}
@@ -80,17 +80,17 @@ export default function YouPage() {
             </Row>
             <Row label="Level" value={kyc?.level ?? session?.kyc.level ?? 'basic'} />
             <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-              Wallet passkeys are managed on <Link href="/platform/crypto">Crypto</Link>. Per-provider
-              KYC (Privy, Avenia, OnMeta) lives on{' '}
-              <Link href="/platform/verification">Verification</Link>.
+              Account setup is on <Link href="/platform/crypto">Account</Link>. Business details, the
+              named account, and last-mile tools are on{' '}
+              <Link href="/platform/verification">Business</Link>.
             </Typography>
             {status !== 'approved' ? (
               <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                 <Button variant="contained" disabled={busy} onClick={() => void start()}>
-                  Continue Rheza KYC
+                  Continue identity check
                 </Button>
                 <Button variant="outlined" component={Link} href="/platform/verification">
-                  All providers
+                  Open Business
                 </Button>
               </Stack>
             ) : (

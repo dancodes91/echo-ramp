@@ -14,6 +14,7 @@ import { QueryState } from '@/components/system/QueryState';
 import { useToast } from '@/components/system/ToastProvider';
 import { useOpenConnection, usePlatformConnections } from '@/lib/query/hooks';
 import type { PlatformConnection } from '@/lib/platformApi';
+import { portalFeeLabel, portalGroup, portalOffering } from '@/lib/portal-language';
 
 export default function ConnectionsPage() {
   const { canMoveMoney } = usePlatform();
@@ -30,7 +31,7 @@ export default function ConnectionsPage() {
         capability: connection.capability,
         email: connection.provider === 'onmeta' ? email.trim() || undefined : undefined,
       });
-      toast.success(`${connection.display_name} opened`);
+      toast.success(`${portalOffering(connection.provider, connection.capability).title} opened`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not open connection');
     }
@@ -40,7 +41,7 @@ export default function ConnectionsPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Connections"
-        subtitle="Each provider and capability stands alone. A pending rail never disables a working one."
+        subtitle="Named accounts and last-mile tools. A pending method does not block another."
       />
       <PendingBusinessPanel />
       <QueryState
@@ -50,38 +51,86 @@ export default function ConnectionsPage() {
         onRetry={() => void connectionsQuery.refetch()}
         isEmpty={connections.length === 0}
         emptyTitle="No connections listed"
-        emptyDescription="The hub catalog should always list rails. Retry if this is empty."
+        emptyDescription="Named accounts and last-mile tools should be listed here. Retry if this is empty."
       >
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
-            gap: 2,
-          }}
-        >
-          {connections.map((connection) => (
+        <Stack spacing={3}>
+          <ConnectionGroup
+            title="Named account"
+            connections={connections.filter((row) => portalGroup(row.provider) === 'named')}
+            email={email}
+            setEmail={setEmail}
+            canMoveMoney={canMoveMoney}
+            pending={openConnection.isPending}
+            onOpen={(connection) => void onOpen(connection)}
+          />
+          <ConnectionGroup
+            title="Last-mile tools"
+            connections={connections.filter((row) => portalGroup(row.provider) === 'last_mile')}
+            email={email}
+            setEmail={setEmail}
+            canMoveMoney={canMoveMoney}
+            pending={openConnection.isPending}
+            onOpen={(connection) => void onOpen(connection)}
+          />
+        </Stack>
+      </QueryState>
+    </Stack>
+  );
+}
+
+function ConnectionGroup({
+  title,
+  connections,
+  email,
+  setEmail,
+  canMoveMoney,
+  pending,
+  onOpen,
+}: {
+  title: string;
+  connections: PlatformConnection[];
+  email: string;
+  setEmail: (value: string) => void;
+  canMoveMoney: boolean;
+  pending: boolean;
+  onOpen: (connection: PlatformConnection) => void;
+}) {
+  if (connections.length === 0) {
+    return null;
+  }
+  return (
+    <Stack spacing={1.5}>
+      <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+          gap: 2,
+        }}
+      >
+        {connections.map((connection) => {
+          const copy = portalOffering(connection.provider, connection.capability);
+          return (
             <CatalogCard
               key={`${connection.provider}:${connection.capability}`}
-              preview={
-                <LiveStatusChip status={connection.status} />
-              }
-              title={`${connection.display_name} · ${connection.capability.replaceAll('_', ' ')}`}
-              body={connection.description}
+              preview={<LiveStatusChip status={connection.status} />}
+              title={`${copy.title} · ${copy.method}`}
+              body={copy.description}
               meta={
                 <Stack spacing={0.5}>
                   <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                    {connection.region} · fee {connection.fee_band}
+                    {copy.hint} · fee {portalFeeLabel(connection.fee_band)}
                   </Typography>
                   {connection.outstanding_requirements.length > 0 ? (
                     <Callout tone="info">{connection.outstanding_requirements.join(' · ')}</Callout>
                   ) : null}
-                  {connection.provider === 'onmeta' ? (
+                  {connection.provider === 'onmeta' && connection.capability === 'kyc' ? (
                     <TextField
-                      label="Email for OnMeta KYC"
+                      label="Email for India"
                       type="email"
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
-                      helperText="Required when opening the OnMeta verification connection"
+                      helperText="Required when opening the India identity check"
                     />
                   ) : null}
                 </Stack>
@@ -90,10 +139,8 @@ export default function ConnectionsPage() {
                 <Stack direction="row" spacing={1}>
                   <Button
                     variant="contained"
-                    disabled={
-                      openConnection.isPending || !canMoveMoney || connection.status === 'coming_soon'
-                    }
-                    onClick={() => void onOpen(connection)}
+                    disabled={pending || !canMoveMoney || connection.status === 'coming_soon'}
+                    onClick={() => onOpen(connection)}
                   >
                     Open
                   </Button>
@@ -103,9 +150,9 @@ export default function ConnectionsPage() {
                 </Stack>
               }
             />
-          ))}
-        </Box>
-      </QueryState>
+          );
+        })}
+      </Box>
     </Stack>
   );
 }

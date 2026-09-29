@@ -28,7 +28,6 @@ import {
 } from 'viem';
 
 import { CopyField } from '@/components/native/CopyField';
-import { TokenWithChainIcon } from '@/components/native/CryptoIcons';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { readLastUsed, writeLastUsed } from '@/lib/lastUsed';
@@ -38,7 +37,6 @@ import {
   echoExplorerAddressUrl,
   echoExplorerTxUrl,
   echoFaucetUrl,
-  echoNetworkLabel,
   echoUsdcAddress,
   getEvmRpcUrl,
   isPrivyConfigured,
@@ -81,8 +79,8 @@ export function EvmCryptoPanel({
   if (!isPrivyConfigured()) {
     return (
       <Alert severity="info">
-        Wallet funding is not enabled on this origin. Sign in on an environment where Privy is
-        available to create a Rheza EVM wallet.
+        Account setup is not enabled on this origin. Sign in on an environment where the account
+        provider is available.
       </Alert>
     );
   }
@@ -159,7 +157,6 @@ function ConfiguredEvmCryptoPanel({
   }, [privy.address, wallets]);
 
   const usdc = echoUsdcAddress();
-  const network = echoNetworkLabel();
   const faucet = echoFaucetUrl();
   const ethDisplay = ethRaw == null ? null : formatBaseUnits(ethRaw.toString(), 18);
 
@@ -266,7 +263,7 @@ function ConfiguredEvmCryptoPanel({
     try {
       await privy.login();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Privy login failed');
+      setError(err instanceof Error ? err.message : 'Sign-in failed');
     }
   };
 
@@ -311,7 +308,7 @@ function ConfiguredEvmCryptoPanel({
             ? String((result as { hash?: string }).hash ?? '')
             : '';
       if (!hash) {
-        throw new Error('Privy did not return a transaction hash');
+        throw new Error('The payment did not return a reference.');
       }
       setTxHash(hash);
       await recordPlatformEvmTransfer(token, accountId, {
@@ -324,7 +321,7 @@ function ConfiguredEvmCryptoPanel({
       });
       await onRegistered();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'USDC transfer failed');
+      setError(err instanceof Error ? err.message : 'Payment failed');
     } finally {
       setBusy(false);
     }
@@ -357,24 +354,23 @@ function ConfiguredEvmCryptoPanel({
               <WalletIcon />
             </Box>
             <Box>
-              <Typography variant="h6">Create your Rheza wallet</Typography>
+              <Typography variant="h6">Set up this account</Typography>
               <Typography color="text.secondary" sx={{ mt: 0.75 }}>
-                A non-custodial EVM wallet for USDC. Rheza never holds the key — Privy keeps it on
-                your device after you sign in.
+                Sign in to open the account. Rheza does not hold the money.
               </Typography>
             </Box>
             <Stack spacing={1.25}>
-              <Step title="Sign in with Privy" body="Email, Google, or a passkey. This is separate from the demo Palisade XRPL path." />
-              <Step title="Embedded EVM wallet" body={`Rheza registers the public address on this account for ${network}.`} />
-              <Step title="Send USDC" body="Approve an ERC-20 transfer from this wallet. Sepolia first, then mainnet." />
+              <Step title="Sign in" body="Email, Google, or a passkey." />
+              <Step title="Open the account" body="Rheza records the settlement reference on this business." />
+              <Step title="Send a payment" body="You approve each payment before it leaves the account." />
             </Stack>
             {error ? <Alert severity="error">{error}</Alert> : null}
             <Button variant="contained" onClick={() => void onLogin()} disabled={!canMoveMoney}>
-              Continue with Privy
+              Continue
             </Button>
             {!canMoveMoney ? (
               <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-                Registering a wallet needs an owner or admin role on this account.
+                Opening the account needs an owner or admin role.
               </Typography>
             ) : null}
           </Stack>
@@ -388,14 +384,14 @@ function ConfiguredEvmCryptoPanel({
       <Card>
         <CardContent>
           <Stack spacing={2}>
-            <Typography variant="h6">Wallet almost ready</Typography>
+            <Typography variant="h6">Account almost ready</Typography>
             <Typography color="text.secondary">
-              You are signed in with Privy. Create the embedded Ethereum wallet for this account.
+              You are signed in. Finish opening the account for this business.
             </Typography>
             {error ? <Alert severity="error">{error}</Alert> : null}
             <Stack direction="row" spacing={1}>
               <Button variant="contained" disabled={busy} onClick={() => void onCreate()}>
-                {busy ? 'Creating…' : 'Create EVM wallet'}
+                {busy ? 'Creating…' : 'Open account'}
               </Button>
               <Button variant="outlined" onClick={() => void privy.logout()}>
                 Sign out
@@ -428,14 +424,13 @@ function ConfiguredEvmCryptoPanel({
           alignItems={{ xs: 'flex-start', sm: 'center' }}
         >
           <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
-            <TokenWithChainIcon asset="USDC" chain={echoCaip2()} size={40} chainSize={16} />
             <Box sx={{ minWidth: 0 }}>
               <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                <Typography sx={{ fontWeight: 700 }}>Rheza wallet</Typography>
+                <Typography sx={{ fontWeight: 700 }}>Settlement reference</Typography>
                 <Chip
                   size="small"
                   variant="outlined"
-                  label={registered ? 'Ready' : 'Register pending'}
+                  label={registered ? 'Ready' : 'Setup pending'}
                   sx={{
                     height: 22,
                     borderRadius: 1.5,
@@ -458,7 +453,7 @@ function ConfiguredEvmCryptoPanel({
                   textOverflow: 'ellipsis',
                 }}
               >
-                {shortAddress(privy.address, 8)} · {network}
+                {shortAddress(privy.address, 8)}
               </Typography>
             </Box>
           </Stack>
@@ -475,7 +470,7 @@ function ConfiguredEvmCryptoPanel({
             ) : null}
             {ethDisplay != null && Number(ethDisplay) === 0 && faucet ? (
               <Button href={faucet} target="_blank" rel="noopener noreferrer">
-                Get Sepolia ETH
+                Add a network fee
               </Button>
             ) : null}
           </Stack>
@@ -484,8 +479,8 @@ function ConfiguredEvmCryptoPanel({
 
       {ethDisplay != null && Number(ethDisplay) === 0 ? (
         <Alert severity="info">
-          This address needs a little ETH for gas on {network} before a USDC transfer can confirm.
-          {faucet ? ' Use a public Sepolia faucet, then return here.' : ''}
+          A network fee is required before this payment can be sent.
+          {faucet ? ' Add a network fee, then return here.' : ''}
         </Alert>
       ) : null}
       {!registered && canMoveMoney ? (
@@ -497,7 +492,7 @@ function ConfiguredEvmCryptoPanel({
             </Button>
           }
         >
-          Privy wallet {shortAddress(privy.address, 6)} is not on this Rheza account yet.
+          This settlement reference is not on the business yet.
         </Alert>
       ) : null}
 
@@ -525,7 +520,7 @@ function ConfiguredEvmCryptoPanel({
             >
               <Typography sx={{ fontWeight: 700 }}>Send</Typography>
               <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 0.5, mb: 2 }}>
-                ERC-20 transfer from this wallet on {network}. Keys stay with you.
+                Send from this account. You approve the payment.
               </Typography>
               {registered ? (
                 <Stack spacing={1.5} sx={{ minWidth: 0, flex: 1 }}>
@@ -539,7 +534,7 @@ function ConfiguredEvmCryptoPanel({
                   />
                   <TextField
                     fullWidth
-                    label="Amount (USDC)"
+                    label="Amount"
                     placeholder="1.00"
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
@@ -551,15 +546,13 @@ function ConfiguredEvmCryptoPanel({
                     onClick={() => setConfirmSend(true)}
                     sx={{ mt: 'auto', alignSelf: { xs: 'stretch', sm: 'flex-start' } }}
                   >
-                    {busy ? 'Sending…' : 'Send USDC'}
+                    {busy ? 'Sending…' : 'Send payment'}
                   </Button>
                   <ConfirmMoneyDialog
                     open={confirmSend}
                     busy={busy}
-                    confirmLabel="Send USDC"
+                    confirmLabel="Approve payment"
                     rows={[
-                      { label: 'Asset', value: 'USDC' },
-                      { label: 'Network', value: network },
                       { label: 'Amount', value: amount },
                       { label: 'Destination', value: toAddress },
                     ]}
@@ -573,14 +566,14 @@ function ConfiguredEvmCryptoPanel({
                     <Alert severity="success">
                       Sent.{' '}
                       <MuiLink href={echoExplorerTxUrl(txHash)} target="_blank" rel="noopener noreferrer">
-                        View transaction
+                        View settlement record
                       </MuiLink>
                     </Alert>
                   ) : null}
                 </Stack>
               ) : (
                 <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-                  Register this wallet on the account to send USDC.
+                  Finish account setup before you send a payment.
                 </Typography>
               )}
             </Box>
@@ -595,7 +588,7 @@ function ConfiguredEvmCryptoPanel({
             >
               <Typography sx={{ fontWeight: 700 }}>Receive</Typography>
               <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 0.5, mb: 2 }}>
-                Send only USDC on {network} to this address.
+                Share this settlement reference for incoming payments.
               </Typography>
               <Stack spacing={1.5} sx={{ flex: 1 }}>
                 <Box
@@ -610,7 +603,7 @@ function ConfiguredEvmCryptoPanel({
                 >
                   <QRCodeSVG value={privy.address} size={132} />
                 </Box>
-                <CopyField label="Address" value={privy.address} onCopied={() => setCopied(true)} />
+                <CopyField label="Settlement reference" value={privy.address} onCopied={() => setCopied(true)} />
                 {copied ? (
                   <Typography color="text.secondary" sx={{ fontSize: '0.75rem' }}>
                     Copied
@@ -626,7 +619,7 @@ function ConfiguredEvmCryptoPanel({
                     size="small"
                     startIcon={<OpenInNewIcon />}
                   >
-                    Explorer
+                    Settlement record
                   </Button>
                   <Button variant="text" size="small" onClick={() => void privy.logout()}>
                     Sign out

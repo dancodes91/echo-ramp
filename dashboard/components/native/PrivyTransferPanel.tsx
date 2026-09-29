@@ -73,7 +73,7 @@ export function PrivyTransferPanel() {
     return (
       <NotConfiguredState
         title="Transfer is not available"
-        description="Wallet send is not enabled in this environment."
+        description="Sending is not enabled in this environment."
       />
     );
   }
@@ -111,7 +111,7 @@ export function PrivyTransferPanel() {
     try {
       const userToken = await privy.getAccessToken();
       if (!userToken) {
-        throw new Error('Sign in with Privy to authorise this transfer');
+        throw new Error('Sign in to approve this payment');
       }
       const isCrossChain = destinationChain !== SOURCE_CHAIN;
       if (isCrossChain && !quote) {
@@ -139,10 +139,10 @@ export function PrivyTransferPanel() {
   return (
     <Stack spacing={2}>
       <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-        Send USDC from your Privy wallet. Cross-chain routes use Privy&apos;s transfer quote so you
-        see the estimated output before you confirm.
+        Send from this account. If the destination is elsewhere, you see the estimated amount
+        before you confirm.
       </Typography>
-      <TextField label="Destination address" value={toAddress} onChange={(event) => setToAddress(event.target.value)} />
+      <TextField label="Destination" value={toAddress} onChange={(event) => setToAddress(event.target.value)} />
       {recent.length > 0 ? (
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           {recent.map((address) => (
@@ -153,10 +153,10 @@ export function PrivyTransferPanel() {
         </Stack>
       ) : null}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-      <AmountField label="Amount (USDC)" value={amount} onChange={setAmount} />
+      <AmountField label="Amount" value={amount} onChange={setAmount} />
         <TextField
           select
-          label="Destination chain"
+          label="Arrives via"
           value={destinationChain}
           onChange={(event) => setDestinationChain(event.target.value as typeof destinationChain)}
           sx={{ minWidth: 160 }}
@@ -167,8 +167,8 @@ export function PrivyTransferPanel() {
         </TextField>
       </Stack>
       {quote ? (
-        <Callout tone="info" title="Bridge quote">
-          Recipient receives about {quote.target_amount} {quote.target_asset} on {quote.target_chain}.
+        <Callout tone="info" title="Quote">
+          Recipient receives about {quote.target_amount}.
         </Callout>
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
@@ -177,9 +177,8 @@ export function PrivyTransferPanel() {
           title="Transfer submitted"
           status={done.status}
           rows={[
-            { label: 'Amount', value: `${done.amount ?? ''} ${done.asset ?? 'USDC'}` },
-            { label: 'Destination chain', value: done.target_chain ?? destinationChain },
-            { label: 'Tx hash', value: done.tx_hash ?? '', copy: true },
+            { label: 'Amount', value: done.amount ?? '' },
+            { label: 'Reference', value: done.tx_hash ?? '', copy: true },
           ]}
           explorerUrl={explorerTxUrl(done.target_chain ?? done.chain ?? destinationChain, done.tx_hash)}
         />
@@ -190,7 +189,7 @@ export function PrivyTransferPanel() {
           onClick={() => void onQuote()}
           disabled={busy || !canMoveMoney || destinationChain === SOURCE_CHAIN}
         >
-          {busy ? <CircularProgress size={18} /> : 'Quote bridge'}
+          {busy ? <CircularProgress size={18} /> : 'Get quote'}
         </Button>
         <Button
           variant="contained"
@@ -203,11 +202,10 @@ export function PrivyTransferPanel() {
       <ConfirmMoneyDialog
         open={confirmOpen}
         busy={busy}
-        confirmLabel="Send USDC"
+        confirmLabel="Approve payment"
         rows={[
-          { label: 'Amount', value: `${amount} USDC` },
+          { label: 'Amount', value: amount },
           { label: 'To', value: toAddress || '—' },
-          { label: 'Destination chain', value: destinationChain },
         ]}
         onClose={() => setConfirmOpen(false)}
         onConfirm={() => {

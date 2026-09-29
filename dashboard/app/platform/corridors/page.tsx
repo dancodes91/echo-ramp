@@ -26,25 +26,25 @@ const REGIONS: Array<{
   {
     id: 'africa',
     title: 'Africa',
-    body: 'Honeycoin mobile money and bank rails. Settlement is USDC on Base.',
-    provider: 'Honeycoin',
+    body: 'Mobile money and bank. A few minutes after you pay.',
+    provider: 'Africa',
   },
   {
     id: 'brazil',
     title: 'Brazil',
-    body: 'Avenia PIX. Quotes last 15 seconds. Level 1 KYC is required before tickets.',
-    provider: 'Avenia',
+    body: 'PIX. Quotes last 15 seconds. A local identity check is required first.',
+    provider: 'Brazil',
   },
   {
     id: 'india',
     title: 'India',
-    body: 'OnMeta UPI/IMPS. Submit UTR after you pay.',
-    provider: 'OnMeta',
+    body: 'UPI or bank transfer. Submit the payment reference after you pay.',
+    provider: 'India',
   },
   {
     id: 'majors',
     title: 'Majors',
-    body: 'Coming later. Use Africa, Brazil, India, or Add money for other rails.',
+    body: 'Coming later. Use Africa, Brazil, India, or Add money.',
     provider: 'Waitlist',
   },
 ];
@@ -84,7 +84,7 @@ function CorridorsBody() {
     <Stack spacing={3}>
       <PageHeader
         title="Payments"
-        subtitle="Pick a region, then the rail. Rheza never auto-routes."
+        subtitle="Pick a country. Rheza does not choose the payment method for you."
       />
       <PendingBusinessPanel />
 
@@ -106,7 +106,7 @@ function CorridorsBody() {
       {region === 'africa' ? (
         <Stack spacing={2}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h6">Honeycoin</Typography>
+            <Typography variant="h6">Africa</Typography>
             <Button component={Link} href="/platform/add-money?rail=honeycoin">
               Add money
             </Button>
@@ -118,7 +118,7 @@ function CorridorsBody() {
       {region === 'brazil' ? (
         <Stack spacing={2}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h6">Avenia PIX</Typography>
+            <Typography variant="h6">Brazil · PIX</Typography>
             <Button component={Link} href="/platform/verification?provider=avenia">
               Verification
             </Button>
@@ -130,7 +130,7 @@ function CorridorsBody() {
       {region === 'india' ? (
         <Stack spacing={2}>
           <Stack direction="row" justifyContent="space-between" alignItems="center">
-            <Typography variant="h6">OnMeta INR</Typography>
+            <Typography variant="h6">India</Typography>
             <Button component={Link} href="/platform/verification?provider=onmeta">
               Verification
             </Button>
@@ -144,7 +144,7 @@ function CorridorsBody() {
           <CardContent>
             <Typography sx={{ fontWeight: 700 }}>Majors</Typography>
             <Typography color="text.secondary" sx={{ mt: 0.75, fontSize: '0.9rem', lineHeight: 1.5 }}>
-              This corridor is not live yet. Use Africa, Brazil, or India for payments today.
+              International accounts are not open yet. Use Africa, Brazil, or India for payments today.
             </Typography>
           </CardContent>
         </Card>
