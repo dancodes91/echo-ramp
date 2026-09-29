@@ -1,12 +1,15 @@
 import { defineConfig } from '@playwright/test';
 
+const HOST_PAGE_PORT = 5199;
+const HOST_PAGE_ORIGIN = `http://127.0.0.1:${HOST_PAGE_PORT}`;
+
 export default defineConfig({
   testDir: 'test/e2e',
   globalSetup: './test/e2e/global-setup.ts',
   timeout: 60_000,
   retries: process.env.CI ? 1 : 0,
   use: {
-    baseURL: 'http://127.0.0.1:5199',
+    baseURL: HOST_PAGE_ORIGIN,
     trace: 'on-first-retry',
   },
   webServer: [
@@ -30,10 +33,15 @@ export default defineConfig({
       command: 'npm run preview -w @echo-ramp/widget',
       port: 5173,
       reuseExistingServer: !process.env.CI,
+      env: {
+        ...process.env,
+        // The widget's CSP frame-ancestors must admit the fixture host page, or Chromium blanks the iframe.
+        VITE_WIDGET_FRAME_ANCESTORS: `'self' ${HOST_PAGE_ORIGIN} http://localhost:${HOST_PAGE_PORT}`,
+      },
     },
     {
-      command: 'npx --yes serve test/e2e/fixtures -p 5199',
-      port: 5199,
+      command: `npx --yes serve test/e2e/fixtures -p ${HOST_PAGE_PORT}`,
+      port: HOST_PAGE_PORT,
       reuseExistingServer: !process.env.CI,
     },
   ],
