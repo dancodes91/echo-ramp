@@ -116,5 +116,8 @@ jobs:
       - name: Build API and widget
         run: npm run build && npm run build:widget
 
+      - name: Install Playwright browsers
+        run: npx playwright install chromium --with-deps
+
       - name: Widget E2E
         run: npm run test:e2e
