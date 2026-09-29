@@ -31,8 +31,8 @@ describe('palisade-branding', () => {
 
     expect(branding.passkeyName).toBe(DEFAULT_PASSKEY_NAME);
     expect(branding.logoAlt).toBe('Rheza');
-    expect(branding.logoUrl).toBe('http://127.0.0.1:5173/branding/logo.png');
-    expect(branding.iconUrl).toBe('http://127.0.0.1:5173/branding/logo.png');
+    expect(branding.logoUrl).toBe('http://127.0.0.1:5173/branding/rheza_wordmark_white.svg');
+    expect(branding.iconUrl).toBe('http://127.0.0.1:5173/branding/rheza_app_icon.svg');
     expect(branding.locale).toEqual(DEFAULT_LOCALE);
     expect(branding.isCreateEnabled).toBe(true);
     expect(branding.isConnectEnabled).toBe(true);

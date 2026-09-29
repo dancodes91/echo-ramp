@@ -1,21 +1,6 @@
 'use client';
 
 import {
-  AccountBalanceWallet,
-  Add,
-  Business,
-  ChevronLeft,
-  ChevronRight,
-  DarkMode,
-  Home,
-  LightMode,
-  Logout,
-  Settings,
-  Payments,
-  ReceiptLong,
-  VerifiedUser,
-} from '@mui/icons-material';
-import {
   Avatar,
   Box,
   Button,
@@ -30,6 +15,22 @@ import {
   Typography,
 } from '@mui/material';
 import { usePrivy } from '@privy-io/react-auth';
+import {
+  ArrowLeftRight,
+  BadgeCheck,
+  Building2,
+  ChevronLeft,
+  ChevronRight,
+  Home,
+  LogOut,
+  Moon,
+  Plus,
+  Receipt,
+  Settings,
+  Sun,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -37,14 +38,16 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { useThemeMode } from '@/theme/ThemeContext';
 
-import { RhezaWordmark } from './RhezaWordmark';
+function Glyph({ icon: Icon, size = 20 }: { icon: LucideIcon; size?: number }) {
+  return <Icon size={size} strokeWidth={1.5} aria-hidden />;
+}
 
 const NAV = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
-  { href: '/platform/corridors', label: 'Payments', icon: Payments },
-  { href: '/platform/activity', label: 'Activity', icon: ReceiptLong },
-  { href: '/platform/verification', label: 'Business', icon: VerifiedUser },
-  { href: '/platform/crypto', label: 'Account', icon: AccountBalanceWallet },
+  { href: '/platform/corridors', label: 'Payments', icon: ArrowLeftRight },
+  { href: '/platform/activity', label: 'Activity', icon: Receipt },
+  { href: '/platform/verification', label: 'Business', icon: BadgeCheck },
+  { href: '/platform/crypto', label: 'Account', icon: Wallet },
 ];
 
 function privyEmail(user: ReturnType<typeof usePrivy>['user']): string | null {
@@ -94,7 +97,7 @@ function CollapseToggle({ collapsed, onClick }: { collapsed: boolean; onClick: (
         flexShrink: 0,
       }}
     >
-      {collapsed ? <ChevronRight sx={{ fontSize: 16 }} /> : <ChevronLeft sx={{ fontSize: 16 }} />}
+      {collapsed ? <Glyph icon={ChevronRight} /> : <Glyph icon={ChevronLeft} />}
     </IconButton>
   );
 }
@@ -202,8 +205,19 @@ export function NativeSidebar() {
         spacing={1}
         sx={{ mb: 2, minHeight: 40 }}
       >
-        <Link href="/platform" style={{ color: 'inherit', minWidth: 0, flex: collapsed ? undefined : 1 }}>
-          <RhezaWordmark compact={collapsed} />
+        <Link href="/platform" style={{ color: 'inherit', lineHeight: 0 }}>
+          <Box
+            component="img"
+            src="/branding/rheza_mark_colour.svg"
+            alt="Rheza"
+            sx={{
+              display: 'block',
+              width: collapsed ? 24 : 32,
+              height: collapsed ? 24 : 32,
+              // Clear space equals half the mark height.
+              m: collapsed ? '12px' : '16px',
+            }}
+          />
         </Link>
         <CollapseToggle collapsed={collapsed} onClick={toggle} />
       </Stack>
@@ -230,7 +244,7 @@ export function NativeSidebar() {
             width: 28,
             height: 28,
             fontSize: '0.75rem',
-            fontWeight: 700,
+            fontWeight: 600,
             bgcolor: 'background.paperElevation',
             color: 'text.primary',
           }}
@@ -260,7 +274,7 @@ export function NativeSidebar() {
               key={item.href}
               href={item.href}
               label={item.label}
-              icon={<Icon sx={{ fontSize: 20 }} />}
+              icon={<Glyph icon={Icon} />}
               active={active}
               collapsed={collapsed}
             />
@@ -274,7 +288,7 @@ export function NativeSidebar() {
         <NavRow
           href="/platform/business/apply"
           label="Apply for Business"
-          icon={<Business sx={{ fontSize: 20 }} />}
+          icon={<Glyph icon={Building2} />}
           active={applyActive}
           collapsed={collapsed}
         />
@@ -293,13 +307,13 @@ export function NativeSidebar() {
                 alignSelf: 'center',
                 width: 40,
                 height: 40,
-                borderRadius: '10px',
+                borderRadius: '8px',
                 bgcolor: 'primary.main',
                 color: 'primary.contrastText',
                 '&:hover': { bgcolor: 'primary.main', opacity: 0.88 },
               }}
             >
-              <Add />
+              <Glyph icon={Plus} size={24} />
             </IconButton>
           </Tooltip>
         ) : (
@@ -335,14 +349,14 @@ export function NativeSidebar() {
               '& .MuiSwitch-root': { flexGrow: 0, flexShrink: 0, ml: 0 },
             }}
           >
-            <LightMode sx={{ fontSize: 16 }} />
+            <Glyph icon={Sun} />
             <Switch
               size="small"
               checked={mode === 'dark'}
               onChange={toggleTheme}
               inputProps={{ 'aria-label': 'Toggle color mode' }}
             />
-            <DarkMode sx={{ fontSize: 16 }} />
+            <Glyph icon={Moon} />
           </Stack>
         ) : (
           <Tooltip title={mode === 'dark' ? 'Light mode' : 'Dark mode'} placement="right">
@@ -356,7 +370,7 @@ export function NativeSidebar() {
                 borderRadius: '8px',
               }}
             >
-              {mode === 'dark' ? <DarkMode sx={{ fontSize: 18 }} /> : <LightMode sx={{ fontSize: 18 }} />}
+              {mode === 'dark' ? <Glyph icon={Moon} /> : <Glyph icon={Sun} />}
             </IconButton>
           </Tooltip>
         )}
@@ -364,13 +378,13 @@ export function NativeSidebar() {
         <NavRow
           href="/platform/settings"
           label="Settings"
-          icon={<Settings sx={{ fontSize: 20 }} />}
+          icon={<Glyph icon={Settings} />}
           active={pathname.startsWith('/platform/settings')}
           collapsed={collapsed}
         />
         <NavRow
           label="Sign out"
-          icon={<Logout sx={{ fontSize: 20 }} />}
+          icon={<Glyph icon={LogOut} />}
           active={false}
           collapsed={collapsed}
           onClick={() => void signOut()}

@@ -112,7 +112,7 @@ export function PalisadeApp({ api, session: initial }: { api: ApiClient; session
       <div className="echo-shell">
         <header className="echo-header">
           <div className="echo-brand-row">
-            <div className="echo-brand">RHEZA</div>
+            <img className="echo-brand" src="/branding/rheza_wordmark_white.svg" alt="Rheza" />
             <PoweredByRipple compact />
           </div>
           <p className="echo-step">{stepLabel(step)}</p>

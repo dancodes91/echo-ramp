@@ -173,9 +173,17 @@ select {
 }
 
 .logo__img {
-  height: 34px;
-  width: auto;
   display: block;
+}
+
+.logo__img--wordmark {
+  width: 120px;
+  height: auto;
+}
+
+.logo__img--mark {
+  width: 24px;
+  height: 24px;
 }
 
 .nav-group__label {

@@ -44,21 +44,22 @@ function SummaryBar({
   );
 }
 
+export interface AccountSummaryBar {
+  label: string;
+  value: string;
+  filled: boolean;
+  color: string;
+}
+
 export function AccountSummaryCard({
   headlineAmount,
-  headlineCurrency,
-  walletAmount,
-  cashAmount,
-  cashCurrency,
+  headlineCurrency = 'USD',
+  bars,
 }: {
   headlineAmount: string | null;
-  headlineCurrency: string;
-  walletAmount: string | null;
-  cashAmount: string | null;
-  cashCurrency: string;
+  headlineCurrency?: string;
+  bars: AccountSummaryBar[];
 }) {
-  const cashKnown = cashAmount != null && cashAmount !== '';
-
   return (
     <Card sx={{ height: '100%' }}>
       <CardContent>
@@ -72,10 +73,13 @@ export function AccountSummaryCard({
           <Box>
             <Typography sx={{ fontWeight: 700, fontSize: '1.05rem' }}>Account summary</Typography>
             <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mt: 0.35 }}>
-              Balances now · not net worth
+              Balances now
             </Typography>
           </Box>
           <Box sx={{ textAlign: 'right' }}>
+            <Typography color="text.secondary" sx={{ fontSize: '0.7rem', fontWeight: 650 }}>
+              Available
+            </Typography>
             <Typography
               sx={{
                 fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
@@ -90,18 +94,9 @@ export function AccountSummaryCard({
           </Box>
         </Stack>
         <Stack spacing={2}>
-          <SummaryBar
-            label="Wallet"
-            value={walletAmount != null ? formatMoney(walletAmount, 'USDC') : '—'}
-            filled={walletAmount != null}
-            color="#F59E0B"
-          />
-          <SummaryBar
-            label="Cash"
-            value={cashKnown ? formatMoney(cashAmount, cashCurrency) : '—'}
-            filled={cashKnown}
-            color="primary.main"
-          />
+          {bars.map((bar) => (
+            <SummaryBar key={bar.label} {...bar} />
+          ))}
         </Stack>
       </CardContent>
     </Card>

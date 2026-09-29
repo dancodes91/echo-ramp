@@ -30,31 +30,34 @@ declare module '@mui/material/styles' {
 
 const FIELD_HEIGHT = 48;
 const BUTTON_HEIGHT = 40;
-const FIELD_RADIUS = 10;
-const BUTTON_RADIUS = 10;
-const CARD_RADIUS = 12;
-const CHIP_RADIUS = 8;
+const RADIUS = 8;
 
 const brand = {
   ground: '#100F26',
-  surface: '#15132A',
-  surfaceLift: '#1A1833',
-  surfaceHigher: '#22203E',
-  brand: '#2A2A7A',
-  brandLift: '#3A38A0',
+  surface: '#1C1A42',
+  surfaceLift: '#27263B',
+  surfaceHigher: '#3E3D51',
   accent: '#5D57E0',
-  gradientStart: '#1E3A8A',
-  secondary: '#8FA3E8',
-  muted: '#A8AABF',
+  mist: '#8FA3E8',
+  muted: '#C6C6D0',
+  tertiary: '#9998A6',
   ink: '#F4F5F8',
   white: '#FFFFFF',
+  error: '#E5596E',
+  warning: '#E5B259',
+  confirmed: '#4FD88C',
+  errorLight: '#C34C5E',
+  warningLight: '#907038',
+  confirmedLight: '#308455',
+  paperLight: '#F4F4FB',
+  inkSecondaryLight: '#4A4A5E',
 };
 
 const borderRadius = {
-  default: '0.75rem',
-  medium: '0.625rem',
-  small: '0.5rem',
-  tiny: '0.25rem',
+  default: '8px',
+  medium: '8px',
+  small: '8px',
+  tiny: '4px',
   full: '9999px',
 };
 
@@ -69,13 +72,13 @@ const palettes = {
   light: {
     mode: 'light' as PaletteMode,
     primary: { main: brand.accent, contrastText: brand.white },
-    secondary: { main: brand.secondary, contrastText: brand.ground },
-    success: { main: '#047857' },
-    error: { main: '#B91C1C' },
-    warning: { main: '#B45309' },
-    info: { main: brand.secondary },
+    secondary: { main: brand.mist, contrastText: brand.ground },
+    success: { main: brand.confirmedLight },
+    error: { main: brand.errorLight },
+    warning: { main: brand.warningLight },
+    info: { main: brand.accent },
     divider: 'rgba(16, 15, 38, 0.1)',
-    text: { primary: brand.ground, secondary: '#5C6080' },
+    text: { primary: brand.ground, secondary: brand.inkSecondaryLight },
     action: {
       hover: 'rgba(93, 87, 224, 0.06)',
       selected: 'rgba(93, 87, 224, 0.1)',
@@ -83,20 +86,20 @@ const palettes = {
       disabledBackground: 'rgba(16, 15, 38, 0.06)',
     },
     background: {
-      default: '#F4F5FB',
+      default: brand.paperLight,
       paper: brand.white,
-      paperElevation: '#ECEEF8',
-      paperElevationHigher: '#E2E4F2',
+      paperElevation: brand.paperLight,
+      paperElevationHigher: '#ECEEF8',
     },
   },
   dark: {
     mode: 'dark' as PaletteMode,
     primary: { main: brand.accent, contrastText: brand.white },
-    secondary: { main: brand.secondary, contrastText: brand.ground },
-    success: { main: '#34D399' },
-    error: { main: '#F87171' },
-    warning: { main: '#FBBF24' },
-    info: { main: brand.secondary },
+    secondary: { main: brand.mist, contrastText: brand.ground },
+    success: { main: brand.confirmed },
+    error: { main: brand.error },
+    warning: { main: brand.warning },
+    info: { main: brand.mist },
     divider: 'rgba(255, 255, 255, 0.1)',
     text: { primary: brand.ink, secondary: brand.muted },
     action: {
@@ -130,28 +133,24 @@ function alertTone(theme: Theme, color: string) {
   };
 }
 
-function primaryGradient(theme: Theme) {
+function flatPrimary(theme: Theme) {
   return {
-    backgroundImage: `linear-gradient(135deg, ${brand.gradientStart} 0%, ${brand.accent} 100%)`,
+    backgroundImage: 'none',
     backgroundColor: brand.accent,
     color: brand.white,
-    boxShadow:
-      theme.palette.mode === 'dark'
-        ? '0 10px 28px rgba(93, 87, 224, 0.32)'
-        : '0 8px 20px rgba(93, 87, 224, 0.22)',
+    boxShadow: 'none',
     '&:hover': {
-      backgroundImage: `linear-gradient(135deg, ${brand.gradientStart} 0%, ${brand.accent} 100%)`,
+      backgroundImage: 'none',
+      backgroundColor: brand.accent,
       opacity: 0.92,
-      boxShadow:
-        theme.palette.mode === 'dark'
-          ? '0 12px 32px rgba(93, 87, 224, 0.4)'
-          : '0 10px 24px rgba(93, 87, 224, 0.28)',
+      boxShadow: 'none',
     },
     '&.Mui-disabled': {
       backgroundImage: 'none',
       backgroundColor: theme.palette.action.disabledBackground,
       color: theme.palette.action.disabled,
       boxShadow: 'none',
+      opacity: 1,
     },
   };
 }
@@ -161,17 +160,33 @@ export function createEchoTheme(mode: PaletteMode): Theme {
 
   return createTheme({
     spacing: 8,
-    shape: { borderRadius: CARD_RADIUS },
+    shape: { borderRadius: RADIUS },
     borderRadius,
     gap,
     palette,
     typography: {
       fontFamily:
         '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif',
-      fontWeightRegular: 500,
-      h4: { fontWeight: 700, letterSpacing: '-0.03em' },
-      h6: { fontSize: '1.125rem', fontWeight: 650, letterSpacing: '-0.01em' },
-      button: { textTransform: 'none', fontWeight: 600 },
+      fontWeightLight: 300,
+      fontWeightRegular: 400,
+      fontWeightMedium: 500,
+      fontWeightBold: 600,
+      h1: { fontWeight: 500, fontSize: '2.875rem', letterSpacing: '-0.025em', lineHeight: 1.12 },
+      h2: { fontWeight: 500, fontSize: '2rem', letterSpacing: '-0.02em', lineHeight: 1.2 },
+      h3: { fontWeight: 500, fontSize: '1.5rem', letterSpacing: '-0.01em', lineHeight: 1.3 },
+      h4: { fontWeight: 500, letterSpacing: '-0.02em' },
+      h6: { fontSize: '1.125rem', fontWeight: 500, letterSpacing: '-0.01em' },
+      body1: { fontWeight: 400, fontSize: '1rem', lineHeight: 1.55 },
+      body2: { fontWeight: 400, fontSize: '0.875rem', lineHeight: 1.45 },
+      button: { textTransform: 'none', fontWeight: 500, letterSpacing: 0 },
+      caption: { fontWeight: 400, fontSize: '0.875rem', lineHeight: 1.45 },
+      overline: {
+        fontWeight: 600,
+        fontSize: '0.75rem',
+        letterSpacing: '0.14em',
+        lineHeight: 1.4,
+        textTransform: 'uppercase',
+      },
     },
     components: {
       MuiCssBaseline: {
@@ -186,10 +201,10 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         defaultProps: { disableRipple: true, size: 'medium', disableElevation: true },
         styleOverrides: {
           root: ({ ownerState }) => ({
-            borderRadius: BUTTON_RADIUS,
-            fontWeight: 600,
+            borderRadius: RADIUS,
+            fontWeight: 500,
             textTransform: 'none',
-            letterSpacing: '-0.01em',
+            letterSpacing: 0,
             minHeight: BUTTON_HEIGHT,
             paddingLeft: 16,
             paddingRight: 16,
@@ -197,6 +212,10 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             width: ownerState.fullWidth ? '100%' : 'max-content',
             maxWidth: '100%',
             '&:hover': { boxShadow: 'none' },
+            '&.Mui-focusVisible': {
+              outline: `2px solid ${brand.mist}`,
+              outlineOffset: 2,
+            },
             '& .MuiButton-startIcon, & .MuiButton-endIcon': { color: 'inherit' },
           }),
           sizeSmall: {
@@ -208,9 +227,9 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             if (ownerState.color === 'secondary' || ownerState.color === 'inherit') {
               return {};
             }
-            return primaryGradient(theme);
+            return flatPrimary(theme);
           },
-          containedPrimary: ({ theme }) => primaryGradient(theme),
+          containedPrimary: ({ theme }) => flatPrimary(theme),
           containedSecondary: ({ theme }) => ({
             backgroundImage: 'none',
             backgroundColor: theme.palette.background.paper,
@@ -276,7 +295,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
           root: ({ theme }) => ({
             width: 40,
             height: 40,
-            borderRadius: 9999,
+            borderRadius: RADIUS,
             color: theme.palette.text.secondary,
             '&:hover': {
               backgroundColor: theme.palette.action.hover,
@@ -289,9 +308,9 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: ({ theme }) => ({
             textTransform: 'none',
-            fontWeight: 600,
+            fontWeight: 500,
             minHeight: BUTTON_HEIGHT,
-            borderRadius: BUTTON_RADIUS,
+            borderRadius: RADIUS,
             paddingLeft: 16,
             paddingRight: 16,
             borderColor: theme.palette.divider,
@@ -313,7 +332,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             gap: 8,
           },
           grouped: {
-            borderRadius: `${FIELD_RADIUS}px !important`,
+            borderRadius: `${RADIUS}px !important`,
             border: '1px solid !important',
           },
         },
@@ -322,7 +341,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         defaultProps: { variant: 'standard' },
         styleOverrides: {
           root: {
-            borderRadius: FIELD_RADIUS,
+            borderRadius: RADIUS,
             alignItems: 'center',
             boxShadow: 'none',
             padding: '16px 20px',
@@ -342,8 +361,8 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: ({ theme }) => ({
             height: 32,
-            fontWeight: 600,
-            borderRadius: CHIP_RADIUS,
+            fontWeight: 500,
+            borderRadius: RADIUS,
             borderColor: theme.palette.divider,
             color: theme.palette.text.secondary,
             backgroundColor: 'transparent',
@@ -357,16 +376,19 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             color: theme.palette.success.main,
             borderColor: alpha(theme.palette.success.main, 0.28),
             backgroundColor: alpha(theme.palette.success.main, 0.08),
+            borderRadius: 9999,
           }),
           colorWarning: ({ theme }) => ({
             color: theme.palette.warning.main,
             borderColor: alpha(theme.palette.warning.main, 0.28),
             backgroundColor: alpha(theme.palette.warning.main, 0.08),
+            borderRadius: 9999,
           }),
           colorError: ({ theme }) => ({
             color: theme.palette.error.main,
             borderColor: alpha(theme.palette.error.main, 0.28),
             backgroundColor: alpha(theme.palette.error.main, 0.08),
+            borderRadius: 9999,
           }),
           colorInfo: ({ theme }) => ({
             color: theme.palette.info.main,
@@ -399,7 +421,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         defaultProps: { elevation: 0 },
         styleOverrides: {
           root: ({ theme }) => ({
-            borderRadius: CARD_RADIUS,
+            borderRadius: RADIUS,
             border: `1px solid ${theme.palette.divider}`,
             backgroundImage: 'none',
             backgroundColor: theme.palette.background.paper,
@@ -421,7 +443,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
       MuiDialog: {
         styleOverrides: {
           paper: {
-            borderRadius: CARD_RADIUS,
+            borderRadius: RADIUS,
             backgroundImage: 'none',
           },
         },
@@ -446,7 +468,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: ({ theme }) => ({
             color: theme.palette.text.primary,
-            borderRadius: CHIP_RADIUS,
+            borderRadius: RADIUS,
           }),
         },
       },
@@ -456,7 +478,7 @@ export function createEchoTheme(mode: PaletteMode): Theme {
       MuiFilledInput: {
         styleOverrides: {
           root: ({ theme }) => ({
-            borderRadius: FIELD_RADIUS,
+            borderRadius: RADIUS,
             minHeight: FIELD_HEIGHT,
             backgroundColor: theme.palette.background.paperElevation,
             color: theme.palette.text.primary,
@@ -466,7 +488,9 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             },
             '&.Mui-focused': {
               backgroundColor: theme.palette.background.paperElevation,
-              boxShadow: `inset 0 0 0 1px ${theme.palette.primary.main}`,
+              outline: `2px solid ${brand.mist}`,
+              outlineOffset: 2,
+              boxShadow: 'none',
             },
           }),
           input: {
@@ -479,6 +503,12 @@ export function createEchoTheme(mode: PaletteMode): Theme {
       },
       MuiInputLabel: {
         styleOverrides: {
+          root: {
+            fontWeight: 500,
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
+            color: brand.tertiary,
+          },
           filled: {
             transform: 'translate(16px, 14px) scale(1)',
             '&.MuiInputLabel-shrink': {
@@ -503,11 +533,18 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         styleOverrides: {
           root: {
             textTransform: 'none',
-            fontWeight: 650,
+            fontWeight: 500,
             minHeight: 44,
             paddingLeft: 4,
             paddingRight: 20,
             marginRight: 8,
+          },
+        },
+      },
+      MuiTableCell: {
+        styleOverrides: {
+          root: {
+            fontVariantNumeric: 'tabular-nums',
           },
         },
       },

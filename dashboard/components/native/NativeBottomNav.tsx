@@ -1,19 +1,15 @@
 'use client';
 
-import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet';
-import HomeIcon from '@mui/icons-material/Home';
-import PaymentsIcon from '@mui/icons-material/Payments';
-import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
-import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
 import { BottomNavigation, BottomNavigationAction, Paper } from '@mui/material';
+import { ArrowLeftRight, BadgeCheck, Home, Receipt, Wallet, type LucideIcon } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 
-const ITEMS = [
-  { href: '/platform', label: 'Home', icon: HomeIcon, exact: true },
-  { href: '/platform/corridors', label: 'Pay', icon: PaymentsIcon },
-  { href: '/platform/activity', label: 'Activity', icon: ReceiptLongIcon },
-  { href: '/platform/verification', label: 'Business', icon: VerifiedUserIcon },
-  { href: '/platform/crypto', label: 'Account', icon: AccountBalanceWalletIcon },
+const ITEMS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
+  { href: '/platform', label: 'Home', icon: Home, exact: true },
+  { href: '/platform/corridors', label: 'Pay', icon: ArrowLeftRight },
+  { href: '/platform/activity', label: 'Activity', icon: Receipt },
+  { href: '/platform/verification', label: 'Business', icon: BadgeCheck },
+  { href: '/platform/crypto', label: 'Account', icon: Wallet },
 ];
 
 export function NativeBottomNav() {
@@ -54,7 +50,7 @@ export function NativeBottomNav() {
               key={item.href}
               label={item.label}
               value={item.href}
-              icon={<Icon />}
+              icon={<Icon size={20} strokeWidth={1.5} aria-hidden />}
             />
           );
         })}

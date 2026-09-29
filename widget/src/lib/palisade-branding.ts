@@ -12,8 +12,8 @@ export const DEFAULT_PASSKEY_NAME = 'Rheza';
 export const DEFAULT_LOGO_ALT = 'Rheza';
 
 /** Public paths served from widget/public (absolute URL resolved at runtime). */
-export const DEFAULT_LOGO_PATH = '/branding/logo.png';
-export const DEFAULT_ICON_PATH = '/branding/logo.png';
+export const DEFAULT_LOGO_PATH = '/branding/rheza_wordmark_white.svg';
+export const DEFAULT_ICON_PATH = '/branding/rheza_app_icon.svg';
 
 /**
  * First-party framing for the hosted home page. Returning users "sign in";

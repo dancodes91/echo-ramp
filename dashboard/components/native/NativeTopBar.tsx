@@ -1,10 +1,7 @@
 'use client';
 
-import AppsIcon from '@mui/icons-material/Apps';
-import DarkModeIcon from '@mui/icons-material/DarkMode';
-import LightModeIcon from '@mui/icons-material/LightMode';
-import PaymentsIcon from '@mui/icons-material/Payments';
 import { Box, IconButton, Stack, Tooltip, Typography } from '@mui/material';
+import { ArrowLeftRight, LayoutGrid, Moon, Sun } from 'lucide-react';
 
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { useThemeMode } from '@/theme/ThemeContext';
@@ -48,13 +45,13 @@ export function NativeTopBar() {
             sx={{
               width: 40,
               height: 40,
-              borderRadius: '10px',
+              borderRadius: '8px',
               bgcolor: 'primary.main',
               color: 'primary.contrastText',
               '&:hover': { bgcolor: 'primary.main', opacity: 0.88 },
             }}
           >
-            <PaymentsIcon />
+            <ArrowLeftRight size={24} strokeWidth={1.5} aria-hidden />
           </IconButton>
         </Tooltip>
         <Tooltip title="Apps">
@@ -62,13 +59,13 @@ export function NativeTopBar() {
             onClick={openApps}
             aria-label="Apps"
             sx={{
-              borderRadius: '10px',
+              borderRadius: '8px',
               bgcolor: 'background.paperElevation',
               color: 'text.secondary',
               '&:hover': { bgcolor: 'background.paperElevationHigher', color: 'text.primary' },
             }}
           >
-            <AppsIcon />
+            <LayoutGrid size={24} strokeWidth={1.5} aria-hidden />
           </IconButton>
         </Tooltip>
         <AccountSelector />
@@ -77,13 +74,17 @@ export function NativeTopBar() {
             aria-label={mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             onClick={toggleTheme}
             sx={{
-              borderRadius: '10px',
+              borderRadius: '8px',
               bgcolor: 'background.paperElevation',
               color: 'text.secondary',
               '&:hover': { bgcolor: 'background.paperElevationHigher', color: 'text.primary' },
             }}
           >
-            {mode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+            {mode === 'dark' ? (
+              <Sun size={24} strokeWidth={1.5} aria-hidden />
+            ) : (
+              <Moon size={24} strokeWidth={1.5} aria-hidden />
+            )}
           </IconButton>
           <UserMenu />
         </Box>

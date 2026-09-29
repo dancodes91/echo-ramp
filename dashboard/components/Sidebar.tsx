@@ -41,7 +41,7 @@ function NavLink({ href, label, icon: Icon }: NavEntry) {
       data-label={label}
       aria-label={label}
     >
-      <Icon className="nav-item__icon" size={18} strokeWidth={2} aria-hidden />
+      <Icon className="nav-item__icon" size={20} strokeWidth={1.5} aria-hidden />
       <span className="nav-item__label">{label}</span>
     </Link>
   );
@@ -55,10 +55,10 @@ export function Sidebar() {
       <div className="logo">
         {collapsed ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="logo__img" src="/images/logos/rheza-mark.svg" alt="Rheza" />
+          <img className="logo__img logo__img--mark" src="/branding/rheza_mark_white.svg" alt="Rheza" />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
-          <img className="logo__img" src="/images/logos/rheza-logo.svg" alt="Rheza" />
+          <img className="logo__img logo__img--wordmark" src="/branding/rheza_wordmark_white.svg" alt="Rheza" />
         )}
       </div>
       <div className="sidebar__nav">
@@ -76,7 +76,7 @@ export function Sidebar() {
         </div>
       </div>
       <Link href="/platform" className="nav-item" data-label="Rheza app" aria-label="Rheza app">
-        <Sparkles className="nav-item__icon" size={18} strokeWidth={2} aria-hidden />
+        <Sparkles className="nav-item__icon" size={20} strokeWidth={1.5} aria-hidden />
         <span className="nav-item__label">Rheza app</span>
       </Link>
       <div className="sidebar__account" data-label="Local Dev · stub mode">
