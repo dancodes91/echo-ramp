@@ -1,11 +1,14 @@
 'use client';
 
 import { Alert, Button } from '@mui/material';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { usePlaidLink } from 'react-plaid-link';
 
 import { completeBankLink, initiateBankLink } from '@/lib/platformApi';
 import { isStubPlaidToken, stubPublicToken } from '@/lib/plaid';
+
+const BANK_LINKS_QUERY_PREFIX = ['platform', 'bank-links'] as const;
 
 export function ConnectBankButton({
   token,
@@ -16,10 +19,16 @@ export function ConnectBankButton({
   onLinked: () => void;
   disabled?: boolean;
 }) {
+  const queryClient = useQueryClient();
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [linkId, setLinkId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleLinked = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: BANK_LINKS_QUERY_PREFIX });
+    onLinked();
+  }, [onLinked, queryClient]);
 
   const onSuccess = useCallback(
     async (publicToken: string | null, metadata: { accounts: Array<{ id: string }> }) => {
@@ -28,14 +37,14 @@ export function ConnectBankButton({
       }
       try {
         await completeBankLink(token, linkId, publicToken, metadata.accounts[0]?.id);
-        onLinked();
+        handleLinked();
         setLinkToken(null);
         setLinkId(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to complete bank link');
       }
     },
-    [linkId, onLinked, token],
+    [handleLinked, linkId, token],
   );
 
   const { open, ready } = usePlaidLink({
@@ -56,7 +65,7 @@ export function ConnectBankButton({
       const result = await initiateBankLink(token);
       if (isStubPlaidToken(result.link_token)) {
         await completeBankLink(token, result.link_id, stubPublicToken(result.link_id));
-        onLinked();
+        handleLinked();
         return;
       }
       setLinkToken(result.link_token);

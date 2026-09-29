@@ -126,10 +126,8 @@ export default function CashPage() {
             {token ? (
               <ConnectBankButton
                 token={token}
-                onLinked={() => {
-                  void refresh();
-                  void bankQuery.refetch();
-                }}
+                disabled={!canMoveMoney}
+                onLinked={() => void refresh()}
               />
             ) : null}
           </Stack>

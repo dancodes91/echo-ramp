@@ -1,6 +1,5 @@
 import { FastifyInstance, FastifyPluginAsync } from 'fastify';
 
-import { UnauthorizedError } from '../../errors/app.error.js';
 import { requireClientActor } from '../../lib/client-actor.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
 import {
@@ -30,14 +29,11 @@ function toBankAccountResponse(link: {
 export const clientBankRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   app.post('/links', async (request, reply) => {
     const actor = requireClientActor(request);
-    if (!actor.sessionId) {
-      throw new UnauthorizedError('Bank linking requires a ramp session');
-    }
-
     const body = parseBody(initiateBankLinkSchema, request.body ?? {});
 
     const result = await bankLinkService.initiateLink({
       userId: actor.userId,
+      accountId: actor.accountId,
       sessionId: actor.sessionId,
       provider: body.provider ?? BankLinkProvider.PlaidUs,
     });
@@ -57,9 +53,11 @@ export const clientBankRoutes: FastifyPluginAsync = async (app: FastifyInstance)
 
     const link = await bankLinkService.completeLink({
       userId: actor.userId,
+      accountId: actor.accountId,
+      sessionId: actor.sessionId,
       linkId,
       publicToken: body.public_token,
-      accountId: body.account_id,
+      providerAccountId: body.account_id,
     });
 
     return reply.status(200).send(toBankAccountResponse(link));
@@ -68,7 +66,7 @@ export const clientBankRoutes: FastifyPluginAsync = async (app: FastifyInstance)
   app.get('/accounts', async (request, reply) => {
     const actor = requireClientActor(request);
 
-    const links = await bankLinkService.listLinkedAccounts(actor.accountId);
+    const links = await bankLinkService.listLinkedAccounts(actor.userId, actor.accountId);
     return reply.status(200).send({
       accounts: links.map(toBankAccountResponse),
     });
@@ -77,7 +75,7 @@ export const clientBankRoutes: FastifyPluginAsync = async (app: FastifyInstance)
   app.get('/links', async (request, reply) => {
     const actor = requireClientActor(request);
 
-    const links = await bankLinkService.listLinkedAccounts(actor.accountId);
+    const links = await bankLinkService.listLinkedAccounts(actor.userId, actor.accountId);
     return reply.status(200).send({
       links: links.map(toBankAccountResponse),
     });

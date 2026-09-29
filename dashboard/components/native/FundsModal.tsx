@@ -181,7 +181,13 @@ export function FundsModal() {
               <Typography color="text.secondary">
                 Connect the bank you will use to send or receive fiat. You authorise each payment.
               </Typography>
-              {token ? <ConnectBankButton token={token} onLinked={() => void refresh()} /> : null}
+              {token ? (
+                <ConnectBankButton
+                  token={token}
+                  disabled={!canMoveMoney}
+                  onLinked={() => void refresh()}
+                />
+              ) : null}
               <Button variant="text" onClick={() => openFunds('selection')}>
                 Back
               </Button>

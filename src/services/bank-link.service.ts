@@ -10,6 +10,7 @@ import { auditService } from './audit.service.js';
 import { accountService } from './account.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import {
+  AccountAccessRole,
   BankLinkProvider,
   BankLinkStatus,
   SessionDirection,
@@ -18,6 +19,14 @@ import {
 } from '../types/index.js';
 
 const TOKEN_ALGO = 'aes-256-gcm';
+
+/** Corridor used for the aggregator link token when there is no ramp session to read it from. */
+const PROVIDER_CORRIDOR: Record<BankLinkProvider, string> = {
+  [BankLinkProvider.PlaidUs]: 'US',
+  [BankLinkProvider.TruelayerUk]: 'GB',
+  [BankLinkProvider.TinkEu]: 'EU',
+  [BankLinkProvider.VoltUk]: 'GB',
+};
 
 function tokenKey(): Buffer {
   return createHash('sha256').update(config.HMAC_SECRET_SALT).digest();
@@ -42,25 +51,34 @@ function decryptToken(encoded: string): string {
 }
 
 export class BankLinkService {
+  /**
+   * Start linking a bank to an account.
+   *
+   * `sessionId` is present for the integrator ramp flow and absent for a
+   * platform (Privy) login; both act on the caller's authenticated account.
+   */
   async initiateLink(input: {
     userId: string;
-    sessionId: string;
+    accountId: string;
+    sessionId?: string;
     provider: BankLinkProvider;
   }): Promise<{ linkId: string; linkToken: string; provider: BankLinkProvider }> {
-    const session = await sessionsRepo.findById(input.sessionId);
-    if (!session || session.userId !== input.userId) {
-      throw new BankLinkError('session_not_found', 'Session not found', 404);
+    let corridor: string;
+    if (input.sessionId) {
+      corridor = await this.requireSessionCorridor(input.userId, input.accountId, input.sessionId);
+    } else {
+      await this.requireAccountLinkAccess(input.userId, input.accountId);
+      corridor = PROVIDER_CORRIDOR[input.provider];
     }
-    await accountService.requireActiveAccount(session.accountId);
 
     const adapter = getBankAggregatorAdapter(input.provider);
     const link = await bankLinksRepo.createPending({
       userId: input.userId,
-      accountId: session.accountId,
+      accountId: input.accountId,
       provider: input.provider,
     });
 
-    const tokenResult = await adapter.createLinkToken(input.userId, session.corridor);
+    const tokenResult = await adapter.createLinkToken(input.userId, corridor);
     return {
       linkId: link.id,
       linkToken: tokenResult.linkToken,
@@ -70,12 +88,14 @@ export class BankLinkService {
 
   async completeLink(input: {
     userId: string;
+    accountId: string;
+    sessionId?: string;
     linkId: string;
     publicToken: string;
-    accountId?: string;
+    providerAccountId?: string;
   }): Promise<UserBankLink> {
     const link = await bankLinksRepo.findById(input.linkId);
-    if (!link || link.userId !== input.userId) {
+    if (!link || link.userId !== input.userId || link.accountId !== input.accountId) {
       throw new BankLinkError('bank_link_not_found', 'Bank link not found', 404);
     }
 
@@ -83,10 +103,14 @@ export class BankLinkService {
       return link;
     }
 
+    if (!input.sessionId) {
+      await this.requireAccountLinkAccess(input.userId, link.accountId);
+    }
+
     const adapter = getBankAggregatorAdapter(link.provider);
     const exchange = await adapter.exchangePublicToken(input.publicToken);
     const account =
-      exchange.accounts.find((item) => item.id === input.accountId) ?? exchange.accounts[0];
+      exchange.accounts.find((item) => item.id === input.providerAccountId) ?? exchange.accounts[0];
 
     if (!account) {
       throw new BankLinkError('no_accounts', 'No bank accounts returned by provider', 422);
@@ -107,6 +131,7 @@ export class BankLinkService {
       resourceType: 'bank_link',
       resourceId: updated.id,
       changes: {
+        account_id: updated.accountId,
         provider: updated.provider,
         institution_name: updated.institutionName,
         masked_account_number: updated.maskedAccountNumber,
@@ -117,7 +142,8 @@ export class BankLinkService {
     return updated;
   }
 
-  async listLinkedAccounts(accountId: string): Promise<UserBankLink[]> {
+  async listLinkedAccounts(userId: string, accountId: string): Promise<UserBankLink[]> {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
     return bankLinksRepo.findByAccountId(accountId, BankLinkStatus.Linked);
   }
 
@@ -130,6 +156,25 @@ export class BankLinkService {
       throw new BankLinkError('token_missing', 'Bank link has no stored access token', 422);
     }
     return decryptToken(link.providerTokenEncrypted);
+  }
+
+  private async requireSessionCorridor(
+    userId: string,
+    accountId: string,
+    sessionId: string,
+  ): Promise<string> {
+    const session = await sessionsRepo.findById(sessionId);
+    if (!session || session.userId !== userId || session.accountId !== accountId) {
+      throw new BankLinkError('session_not_found', 'Session not found', 404);
+    }
+    await accountService.requireActiveAccount(session.accountId);
+    return session.corridor;
+  }
+
+  /** A payout bank can receive the account's money, so linking needs a money-moving role. */
+  private async requireAccountLinkAccess(userId: string, accountId: string): Promise<void> {
+    await accountService.requireAccess(userId, accountId, AccountAccessRole.Admin);
+    await accountService.requireActiveAccount(accountId);
   }
 
   private async advanceSessionsAfterBankLink(userId: string): Promise<void> {

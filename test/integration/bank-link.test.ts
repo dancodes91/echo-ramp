@@ -5,11 +5,14 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../../src/app.js';
 import { closePool, getPool } from '../../src/db/client.js';
 import { runMigrations } from '../../src/db/migrate.js';
+import { accountAccessRepo } from '../../src/db/repositories/accounts.repo.js';
 import { ordersRepo } from '../../src/db/repositories/orders.repo.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
+import { signPlatformToken } from '../../src/lib/jwt.js';
 import { sessionStateMachine } from '../../src/services/session-state-machine.service.js';
 import { walletService } from '../../src/services/wallet.service.js';
 import {
+  AccountAccessRole,
   ComplianceCheckpointStatus,
   OrderStatus,
   SessionDirection,
@@ -40,10 +43,51 @@ async function resetDatabase(): Promise<void> {
       sumsub_kyc_profiles,
       idempotency_keys,
       sessions,
+      account_access,
+      accounts,
       end_users,
       integrator_accounts
     CASCADE
   `);
+}
+
+async function createOnRampSession(integratorUserId: string) {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/server/sessions',
+    headers: {
+      'x-api-key': DEV_INTEGRATOR.apiKey,
+      'idempotency-key': randomUUID(),
+      'content-type': 'application/json',
+    },
+    payload: {
+      integrator_user_id: integratorUserId,
+      direction: 'on_ramp',
+      source_asset: 'USD',
+      target_asset: 'RLUSD',
+      amount: '100.00',
+      currency: 'USD',
+      corridor: 'US',
+    },
+  });
+  expect(response.statusCode).toBe(201);
+  return response.json() as { session_id: string };
+}
+
+/** Platform (Privy login) token for the session user's account — no ramp session attached. */
+async function platformTokenForSessionUser(sessionId: string) {
+  const row = (
+    await getPool().query<{ user_id: string; account_id: string; integrator_id: string }>(
+      'SELECT user_id, account_id, integrator_id FROM sessions WHERE id = $1',
+      [sessionId],
+    )
+  ).rows[0]!;
+  const token = await signPlatformToken({
+    userId: row.user_id,
+    integratorId: row.integrator_id,
+    accountId: row.account_id,
+  });
+  return { token, userId: row.user_id, accountId: row.account_id, integratorId: row.integrator_id };
 }
 
 beforeAll(async () => {
@@ -234,5 +278,88 @@ describe('bank linking and payout', () => {
       [sessionId],
     );
     expect(ledger.rows[0]?.metadata?.executed_by).toBe('user');
+  });
+
+  it('links a bank with a platform token that has no ramp session', async () => {
+    const { session_id: sessionId } = await createOnRampSession('cust_platform_bank');
+    const owner = await platformTokenForSessionUser(sessionId);
+
+    const initiateResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/client/bank/links',
+      headers: {
+        authorization: `Bearer ${owner.token}`,
+        'content-type': 'application/json',
+      },
+      payload: {},
+    });
+    expect(initiateResponse.statusCode).toBe(200);
+    const { link_id: linkId, link_token: linkToken, provider } = initiateResponse.json();
+    expect(linkToken).toContain('link-sandbox-stub');
+    expect(provider).toBe('plaid_us');
+
+    const completeResponse = await app.inject({
+      method: 'POST',
+      url: `/v1/client/bank/links/${linkId}/complete`,
+      headers: {
+        authorization: `Bearer ${owner.token}`,
+        'content-type': 'application/json',
+      },
+      payload: { public_token: 'public-sandbox-platform' },
+    });
+    expect(completeResponse.statusCode).toBe(200);
+    expect(completeResponse.json().status).toBe('linked');
+
+    const linkRow = await getPool().query('SELECT account_id FROM user_bank_links WHERE id = $1', [
+      linkId,
+    ]);
+    expect(linkRow.rows[0]?.account_id).toBe(owner.accountId);
+
+    const accountsResponse = await app.inject({
+      method: 'GET',
+      url: '/v1/client/bank/accounts',
+      headers: { authorization: `Bearer ${owner.token}` },
+    });
+    expect(accountsResponse.statusCode).toBe(200);
+    expect(accountsResponse.json().accounts).toHaveLength(1);
+  });
+
+  it('rejects bank linking for a platform viewer on the account', async () => {
+    const { session_id: ownerSessionId } = await createOnRampSession('cust_platform_owner');
+    const owner = await platformTokenForSessionUser(ownerSessionId);
+    const { session_id: viewerSessionId } = await createOnRampSession('cust_platform_viewer');
+    const viewerUserId = (await platformTokenForSessionUser(viewerSessionId)).userId;
+
+    await accountAccessRepo.grant({
+      accountId: owner.accountId,
+      userId: viewerUserId,
+      role: AccountAccessRole.Viewer,
+      grantedBy: owner.userId,
+    });
+    const viewerToken = await signPlatformToken({
+      userId: viewerUserId,
+      integratorId: owner.integratorId,
+      accountId: owner.accountId,
+    });
+
+    const initiateResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/client/bank/links',
+      headers: {
+        authorization: `Bearer ${viewerToken}`,
+        'content-type': 'application/json',
+      },
+      payload: {},
+    });
+    expect(initiateResponse.statusCode).toBe(403);
+    expect(initiateResponse.json().error_code).toBe('insufficient_account_role');
+
+    const listResponse = await app.inject({
+      method: 'GET',
+      url: '/v1/client/bank/accounts',
+      headers: { authorization: `Bearer ${viewerToken}` },
+    });
+    expect(listResponse.statusCode).toBe(200);
+    expect(listResponse.json().accounts).toHaveLength(0);
   });
 });
