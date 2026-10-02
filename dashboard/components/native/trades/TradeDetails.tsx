@@ -1,0 +1,91 @@
+'use client';
+
+import { Box, Stack, Switch, Typography } from '@mui/material';
+import type { ReactNode } from 'react';
+
+import { formatUsdFromCents, roleLabel, type TradeDocument, type TradeView } from '@/lib/trades/model';
+
+import { DocumentFolder } from './DocumentFolder';
+import { MilestoneRail } from './MilestoneRail';
+
+const sectionSx = {
+  p: 1.5,
+  borderRadius: '8px',
+  border: '1px solid',
+  borderColor: 'divider',
+  bgcolor: 'background.paper',
+} as const;
+
+export function TradeDetails({
+  view,
+  counterpartyName,
+  seeingOther,
+  onSeeingOther,
+  onSign,
+  onAddFiles,
+  onOpenDocument,
+  onDownload,
+  onRemove,
+}: {
+  view: TradeView;
+  counterpartyName: string;
+  seeingOther: boolean;
+  onSeeingOther: (value: boolean) => void;
+  onSign: (milestoneId: string) => void;
+  onAddFiles: (files: File[]) => void;
+  onOpenDocument: (document: TradeDocument) => void;
+  onDownload: (document: TradeDocument) => void;
+  onRemove: (documentId: string) => void;
+}) {
+  return (
+    <Stack spacing={1.5} sx={{ p: 1.5 }}>
+      <Box sx={sectionSx}>
+        <SectionTitle>About</SectionTitle>
+        <Field label="With" value={view.correspondentName} />
+        <Field label="Role" value={roleLabel(view.viewingAs)} />
+        <Field label="Amount" value={`USD ${formatUsdFromCents(view.amountCents)}`} />
+        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ pt: 0.75 }}>
+          <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>What they see</Typography>
+          <Switch
+            size="small"
+            checked={seeingOther}
+            onChange={(event) => onSeeingOther(event.target.checked)}
+            inputProps={{ 'aria-label': 'What the other party sees' }}
+          />
+        </Stack>
+        {view.preview ? (
+          <Typography sx={{ display: 'block', pt: 0.5, fontSize: '0.75rem', color: 'text.secondary' }}>
+            Showing what {counterpartyName} sees. Finance on this side stays here.
+          </Typography>
+        ) : null}
+      </Box>
+      <MilestoneRail view={view} onSign={onSign} />
+      <DocumentFolder
+        view={view}
+        onAdd={onAddFiles}
+        onOpen={onOpenDocument}
+        onDownload={onDownload}
+        onRemove={onRemove}
+      />
+    </Stack>
+  );
+}
+
+function SectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <Typography sx={{ mb: 1, fontSize: '0.8125rem', fontWeight: 600 }}>{children}</Typography>
+  );
+}
+
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={2} sx={{ py: 0.5 }}>
+      <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary', flexShrink: 0 }}>{label}</Typography>
+      <Typography
+        sx={{ fontSize: '0.8125rem', fontWeight: 500, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+      >
+        {value}
+      </Typography>
+    </Stack>
+  );
+}

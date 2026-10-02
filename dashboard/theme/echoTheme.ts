@@ -28,7 +28,6 @@ declare module '@mui/material/styles' {
   }
 }
 
-const FIELD_HEIGHT = 48;
 const BUTTON_HEIGHT = 40;
 const RADIUS = 8;
 
@@ -195,6 +194,29 @@ export function createEchoTheme(mode: PaletteMode): Theme {
             backgroundColor: palette.background.default,
             color: palette.text.primary,
           },
+          'html, body, *': {
+            scrollbarWidth: 'thin',
+            scrollbarColor: `${brand.accent} transparent`,
+          },
+          '*::-webkit-scrollbar': {
+            width: 8,
+            height: 8,
+          },
+          '*::-webkit-scrollbar-track, *::-webkit-scrollbar-corner': {
+            background: 'transparent',
+          },
+          '*::-webkit-scrollbar-thumb': {
+            backgroundColor: brand.accent,
+            borderRadius: 8,
+          },
+          '*::-webkit-scrollbar-thumb:hover': {
+            backgroundColor: brand.mist,
+          },
+          '*::-webkit-scrollbar-button': {
+            display: 'none',
+            width: 0,
+            height: 0,
+          },
         },
       },
       MuiButton: {
@@ -337,6 +359,44 @@ export function createEchoTheme(mode: PaletteMode): Theme {
           },
         },
       },
+      MuiSwitch: {
+        styleOverrides: {
+          root: {
+            '& .MuiSwitch-track': { opacity: 1 },
+          },
+          switchBase: ({ theme }) => ({
+            color: theme.palette.mode === 'dark' ? brand.muted : brand.inkSecondaryLight,
+            '&:hover': {
+              backgroundColor: alpha(theme.palette.primary.main, 0.08),
+            },
+            '&.Mui-checked': {
+              color: brand.white,
+              '&:hover': {
+                backgroundColor: alpha(theme.palette.primary.main, 0.16),
+              },
+              '& + .MuiSwitch-track': {
+                backgroundColor: theme.palette.primary.main,
+                opacity: 1,
+              },
+              '& .MuiSwitch-thumb': {
+                backgroundColor: brand.white,
+              },
+            },
+            '&.Mui-focusVisible': {
+              outline: `2px solid ${brand.mist}`,
+              outlineOffset: 2,
+            },
+          }),
+          thumb: {
+            boxShadow: 'none',
+          },
+          track: ({ theme }) => ({
+            borderRadius: 11,
+            backgroundColor: theme.palette.mode === 'dark' ? brand.surfaceHigher : '#C8C8D6',
+            opacity: 1,
+          }),
+        },
+      },
       MuiAlert: {
         defaultProps: { variant: 'standard' },
         styleOverrides: {
@@ -469,51 +529,90 @@ export function createEchoTheme(mode: PaletteMode): Theme {
           root: ({ theme }) => ({
             color: theme.palette.text.primary,
             borderRadius: RADIUS,
+            minHeight: 32,
+            fontSize: '0.875rem',
+            paddingTop: 6,
+            paddingBottom: 6,
           }),
         },
       },
-      MuiTextField: {
-        defaultProps: { variant: 'filled', size: 'medium', fullWidth: true },
+      MuiMenu: {
+        styleOverrides: {
+          paper: {
+            borderRadius: RADIUS,
+            marginTop: 4,
+          },
+          list: {
+            padding: 4,
+          },
+        },
       },
-      MuiFilledInput: {
+      MuiTextField: {
+        defaultProps: { variant: 'outlined', size: 'small', fullWidth: true },
+      },
+      MuiOutlinedInput: {
         styleOverrides: {
           root: ({ theme }) => ({
             borderRadius: RADIUS,
-            minHeight: FIELD_HEIGHT,
-            backgroundColor: theme.palette.background.paperElevation,
-            color: theme.palette.text.primary,
-            '&:before, &:after': { display: 'none' },
-            '&:hover': {
-              backgroundColor: theme.palette.background.paperElevationHigher,
-            },
+            backgroundColor: theme.palette.background.paper,
+            outline: 'none',
             '&.Mui-focused': {
-              backgroundColor: theme.palette.background.paperElevation,
-              outline: `2px solid ${brand.mist}`,
-              outlineOffset: 2,
-              boxShadow: 'none',
+              outline: 'none',
+            },
+            '& .MuiOutlinedInput-notchedOutline': {
+              borderColor: theme.palette.divider,
+            },
+            '& .MuiOutlinedInput-notchedOutline legend': {
+              fontWeight: 500,
+            },
+            '&:hover .MuiOutlinedInput-notchedOutline': {
+              borderColor: alpha(theme.palette.primary.main, 0.45),
+            },
+            '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+              borderWidth: 1,
+              borderColor: theme.palette.primary.main,
+            },
+            '& .MuiSelect-select': {
+              paddingRight: 32,
             },
           }),
           input: {
-            paddingTop: 18,
-            paddingBottom: 10,
-            paddingLeft: 16,
-            paddingRight: 16,
+            padding: '8px 12px',
+            fontSize: '0.875rem',
           },
+          inputSizeSmall: {
+            paddingTop: 8,
+            paddingBottom: 8,
+          },
+        },
+      },
+      MuiSelect: {
+        styleOverrides: {
+          select: {
+            minHeight: 'unset',
+            display: 'flex',
+            alignItems: 'center',
+          },
+          icon: ({ theme }) => ({
+            color: theme.palette.text.secondary,
+          }),
         },
       },
       MuiInputLabel: {
         styleOverrides: {
           root: {
             fontWeight: 500,
-            letterSpacing: '0.14em',
-            textTransform: 'uppercase',
+            letterSpacing: 0,
+            textTransform: 'none',
             color: brand.tertiary,
           },
-          filled: {
-            transform: 'translate(16px, 14px) scale(1)',
-            '&.MuiInputLabel-shrink': {
-              transform: 'translate(16px, 6px) scale(0.75)',
-            },
+        },
+      },
+      MuiFormHelperText: {
+        styleOverrides: {
+          root: {
+            marginLeft: 0,
+            fontSize: '0.75rem',
           },
         },
       },

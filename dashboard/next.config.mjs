@@ -25,7 +25,7 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'self'",
   "frame-ancestors 'none'",
   'child-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org',
-  `frame-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com ${widgetBase}`,
+  `frame-src blob: https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com ${widgetBase}`,
   [
     "connect-src 'self'",
     apiBase,

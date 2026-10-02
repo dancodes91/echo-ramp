@@ -1,12 +1,13 @@
 'use client';
 
 import { BottomNavigation, BottomNavigationAction, Paper } from '@mui/material';
-import { ArrowLeftRight, BadgeCheck, Home, Receipt, Wallet, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, BadgeCheck, Handshake, Home, Receipt, Wallet, type LucideIcon } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 
 const ITEMS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
   { href: '/platform/corridors', label: 'Pay', icon: ArrowLeftRight },
+  { href: '/platform/trades', label: 'Trades', icon: Handshake },
   { href: '/platform/activity', label: 'Activity', icon: Receipt },
   { href: '/platform/verification', label: 'Business', icon: BadgeCheck },
   { href: '/platform/crypto', label: 'Account', icon: Wallet },
@@ -41,7 +42,14 @@ export function NativeBottomNav() {
         onChange={(_, value: string) => {
           router.push(value);
         }}
-        sx={{ bgcolor: 'background.paper' }}
+        sx={{
+          bgcolor: 'background.paper',
+          '& .MuiBottomNavigationAction-root': { minWidth: 0, maxWidth: 88, px: 0.5 },
+          '& .MuiBottomNavigationAction-label': {
+            fontSize: '0.65rem',
+            '&.Mui-selected': { fontSize: '0.65rem' },
+          },
+        }}
       >
         {ITEMS.map((item) => {
           const Icon = item.icon;

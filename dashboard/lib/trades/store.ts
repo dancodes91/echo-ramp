@@ -1,0 +1,108 @@
+import { SAMPLE_DOCUMENT_IDS, SEED_TRADES } from './fixtures';
+import { deleteTradeFile, getTradeFile, putTradeFile } from './files';
+import { isTradeRecord, type TradeRecord } from './model';
+import { sampleBillOfLadingBlob, sampleInvoicePdfBytes } from './sample-files';
+
+const STORAGE_KEY = 'rheza.trade-review.v1';
+
+type StoredTrades = {
+  version: 1;
+  trades: TradeRecord[];
+};
+
+export function createId(): string {
+  return crypto.randomUUID();
+}
+
+export async function loadTrades(): Promise<TradeRecord[]> {
+  const stored = readStored();
+  let trades = stored ?? SEED_TRADES.map((trade) => structuredClone(trade));
+  try {
+    await ensureSampleFiles(trades);
+    if (!stored) {
+      trades = await stampSampleSizes(trades);
+      writeStored(trades);
+    }
+  } catch {
+    if (!stored) {
+      writeStored(trades);
+    }
+  }
+  return trades;
+}
+
+export function saveTrades(trades: TradeRecord[]): void {
+  writeStored(trades);
+}
+
+async function ensureSampleFiles(trades: TradeRecord[]): Promise<void> {
+  const present = new Set(trades.flatMap((trade) => trade.documents.map((document) => document.id)));
+  for (const id of SAMPLE_DOCUMENT_IDS) {
+    if (!present.has(id)) {
+      continue;
+    }
+    const existing = await getTradeFile(id);
+    if (existing) {
+      continue;
+    }
+    const blob = await sampleBlob(id);
+    await putTradeFile(id, blob);
+  }
+}
+
+async function stampSampleSizes(trades: TradeRecord[]): Promise<TradeRecord[]> {
+  const sizes = new Map<string, number>();
+  for (const id of SAMPLE_DOCUMENT_IDS) {
+    const blob = await getTradeFile(id);
+    if (blob) {
+      sizes.set(id, blob.size);
+    }
+  }
+  return trades.map((trade) => ({
+    ...trade,
+    documents: trade.documents.map((document) =>
+      sizes.has(document.id) ? { ...document, sizeBytes: sizes.get(document.id) ?? document.sizeBytes } : document,
+    ),
+  }));
+}
+
+async function sampleBlob(id: (typeof SAMPLE_DOCUMENT_IDS)[number]): Promise<Blob> {
+  if (id === 'doc-bol-cocoa') {
+    return sampleBillOfLadingBlob();
+  }
+  const title = id === 'doc-invoice-textiles' ? 'Invoice RH-24102' : 'Invoice RH-24091';
+  const bytes = sampleInvoicePdfBytes(title);
+  const copy = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(copy).set(bytes);
+  return new Blob([copy], { type: 'application/pdf' });
+}
+
+export async function removeStoredFile(id: string): Promise<void> {
+  await deleteTradeFile(id);
+}
+
+function readStored(): TradeRecord[] | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<StoredTrades>;
+    if (parsed.version !== 1 || !Array.isArray(parsed.trades)) {
+      return null;
+    }
+    const trades = parsed.trades.filter(isTradeRecord);
+    return trades.length > 0 ? trades : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(trades: TradeRecord[]): void {
+  const payload: StoredTrades = { version: 1, trades };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    throw new Error('This browser could not save the trade.');
+  }
+}

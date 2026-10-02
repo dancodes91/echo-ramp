@@ -22,6 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Home,
+  Handshake,
   LogOut,
   Moon,
   Plus,
@@ -45,6 +46,7 @@ function Glyph({ icon: Icon, size = 20 }: { icon: LucideIcon; size?: number }) {
 const NAV = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
   { href: '/platform/corridors', label: 'Payments', icon: ArrowLeftRight },
+  { href: '/platform/trades', label: 'Trades', icon: Handshake },
   { href: '/platform/activity', label: 'Activity', icon: Receipt },
   { href: '/platform/verification', label: 'Business', icon: BadgeCheck },
   { href: '/platform/crypto', label: 'Account', icon: Wallet },
