@@ -4,6 +4,7 @@ import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/ma
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
+import { FinanceHomeCard } from '@/components/native/finance/FinanceHomeCard';
 import { AccountSummaryCard } from '@/components/native/AccountSummaryCard';
 import { ActivityList } from '@/components/native/ActivityList';
 import { AccountBreakdown } from '@/components/native/HoldingsTable';
@@ -302,6 +303,8 @@ export default function PlatformHomePage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <FinanceHomeCard />
 
       <Card>
         <CardContent>
