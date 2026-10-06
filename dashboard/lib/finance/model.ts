@@ -88,7 +88,13 @@ export type FinanceView = {
 
 export type FinanceResult = { ok: true; book: FinanceBook } | { ok: false; error: string };
 
-export const SAMPLE_FEE_BPS = 180;
+/** Sample only. Before shipment is the higher risk, so it costs more. */
+export const SAMPLE_DRAW_FEE_BPS: Record<DealPhase, number> = {
+  pre_shipment: 360,
+  receivable: 180,
+};
+/** Sample only. Buyer invoices are a separate price from either draw. */
+export const SAMPLE_PAYABLE_FEE_BPS = 240;
 export const SAMPLE_ADVANCE_RATE_BPS = 8500;
 
 export const DEAL_STATUSES: readonly DealStatus[] = [
@@ -140,8 +146,18 @@ export function subtractCents(left: string, right: string): string {
   return result > 0n ? result.toString() : '0';
 }
 
-export function sampleFeeCents(amountCents: string): string {
-  return applyBps(amountCents, SAMPLE_FEE_BPS);
+export function formatSamplePercent(bps: number): string {
+  const padded = String(bps).padStart(3, '0');
+  const whole = padded.slice(0, -2).replace(/^0+(?=\d)/, '') || '0';
+  return `${whole}.${padded.slice(-2)}%`;
+}
+
+export function sampleFeeCents(amountCents: string, phase: DealPhase): string {
+  return applyBps(amountCents, SAMPLE_DRAW_FEE_BPS[phase]);
+}
+
+export function payableFeeCents(amountCents: string): string {
+  return applyBps(amountCents, SAMPLE_PAYABLE_FEE_BPS);
 }
 
 export function fundedCents(facility: Facility): string {
@@ -247,7 +263,7 @@ export function requestFacility(
     phase: input.phase,
     status: existing && existing.status !== 'closed' ? existing.status : 'proposed',
     advanceCents: input.advanceCents,
-    feeCents: sampleFeeCents(input.advanceCents),
+    feeCents: sampleFeeCents(input.advanceCents, input.phase),
     dueOn: input.dueOn,
     collectedCents: existing?.collectedCents ?? '0',
     updatedAt: input.now,
@@ -283,7 +299,7 @@ export function approvePayable(
     return { ok: false, error: 'Enter a due date.' };
   }
 
-  const feeCents = sampleFeeCents(input.invoiceCents);
+  const feeCents = payableFeeCents(input.invoiceCents);
   const nextDue = addCents(addCents(buyerInUseCents(book), input.invoiceCents), feeCents);
   if (compareCents(nextDue, book.buyerLimitCents) > 0) {
     return { ok: false, error: 'That invoice is above the buyer limit.' };

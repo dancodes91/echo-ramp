@@ -1,11 +1,11 @@
-import { sampleFeeCents, type Facility, type FinanceBook } from './model';
+import { payableFeeCents, sampleFeeCents, type Facility, type FinanceBook } from './model';
 
 function facility(
   input: Omit<Facility, 'feeCents' | 'collectedCents'> & { collectedCents?: string },
 ): Facility {
   return {
     ...input,
-    feeCents: sampleFeeCents(input.advanceCents),
+    feeCents: sampleFeeCents(input.advanceCents, input.phase),
     collectedCents: input.collectedCents ?? '0',
   };
 }
@@ -60,7 +60,7 @@ export const SEED_FINANCE_BOOK: FinanceBook = {
       supplierName: 'Cedar Textiles',
       reference: 'INV-441',
       invoiceCents: '5000000',
-      feeCents: sampleFeeCents('5000000'),
+      feeCents: payableFeeCents('5000000'),
       dueOn: '2026-12-01',
       status: 'approved',
       approvedAt: '2026-10-02T10:00:00.000Z',

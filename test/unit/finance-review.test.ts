@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { SEED_FINANCE_BOOK } from '../../dashboard/lib/finance/fixtures.ts';
 import {
   approvePayable,
+  payableFeeCents,
   projectFinanceView,
   requestFacility,
+  sampleFeeCents,
   type FinanceBook,
 } from '../../dashboard/lib/finance/model.ts';
 
@@ -91,6 +93,9 @@ describe('requestFacility', () => {
     expect(second.book.facilities[0]?.id).toBe('first');
     expect(second.book.facilities[0]?.advanceCents).toBe('12000');
     expect(second.book.facilities[0]?.phase).toBe('receivable');
+    expect(first.book.facilities[0]?.feeCents).toBe(sampleFeeCents('10000', 'pre_shipment'));
+    expect(second.book.facilities[0]?.feeCents).toBe(sampleFeeCents('12000', 'receivable'));
+    expect(sampleFeeCents('10000', 'pre_shipment')).not.toBe(sampleFeeCents('10000', 'receivable'));
   });
 
   it('does not add a facility when the buyer approves an invoice', () => {
@@ -109,5 +114,7 @@ describe('requestFacility', () => {
     expect(result.book.facilities).toEqual([]);
     expect(result.book.payables).toHaveLength(1);
     expect(projectFinanceView(result.book, 'buyer').payables[0]?.reference).toBe('INV-1');
+    expect(result.book.payables[0]?.feeCents).toBe(payableFeeCents('4000'));
+    expect(payableFeeCents('4000')).not.toBe(sampleFeeCents('4000', 'receivable'));
   });
 });

@@ -1,10 +1,10 @@
 import { SEED_FINANCE_BOOK } from './fixtures';
 import { isFinanceBook, type FinanceBook } from './model';
 
-const STORAGE_KEY = 'rheza.finance-review.v1';
+const STORAGE_KEY = 'rheza.finance-review.v2';
 
 type StoredBook = {
-  version: 1;
+  version: 2;
   book: FinanceBook;
 };
 
@@ -24,7 +24,7 @@ export function loadFinanceBook(): FinanceBook {
       return seed;
     }
     const parsed = JSON.parse(raw) as StoredBook;
-    if (parsed?.version === 1 && isFinanceBook(parsed.book)) {
+    if (parsed?.version === 2 && isFinanceBook(parsed.book)) {
       return parsed.book;
     }
   } catch {
@@ -39,6 +39,6 @@ export function writeFinanceBook(book: FinanceBook): void {
   if (typeof window === 'undefined') {
     return;
   }
-  const stored: StoredBook = { version: 1, book };
+  const stored: StoredBook = { version: 2, book };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
 }

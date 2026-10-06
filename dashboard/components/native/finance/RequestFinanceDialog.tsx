@@ -16,7 +16,17 @@ import { useState } from 'react';
 
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { formatDue } from '@/lib/finance/display';
-import { PHASE_LABEL, addCents, sampleFeeCents, type DealPhase, type LedgerView } from '@/lib/finance/model';
+import {
+  PHASE_LABEL,
+  SAMPLE_DRAW_FEE_BPS,
+  SAMPLE_PAYABLE_FEE_BPS,
+  addCents,
+  formatSamplePercent,
+  payableFeeCents,
+  sampleFeeCents,
+  type DealPhase,
+  type LedgerView,
+} from '@/lib/finance/model';
 import { formatUsdFromCents, parseUsdToCents } from '@/lib/trades/model';
 
 function defaultDue(): string {
@@ -50,7 +60,8 @@ export function RequestFinanceDialog({
   const [pending, setPending] = useState<{ cents: string; feeCents: string } | null>(null);
 
   const cents = parseUsdToCents(amount);
-  const feeCents = cents ? sampleFeeCents(cents) : null;
+  const feeBps = mode === 'supplier' ? SAMPLE_DRAW_FEE_BPS[phase] : SAMPLE_PAYABLE_FEE_BPS;
+  const feeCents = cents ? (mode === 'supplier' ? sampleFeeCents(cents, phase) : payableFeeCents(cents)) : null;
   const buyerName = ledgers.find((ledger) => ledger.id === ledgerId)?.buyerName ?? '';
 
   function resetAndClose() {
@@ -130,6 +141,7 @@ export function RequestFinanceDialog({
                   label="When"
                   value={phase}
                   onChange={(event) => setPhase(event.target.value as DealPhase)}
+                  helperText={`Sample fee ${formatSamplePercent(SAMPLE_DRAW_FEE_BPS[phase])}. Before shipment costs more.`}
                 >
                   <MenuItem value="pre_shipment">{PHASE_LABEL.pre_shipment}</MenuItem>
                   <MenuItem value="receivable">{PHASE_LABEL.receivable}</MenuItem>
@@ -155,7 +167,9 @@ export function RequestFinanceDialog({
               onChange={(event) => setAmount(event.target.value)}
               slotProps={{ input: { startAdornment: <InputAdornment position="start">USD</InputAdornment> } }}
               helperText={
-                feeCents ? `Sample fee USD ${formatUsdFromCents(feeCents)}` : 'Up to 2 decimal places.'
+                feeCents
+                  ? `Sample fee ${formatSamplePercent(feeBps)} · USD ${formatUsdFromCents(feeCents)}`
+                  : 'Up to 2 decimal places.'
               }
             />
             <TextField
