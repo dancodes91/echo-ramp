@@ -1,6 +1,6 @@
 import { SAMPLE_DOCUMENT_IDS, SEED_TRADES } from './fixtures';
 import { deleteTradeFile, getTradeFile, putTradeFile } from './files';
-import { isTradeRecord, type TradeRecord } from './model';
+import { isTradeRecord, withEscrowDefaults, type TradeRecord } from './model';
 import { sampleBillOfLadingBlob, sampleInvoicePdfBytes } from './sample-files';
 
 const STORAGE_KEY = 'rheza.trade-review.v1';
@@ -91,7 +91,7 @@ function readStored(): TradeRecord[] | null {
     if (parsed.version !== 1 || !Array.isArray(parsed.trades)) {
       return null;
     }
-    const trades = parsed.trades.filter(isTradeRecord);
+    const trades = parsed.trades.filter(isTradeRecord).map(withEscrowDefaults);
     return trades.length > 0 ? trades : null;
   } catch {
     return null;

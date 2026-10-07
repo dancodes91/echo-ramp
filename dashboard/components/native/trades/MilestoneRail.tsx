@@ -3,7 +3,7 @@
 import { Box, Button, Stack, Typography } from '@mui/material';
 
 import { formatWhen } from '@/lib/trades/display';
-import { authorDisplayName, type TradeView } from '@/lib/trades/model';
+import { authorDisplayName, formatUsdFromCents, type TradeView } from '@/lib/trades/model';
 
 export function MilestoneRail({
   view,
@@ -47,7 +47,17 @@ export function MilestoneRail({
             }}
           >
             <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
-              <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500 }}>{milestone.title}</Typography>
+              <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500, minWidth: 0 }}>{milestone.title}</Typography>
+              <Typography
+                sx={{
+                  fontSize: '0.75rem',
+                  color: 'text.secondary',
+                  flexShrink: 0,
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                USD {formatUsdFromCents(milestone.amountCents)}
+              </Typography>
               {yours ? (
                 <Typography sx={{ fontSize: '0.75rem', color: 'success.main', flexShrink: 0 }}>Signed</Typography>
               ) : (

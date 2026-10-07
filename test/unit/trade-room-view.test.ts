@@ -7,6 +7,9 @@ import {
   createTrade,
   formatUsdFromCents,
   guessDocumentKind,
+  markFunded,
+  markRefunded,
+  markReleased,
   parseUsdToCents,
   projectTradeView,
   requestBridge,
@@ -15,8 +18,12 @@ import {
   shareDocuments,
   sharedThreadText,
   signMilestone,
+  splitEvenCents,
+  sumCents,
   removeDocument,
   tradeListItem,
+  withEscrowDefaults,
+  type TradeRecord,
 } from '../../dashboard/lib/trades/model.ts';
 import { sampleInvoicePdfBytes } from '../../dashboard/lib/trades/sample-files.ts';
 
@@ -30,7 +37,10 @@ function blank() {
     amountCents: '100000',
     yourRole: 'importer',
     counterpartyName: 'Harbour',
-    milestones: [{ id: 'ms1', title: 'Order agreed' }],
+    reviewerName: 'Independent reviewer',
+    fundingDeadline: '2026-10-15',
+    performanceDeadline: '2026-12-01',
+    milestones: [{ id: 'ms1', title: 'Order agreed', amountCents: '100000' }],
     now: '2026-09-30T12:00:00.000Z',
   });
   if (!created.ok) {
@@ -91,6 +101,13 @@ describe('projectTradeView', () => {
     expect(tradeListItem(textiles).yourFinanceRequested).toBe(true);
     expect(tradeListItem(cocoa).yourFinanceRequested).toBe(true);
     expect(tradeListItem(cocoa).lastMessage).toBe('The importer signed Shipment booked.');
+    expect(sumCents(cocoa.milestones.map((milestone) => milestone.amountCents))).toBe(cocoa.amountCents);
+    const other = projectTradeView(cocoa, 'exporter');
+    expect(other.reviewerName).toBe('Mara Okonkwo');
+    expect(other.escrowStatus).toBe('awaiting_funds');
+    expect(other).not.toHaveProperty('bridge');
+    expect(other).not.toHaveProperty('factoring');
+    expect(JSON.stringify(other)).not.toMatch(/"tenorDays"/);
   });
 
   it('names the viewer as you and leaves stored messages unchanged', () => {
@@ -232,6 +249,106 @@ describe('trade actions', () => {
     expect(guessDocumentKind('Invoice-9.pdf')).toBe('invoice');
     expect(guessDocumentKind('Bill-of-lading.png')).toBe('bill_of_lading');
     expect(guessDocumentKind('notes.txt')).toBe('other');
+  });
+});
+
+describe('escrow fields', () => {
+  it('puts any remainder on the last milestone and rejects a split that does not add up', () => {
+    expect(splitEvenCents('100', 3)).toEqual(['33', '33', '34']);
+    const bad = createTrade({
+      id: 't2',
+      reference: 'RH-2',
+      goods: 'Cocoa',
+      amountCents: '100',
+      yourRole: 'importer',
+      counterpartyName: 'Harbour',
+      reviewerName: 'Independent reviewer',
+      fundingDeadline: '2026-10-15',
+      performanceDeadline: '2026-12-01',
+      milestones: [
+        { id: 'a', title: 'One', amountCents: '40' },
+        { id: 'b', title: 'Two', amountCents: '40' },
+      ],
+      now: '2026-09-30T12:00:00.000Z',
+    });
+    expect(bad.ok).toBe(false);
+    const good = createTrade({
+      id: 't3',
+      reference: 'RH-3',
+      goods: 'Cocoa',
+      amountCents: '100',
+      yourRole: 'importer',
+      counterpartyName: 'Harbour',
+      reviewerName: 'Independent reviewer',
+      fundingDeadline: '2026-10-15',
+      performanceDeadline: '2026-12-01',
+      milestones: [
+        { id: 'a', title: 'One', amountCents: '33' },
+        { id: 'b', title: 'Two', amountCents: '33' },
+        { id: 'c', title: 'Three', amountCents: '34' },
+      ],
+      now: '2026-09-30T12:00:00.000Z',
+    });
+    expect(good.ok).toBe(true);
+    if (good.ok) {
+      expect(sumCents(good.record.milestones.map((milestone) => milestone.amountCents))).toBe('100');
+    }
+  });
+
+  it('releases only after the escrow is funded and every milestone is signed', () => {
+    const record = blank();
+    expect(markFunded(record, 'exporter').ok).toBe(false);
+    expect(markReleased(record).ok).toBe(false);
+    const funded = markFunded(record, 'importer');
+    expect(funded.ok).toBe(true);
+    if (!funded.ok) {
+      return;
+    }
+    expect(markReleased(funded.record).ok).toBe(false);
+    const importerSigned = signMilestone(funded.record, 'importer', 'ms1', 's1', '2026-09-30T13:00:00.000Z');
+    expect(importerSigned.ok).toBe(true);
+    if (!importerSigned.ok) {
+      return;
+    }
+    expect(markReleased(importerSigned.record).ok).toBe(false);
+    const bothSigned = signMilestone(importerSigned.record, 'exporter', 'ms1', 's2', '2026-09-30T13:01:00.000Z');
+    expect(bothSigned.ok).toBe(true);
+    if (!bothSigned.ok) {
+      return;
+    }
+    const released = markReleased(bothSigned.record);
+    expect(released.ok).toBe(true);
+    if (!released.ok) {
+      return;
+    }
+    expect(released.record.escrowStatus).toBe('released');
+    expect(markRefunded(released.record).ok).toBe(false);
+    const refunded = markRefunded(funded.record);
+    expect(refunded.ok).toBe(true);
+    if (refunded.ok) {
+      expect(refunded.record.escrowStatus).toBe('refunded');
+      expect(markReleased(refunded.record).ok).toBe(false);
+    }
+  });
+
+  it('fills reviewer, status, deadlines, and an even split on an older saved trade', () => {
+    const saved = structuredClone(blank()) as TradeRecord;
+    delete (saved as Partial<TradeRecord>).reviewerName;
+    delete (saved as Partial<TradeRecord>).fundingDeadline;
+    delete (saved as Partial<TradeRecord>).performanceDeadline;
+    delete (saved as Partial<TradeRecord>).escrowStatus;
+    saved.messages = [{ id: 'keep', kind: 'text', author: 'importer', body: 'Still here', at: '2026-09-30T12:01:00.000Z' }];
+    for (const milestone of saved.milestones) {
+      delete (milestone as { amountCents?: string }).amountCents;
+    }
+    const filled = withEscrowDefaults(saved);
+    expect(filled.reviewerName).toBe('Independent reviewer');
+    expect(filled.fundingDeadline).toBe('');
+    expect(filled.performanceDeadline).toBe('');
+    expect(filled.escrowStatus).toBe('awaiting_funds');
+    expect(filled.milestones[0]?.amountCents).toBe('100000');
+    expect(filled.messages).toEqual(saved.messages);
+    expect(projectTradeView(filled, 'exporter')).not.toHaveProperty('bridge');
   });
 });
 

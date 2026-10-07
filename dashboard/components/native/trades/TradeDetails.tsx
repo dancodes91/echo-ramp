@@ -1,9 +1,10 @@
 'use client';
 
-import { Box, Stack, Switch, Typography } from '@mui/material';
+import { Box, Button, Stack, Switch, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 
-import { formatUsdFromCents, roleLabel, type TradeDocument, type TradeView } from '@/lib/trades/model';
+import { formatDeadline } from '@/lib/trades/display';
+import { ESCROW_STATUS_LABEL, formatUsdFromCents, roleLabel, type TradeDocument, type TradeView } from '@/lib/trades/model';
 
 import { DocumentFolder } from './DocumentFolder';
 import { MilestoneRail } from './MilestoneRail';
@@ -22,6 +23,9 @@ export function TradeDetails({
   seeingOther,
   onSeeingOther,
   onSign,
+  onMarkFunded,
+  onMarkReleased,
+  onRecordRefund,
   onAddFiles,
   onOpenDocument,
   onDownload,
@@ -32,18 +36,51 @@ export function TradeDetails({
   seeingOther: boolean;
   onSeeingOther: (value: boolean) => void;
   onSign: (milestoneId: string) => void;
+  onMarkFunded: () => void;
+  onMarkReleased: () => void;
+  onRecordRefund: () => void;
   onAddFiles: (files: File[]) => void;
   onOpenDocument: (document: TradeDocument) => void;
   onDownload: (document: TradeDocument) => void;
   onRemove: (documentId: string) => void;
 }) {
+  const everyMilestoneSigned = view.milestones.every(
+    (milestone) => milestone.importerSignedAt && milestone.exporterSignedAt,
+  );
+  const canFund = view.viewingAs === 'importer' && view.escrowStatus === 'awaiting_funds';
+  const canRelease = view.escrowStatus === 'funded' && everyMilestoneSigned;
+  const canRefund = view.escrowStatus === 'awaiting_funds' || view.escrowStatus === 'funded';
+
   return (
     <Stack spacing={1.5} sx={{ p: 1.5 }}>
       <Box sx={sectionSx}>
         <SectionTitle>About</SectionTitle>
         <Field label="With" value={view.correspondentName} />
         <Field label="Role" value={roleLabel(view.viewingAs)} />
+        <Field label="Reviewer" value={view.reviewerName} />
+        <Field label="Status" value={ESCROW_STATUS_LABEL[view.escrowStatus]} />
+        <Field label="Funding date" value={formatDeadline(view.fundingDeadline)} />
+        <Field label="Performance date" value={formatDeadline(view.performanceDeadline)} />
         <Field label="Amount" value={`USD ${formatUsdFromCents(view.amountCents)}`} />
+        {canFund || canRelease || canRefund ? (
+          <Stack direction="row" flexWrap="wrap" gap={1} sx={{ pt: 1 }}>
+            {canFund ? (
+              <Button size="small" variant="contained" onClick={onMarkFunded}>
+                Mark funded
+              </Button>
+            ) : null}
+            {canRelease ? (
+              <Button size="small" variant="contained" onClick={onMarkReleased}>
+                Mark released
+              </Button>
+            ) : null}
+            {canRefund ? (
+              <Button size="small" variant="outlined" onClick={onRecordRefund}>
+                Record a refund
+              </Button>
+            ) : null}
+          </Stack>
+        ) : null}
         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ pt: 0.75 }}>
           <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>What they see</Typography>
           <Switch

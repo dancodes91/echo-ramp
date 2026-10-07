@@ -5,6 +5,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getTradeFile, putTradeFile } from './files';
 import {
   createTrade,
+  markFunded,
+  markRefunded,
+  markReleased,
   MAX_DOCUMENT_BYTES,
   removeDocument,
   requestBridge,
@@ -75,7 +78,10 @@ export function useTradeStore() {
       amountCents: string;
       yourRole: TradeRole;
       counterpartyName: string;
-      milestoneTitles: string[];
+      reviewerName: string;
+      fundingDeadline: string;
+      performanceDeadline: string;
+      milestones: { title: string; amountCents: string }[];
     }): string | null => {
       const result = createTrade({
         id: createId(),
@@ -84,7 +90,14 @@ export function useTradeStore() {
         amountCents: input.amountCents,
         yourRole: input.yourRole,
         counterpartyName: input.counterpartyName,
-        milestones: input.milestoneTitles.map((title) => ({ id: createId(), title })),
+        reviewerName: input.reviewerName,
+        fundingDeadline: input.fundingDeadline,
+        performanceDeadline: input.performanceDeadline,
+        milestones: input.milestones.map((milestone) => ({
+          id: createId(),
+          title: milestone.title,
+          amountCents: milestone.amountCents,
+        })),
         now: new Date().toISOString(),
       });
       if (!result.ok) {
@@ -251,6 +264,39 @@ export function useTradeStore() {
     [commit],
   );
 
+  const recordEscrow = useCallback(
+    (tradeId: string, apply: (record: TradeRecord) => TradeResult) => {
+      const record = tradesRef.current.find((trade) => trade.id === tradeId);
+      if (!record) {
+        setError('This trade is not in this browser.');
+        return;
+      }
+      replace(tradeId, apply(record));
+    },
+    [replace],
+  );
+
+  const recordFunded = useCallback(
+    (tradeId: string, role: TradeRole) => {
+      recordEscrow(tradeId, (record) => markFunded(record, role));
+    },
+    [recordEscrow],
+  );
+
+  const recordReleased = useCallback(
+    (tradeId: string) => {
+      recordEscrow(tradeId, (record) => markReleased(record));
+    },
+    [recordEscrow],
+  );
+
+  const recordRefunded = useCallback(
+    (tradeId: string) => {
+      recordEscrow(tradeId, (record) => markRefunded(record));
+    },
+    [recordEscrow],
+  );
+
   return {
     trades,
     error,
@@ -260,6 +306,9 @@ export function useTradeStore() {
     shareFiles,
     removeFile,
     sign,
+    recordFunded,
+    recordReleased,
+    recordRefunded,
     requestImporterBridge,
     requestExporterFactoring,
     getFile: getTradeFile,

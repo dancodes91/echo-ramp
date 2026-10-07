@@ -17,7 +17,43 @@ import {
 import { Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import { DEFAULT_MILESTONES, parseUsdToCents, type TradeRole } from '@/lib/trades/model';
+import {
+  DEFAULT_MILESTONES,
+  formatUsdFromCents,
+  parseUsdToCents,
+  splitEvenCents,
+  sumCents,
+  type TradeRole,
+} from '@/lib/trades/model';
+
+type MilestoneRow = {
+  title: string;
+  amount: string;
+};
+
+function fieldFromCents(cents: string): string {
+  return formatUsdFromCents(cents).replace(/,/g, '');
+}
+
+function localDay(offsetDays: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function withSplit(rows: MilestoneRow[], total: string): MilestoneRow[] {
+  const cents = parseUsdToCents(total);
+  if (!cents || rows.length === 0) {
+    return rows.map((row) => ({ ...row, amount: '' }));
+  }
+  const split = splitEvenCents(cents, rows.length);
+  return rows.map((row, index) => ({
+    ...row,
+    amount: fieldFromCents(split[index] ?? '0'),
+  }));
+}
 
 export function StartTradeDialog({
   open,
@@ -32,7 +68,10 @@ export function StartTradeDialog({
     amountCents: string;
     yourRole: TradeRole;
     counterpartyName: string;
-    milestoneTitles: string[];
+    reviewerName: string;
+    fundingDeadline: string;
+    performanceDeadline: string;
+    milestones: { title: string; amountCents: string }[];
   }) => string | null;
 }) {
   const [role, setRole] = useState<TradeRole>('importer');
@@ -40,7 +79,10 @@ export function StartTradeDialog({
   const [reference, setReference] = useState('');
   const [goods, setGoods] = useState('');
   const [amount, setAmount] = useState('');
-  const [titles, setTitles] = useState<string[]>([...DEFAULT_MILESTONES]);
+  const [reviewer, setReviewer] = useState('');
+  const [fundingDate, setFundingDate] = useState('');
+  const [performanceDate, setPerformanceDate] = useState('');
+  const [rows, setRows] = useState<MilestoneRow[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -52,7 +94,10 @@ export function StartTradeDialog({
     setReference('');
     setGoods('');
     setAmount('');
-    setTitles([...DEFAULT_MILESTONES]);
+    setReviewer('');
+    setFundingDate(localDay(14));
+    setPerformanceDate(localDay(60));
+    setRows(DEFAULT_MILESTONES.map((title) => ({ title, amount: '' })));
     setError(null);
   }, [open]);
 
@@ -74,8 +119,26 @@ export function StartTradeDialog({
       setError('Enter an amount in USD, with up to 2 decimal places.');
       return;
     }
-    if (titles.every((title) => title.trim() === '')) {
-      setError('Add at least one milestone.');
+    if (!reviewer.trim()) {
+      setError('Enter the reviewer.');
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fundingDate) || !/^\d{4}-\d{2}-\d{2}$/.test(performanceDate)) {
+      setError('Enter the funding date and the performance date.');
+      return;
+    }
+    const milestones = rows
+      .map((row) => ({
+        title: row.title,
+        amountCents: parseUsdToCents(row.amount),
+      }))
+      .filter((row) => row.title.trim() !== '');
+    if (milestones.length === 0 || milestones.some((row) => !row.amountCents)) {
+      setError('Enter a title and an amount for each milestone.');
+      return;
+    }
+    if (sumCents(milestones.map((row) => row.amountCents ?? '0')) !== cents) {
+      setError('Milestone amounts must add up to the trade amount.');
       return;
     }
     const id = onStart({
@@ -84,10 +147,18 @@ export function StartTradeDialog({
       amountCents: cents,
       yourRole: role,
       counterpartyName: counterparty,
-      milestoneTitles: titles,
+      reviewerName: reviewer,
+      fundingDeadline: fundingDate,
+      performanceDeadline: performanceDate,
+      milestones: milestones.map((row) => ({
+        title: row.title,
+        amountCents: row.amountCents ?? '',
+      })),
     });
     if (id) {
       onClose();
+    } else {
+      setError('Could not start the trade.');
     }
   };
 
@@ -97,8 +168,8 @@ export function StartTradeDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography color="text.secondary">
-            You open an escrow with the other party. The milestones are fixed once the trade starts.
-            Nothing is paid from this screen.
+            You open an escrow with the other party. The importer funds it, and the exporter is paid. The milestones
+            are fixed once the trade starts. Nothing is paid from this screen.
           </Typography>
           <ToggleButtonGroup
             exclusive
@@ -126,42 +197,89 @@ export function StartTradeDialog({
             onChange={(event) => setReference(event.target.value)}
             fullWidth
           />
-          <TextField
-            label="Goods"
-            value={goods}
-            onChange={(event) => setGoods(event.target.value)}
-            fullWidth
-          />
+          <TextField label="Goods" value={goods} onChange={(event) => setGoods(event.target.value)} fullWidth />
           <TextField
             label="Amount"
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(event) => {
+              const next = event.target.value;
+              setAmount(next);
+              setRows((current) => withSplit(current, next));
+            }}
             fullWidth
             slotProps={{
               input: {
                 startAdornment: <InputAdornment position="start">USD</InputAdornment>,
               },
             }}
-            helperText="Up to 2 decimal places."
+            helperText="Up to 2 decimal places. Milestone amounts follow this total."
           />
+          <TextField
+            label="Reviewer"
+            value={reviewer}
+            onChange={(event) => setReviewer(event.target.value)}
+            fullWidth
+            helperText="Named on the trade. They do not sign in here."
+          />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField
+              label="Funding date"
+              type="date"
+              value={fundingDate}
+              onChange={(event) => setFundingDate(event.target.value)}
+              fullWidth
+              slotProps={{ inputLabel: { shrink: true } }}
+            />
+            <TextField
+              label="Performance date"
+              type="date"
+              value={performanceDate}
+              onChange={(event) => setPerformanceDate(event.target.value)}
+              fullWidth
+              slotProps={{ inputLabel: { shrink: true } }}
+            />
+          </Stack>
           <Stack spacing={1}>
             <Typography sx={{ fontWeight: 700 }}>Milestones</Typography>
-            {titles.map((title, index) => (
+            {rows.map((row, index) => (
               <Stack key={index} direction="row" spacing={1} alignItems="center">
                 <TextField
-                  value={title}
+                  value={row.title}
                   onChange={(event) => {
-                    const next = [...titles];
-                    next[index] = event.target.value;
-                    setTitles(next);
+                    const next = [...rows];
+                    const current = next[index];
+                    if (!current) {
+                      return;
+                    }
+                    next[index] = { ...current, title: event.target.value };
+                    setRows(next);
                   }}
                   fullWidth
                   aria-label={`Milestone ${index + 1}`}
                 />
+                <TextField
+                  value={row.amount}
+                  onChange={(event) => {
+                    const next = [...rows];
+                    const current = next[index];
+                    if (!current) {
+                      return;
+                    }
+                    next[index] = { ...current, amount: event.target.value };
+                    setRows(next);
+                  }}
+                  sx={{ width: 140, flexShrink: 0 }}
+                  aria-label={`Milestone ${index + 1} amount`}
+                  slotProps={{
+                    input: {
+                      startAdornment: <InputAdornment position="start">USD</InputAdornment>,
+                    },
+                  }}
+                />
                 <IconButton
                   aria-label="Remove milestone"
-                  onClick={() => setTitles(titles.filter((_, item) => item !== index))}
-                  disabled={titles.length === 1}
+                  onClick={() => setRows(withSplit(rows.filter((_, item) => item !== index), amount))}
+                  disabled={rows.length === 1}
                 >
                   <Trash2 size={18} strokeWidth={1.5} />
                 </IconButton>
@@ -169,7 +287,7 @@ export function StartTradeDialog({
             ))}
             <Button
               variant="text"
-              onClick={() => setTitles([...titles, ''])}
+              onClick={() => setRows(withSplit([...rows, { title: '', amount: '' }], amount))}
               sx={{ alignSelf: 'flex-start' }}
             >
               Add milestone

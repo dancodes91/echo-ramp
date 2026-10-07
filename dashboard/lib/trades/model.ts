@@ -20,9 +20,12 @@ export type DocumentKind =
 
 export type TenorDays = 30 | 60 | 90;
 
+export type EscrowStatus = 'awaiting_funds' | 'funded' | 'released' | 'refunded';
+
 export type Milestone = {
   id: string;
   title: string;
+  amountCents: string;
   importerSignedAt: string | null;
   exporterSignedAt: string | null;
 };
@@ -82,6 +85,10 @@ export type TradeRecord = {
   amountCents: string;
   yourRole: TradeRole;
   counterpartyName: string;
+  reviewerName: string;
+  fundingDeadline: string;
+  performanceDeadline: string;
+  escrowStatus: EscrowStatus;
   milestones: Milestone[];
   messages: ChatMessage[];
   documents: TradeDocument[];
@@ -104,6 +111,10 @@ export type TradeView = {
   preview: boolean;
   counterpartyName: string;
   correspondentName: string;
+  reviewerName: string;
+  fundingDeadline: string;
+  performanceDeadline: string;
+  escrowStatus: EscrowStatus;
   milestones: Milestone[];
   messages: ChatMessage[];
   documents: TradeDocument[];
@@ -135,6 +146,15 @@ export type IncomingFile = {
   mediaType: string;
   sizeBytes: number;
 };
+
+export const ESCROW_STATUS_LABEL: Record<EscrowStatus, string> = {
+  awaiting_funds: 'Awaiting funds',
+  funded: 'Funded',
+  released: 'Released',
+  refunded: 'Refunded',
+};
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const DEFAULT_MILESTONES = [
   'Order agreed',
@@ -293,6 +313,10 @@ export function projectTradeView(record: TradeRecord, role: TradeRole): TradeVie
     preview: role !== record.yourRole,
     counterpartyName: record.counterpartyName,
     correspondentName: correspondentName(record, role),
+    reviewerName: record.reviewerName,
+    fundingDeadline: record.fundingDeadline,
+    performanceDeadline: record.performanceDeadline,
+    escrowStatus: record.escrowStatus,
     milestones: record.milestones.map((milestone) => ({ ...milestone })),
     messages: record.messages.map((message) => ({ ...message })),
     documents: record.documents.map((document) => ({ ...document })),
@@ -350,6 +374,47 @@ export function isTradeRecord(value: unknown): value is TradeRecord {
   );
 }
 
+export function splitEvenCents(totalCents: string, count: number): string[] {
+  if (count <= 0 || !CENTS.test(totalCents)) {
+    return [];
+  }
+  const total = BigInt(totalCents);
+  const share = total / BigInt(count);
+  const remainder = total % BigInt(count);
+  return Array.from({ length: count }, (_, index) => {
+    const extra = index === count - 1 ? remainder : 0n;
+    return (share + extra).toString();
+  });
+}
+
+export function sumCents(values: readonly string[]): string {
+  return values.reduce((sum, value) => (BigInt(sum) + BigInt(value)).toString(), '0');
+}
+
+export function allMilestonesSigned(record: TradeRecord): boolean {
+  return (
+    record.milestones.length > 0 &&
+    record.milestones.every((milestone) => milestone.importerSignedAt && milestone.exporterSignedAt)
+  );
+}
+
+/** Fills escrow fields on a trade saved before those fields existed. */
+export function withEscrowDefaults(record: TradeRecord): TradeRecord {
+  const missingAmount = record.milestones.some((milestone) => !CENTS.test(milestone.amountCents ?? ''));
+  const split = missingAmount ? splitEvenCents(record.amountCents, record.milestones.length) : [];
+  return {
+    ...record,
+    reviewerName: record.reviewerName?.trim() || 'Independent reviewer',
+    fundingDeadline: record.fundingDeadline ?? '',
+    performanceDeadline: record.performanceDeadline ?? '',
+    escrowStatus: record.escrowStatus ?? 'awaiting_funds',
+    milestones: record.milestones.map((milestone, index) => ({
+      ...milestone,
+      amountCents: CENTS.test(milestone.amountCents ?? '') ? milestone.amountCents : (split[index] ?? '0'),
+    })),
+  };
+}
+
 export function createTrade(input: {
   id: string;
   reference: string;
@@ -357,7 +422,10 @@ export function createTrade(input: {
   amountCents: string;
   yourRole: TradeRole;
   counterpartyName: string;
-  milestones: { id: string; title: string }[];
+  reviewerName: string;
+  fundingDeadline: string;
+  performanceDeadline: string;
+  milestones: { id: string; title: string; amountCents: string }[];
   now: string;
 }): TradeResult {
   const reference = input.reference.trim();
@@ -375,8 +443,19 @@ export function createTrade(input: {
   if (!CENTS.test(input.amountCents)) {
     return { ok: false, error: 'Enter an amount in USD, with up to 2 decimal places.' };
   }
+  const reviewerName = input.reviewerName.trim();
+  if (!reviewerName || reviewerName.length > 80) {
+    return { ok: false, error: 'Enter the reviewer.' };
+  }
+  if (!DAY.test(input.fundingDeadline) || !DAY.test(input.performanceDeadline)) {
+    return { ok: false, error: 'Enter the funding date and the performance date.' };
+  }
   const milestones = input.milestones
-    .map((milestone) => ({ id: milestone.id, title: milestone.title.trim() }))
+    .map((milestone) => ({
+      id: milestone.id,
+      title: milestone.title.trim(),
+      amountCents: milestone.amountCents,
+    }))
     .filter((milestone) => milestone.title.length > 0)
     .map((milestone) => ({
       ...milestone,
@@ -387,16 +466,31 @@ export function createTrade(input: {
   if (milestones.length === 0) {
     return { ok: false, error: 'Add at least one milestone.' };
   }
+  if (milestones.some((milestone) => !CENTS.test(milestone.amountCents) || BigInt(milestone.amountCents) === 0n)) {
+    return { ok: false, error: 'Enter an amount for each milestone.' };
+  }
+  const amountCents = input.amountCents.replace(/^0+(?=\d)/, '');
+  const normalizedMilestones = milestones.map((milestone) => ({
+    ...milestone,
+    amountCents: BigInt(milestone.amountCents).toString(),
+  }));
+  if (sumCents(normalizedMilestones.map((milestone) => milestone.amountCents)) !== amountCents) {
+    return { ok: false, error: 'Milestone amounts must add up to the trade amount.' };
+  }
   return {
     ok: true,
     record: {
       id: input.id,
       reference,
       goods,
-      amountCents: input.amountCents,
+      amountCents,
       yourRole: input.yourRole,
       counterpartyName,
-      milestones,
+      reviewerName,
+      fundingDeadline: input.fundingDeadline,
+      performanceDeadline: input.performanceDeadline,
+      escrowStatus: 'awaiting_funds',
+      milestones: normalizedMilestones,
       messages: [],
       documents: [],
       bridge: null,
@@ -537,6 +631,33 @@ export function signMilestone(
       },
     ),
   };
+}
+
+export function markFunded(record: TradeRecord, role: TradeRole): TradeResult {
+  if (role !== 'importer') {
+    return { ok: false, error: 'The importer records that the escrow is funded.' };
+  }
+  if (record.escrowStatus !== 'awaiting_funds') {
+    return { ok: false, error: 'This escrow is no longer awaiting funds.' };
+  }
+  return { ok: true, record: { ...record, escrowStatus: 'funded' } };
+}
+
+export function markReleased(record: TradeRecord): TradeResult {
+  if (record.escrowStatus !== 'funded') {
+    return { ok: false, error: 'Release is recorded after the escrow is funded.' };
+  }
+  if (!allMilestonesSigned(record)) {
+    return { ok: false, error: 'Both parties sign every milestone before release.' };
+  }
+  return { ok: true, record: { ...record, escrowStatus: 'released' } };
+}
+
+export function markRefunded(record: TradeRecord): TradeResult {
+  if (record.escrowStatus === 'released' || record.escrowStatus === 'refunded') {
+    return { ok: false, error: 'This escrow is already closed.' };
+  }
+  return { ok: true, record: { ...record, escrowStatus: 'refunded' } };
 }
 
 export function requestBridge(

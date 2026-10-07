@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 
 import { PageSkeleton } from '@/components/system/QueryState';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
-import { otherRole, projectTradeView, type TradeDocument } from '@/lib/trades/model';
+import { otherRole, formatUsdFromCents, projectTradeView, type TradeDocument } from '@/lib/trades/model';
 import { useTradeStore } from '@/lib/trades/use-trades';
 
 import { DocumentPreviewDialog } from './DocumentPreviewDialog';
@@ -25,12 +25,14 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
   const [filing, setFiling] = useState(false);
   const [preview, setPreview] = useState<TradeDocument | null>(null);
   const [signId, setSignId] = useState<string | null>(null);
+  const [refundOpen, setRefundOpen] = useState(false);
 
   useEffect(() => {
     setSeeingOther(false);
     setFinanceOpen(false);
     setDetailsOpen(false);
     setSignId(null);
+    setRefundOpen(false);
   }, [tradeId]);
 
   if (store.trades == null) {
@@ -77,6 +79,9 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
       seeingOther={seeingOther}
       onSeeingOther={setSeeingOther}
       onSign={setSignId}
+      onMarkFunded={() => store.recordFunded(record.id, viewingAs)}
+      onMarkReleased={() => store.recordReleased(record.id)}
+      onRecordRefund={() => setRefundOpen(true)}
       onAddFiles={(files) => {
         store.clearError();
         setPendingFiles(files);
@@ -249,6 +254,21 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
             store.sign(record.id, viewingAs, signing.id);
           }
           setSignId(null);
+        }}
+      />
+      <ConfirmMoneyDialog
+        open={refundOpen}
+        title="Record a refund"
+        description="This records the escrow as refunded on this screen. It does not move money, and it cannot be released afterwards."
+        confirmLabel="Record refund"
+        rows={[
+          { label: 'Trade', value: view.reference },
+          { label: 'Amount', value: `USD ${formatUsdFromCents(view.amountCents)}` },
+        ]}
+        onClose={() => setRefundOpen(false)}
+        onConfirm={() => {
+          store.recordRefunded(record.id);
+          setRefundOpen(false);
         }}
       />
     </Box>
