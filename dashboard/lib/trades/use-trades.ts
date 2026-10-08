@@ -4,18 +4,36 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getTradeFile, putTradeFile } from './files';
 import {
+  assignEarlyPayment,
+  attachEvidence,
   createTrade,
-  markFunded,
-  markRefunded,
-  markReleased,
-  MAX_DOCUMENT_BYTES,
+  fundingDatePassed,
+  noteBookFunding,
+  passDisputeCap,
+  passDisputeWindow,
+  performanceDatePassed,
+  proposeAgreement,
+  raiseDispute,
+  recordFunding,
+  recordReviewerFee,
+  recordRuling,
+  releaseMilestone,
   removeDocument,
   requestBridge,
   requestFactoring,
   sendText,
   shareDocuments,
-  signMilestone,
+  signAgreement,
+  signTerms,
+  MAX_DOCUMENT_BYTES,
+  type DisputeWindowDays,
   type DocumentKind,
+  type EvidenceKind,
+  type FeeBearer,
+  type FundingSource,
+  type PendingAgreement,
+  type ReviewerKind,
+  type RulingKind,
   type TenorDays,
   type TradeRecord,
   type TradeResult,
@@ -79,9 +97,11 @@ export function useTradeStore() {
       yourRole: TradeRole;
       counterpartyName: string;
       reviewerName: string;
+      reviewerKind: ReviewerKind;
+      feeBearer: FeeBearer;
       fundingDeadline: string;
       performanceDeadline: string;
-      milestones: { title: string; amountCents: string }[];
+      milestones: { title: string; amountCents: string; evidenceKind: EvidenceKind; disputeWindowDays: DisputeWindowDays }[];
     }): string | null => {
       const result = createTrade({
         id: createId(),
@@ -91,12 +111,16 @@ export function useTradeStore() {
         yourRole: input.yourRole,
         counterpartyName: input.counterpartyName,
         reviewerName: input.reviewerName,
+        reviewerKind: input.reviewerKind,
+        feeBearer: input.feeBearer,
         fundingDeadline: input.fundingDeadline,
         performanceDeadline: input.performanceDeadline,
         milestones: input.milestones.map((milestone) => ({
           id: createId(),
           title: milestone.title,
           amountCents: milestone.amountCents,
+          evidenceKind: milestone.evidenceKind,
+          disputeWindowDays: milestone.disputeWindowDays,
         })),
         now: new Date().toISOString(),
       });
@@ -200,17 +224,14 @@ export function useTradeStore() {
     [replace],
   );
 
-  const sign = useCallback(
-    (tradeId: string, role: TradeRole, milestoneId: string) => {
+  const applyNow = useCallback(
+    (tradeId: string, run: (record: TradeRecord, now: string) => TradeResult) => {
       const record = tradesRef.current.find((trade) => trade.id === tradeId);
       if (!record) {
         setError('This trade is not in this browser.');
         return false;
       }
-      return replace(
-        tradeId,
-        signMilestone(record, role, milestoneId, createId(), new Date().toISOString()),
-      );
+      return replace(tradeId, run(record, new Date().toISOString()));
     },
     [replace],
   );
@@ -264,39 +285,6 @@ export function useTradeStore() {
     [commit],
   );
 
-  const recordEscrow = useCallback(
-    (tradeId: string, apply: (record: TradeRecord) => TradeResult) => {
-      const record = tradesRef.current.find((trade) => trade.id === tradeId);
-      if (!record) {
-        setError('This trade is not in this browser.');
-        return;
-      }
-      replace(tradeId, apply(record));
-    },
-    [replace],
-  );
-
-  const recordFunded = useCallback(
-    (tradeId: string, role: TradeRole) => {
-      recordEscrow(tradeId, (record) => markFunded(record, role));
-    },
-    [recordEscrow],
-  );
-
-  const recordReleased = useCallback(
-    (tradeId: string) => {
-      recordEscrow(tradeId, (record) => markReleased(record));
-    },
-    [recordEscrow],
-  );
-
-  const recordRefunded = useCallback(
-    (tradeId: string) => {
-      recordEscrow(tradeId, (record) => markRefunded(record));
-    },
-    [recordEscrow],
-  );
-
   return {
     trades,
     error,
@@ -305,10 +293,42 @@ export function useTradeStore() {
     send,
     shareFiles,
     removeFile,
-    sign,
-    recordFunded,
-    recordReleased,
-    recordRefunded,
+    signTerms: (tradeId: string, role: TradeRole) => applyNow(tradeId, (record, now) => signTerms(record, role, now)),
+    recordPayment: (tradeId: string, role: TradeRole, amountCents: string, source: FundingSource) =>
+      applyNow(tradeId, (record, now) => recordFunding(record, role, { id: createId(), amountCents, source, now })),
+    passFundingDate: (tradeId: string) =>
+      applyNow(tradeId, (record, now) => fundingDatePassed(record, createId(), now)),
+    recordEvidence: (tradeId: string, milestoneId: string) =>
+      applyNow(tradeId, (record, now) => attachEvidence(record, milestoneId, createId(), now)),
+    passWindow: (tradeId: string, milestoneId: string) =>
+      applyNow(tradeId, (record, now) => passDisputeWindow(record, milestoneId, createId(), now)),
+    releaseMilestone: (tradeId: string, milestoneId: string) =>
+      applyNow(tradeId, (record, now) => releaseMilestone(record, milestoneId, createId(), now)),
+    raiseDispute: (tradeId: string, role: TradeRole, milestoneId: string, reason: string) =>
+      applyNow(tradeId, (record, now) => raiseDispute(record, role, milestoneId, reason, createId(), now)),
+    recordReviewerFee: (tradeId: string, role: TradeRole, milestoneId: string) =>
+      applyNow(tradeId, (record, now) => recordReviewerFee(record, role, milestoneId, now)),
+    recordRuling: (tradeId: string, milestoneId: string, ruling: RulingKind, supplierShareBps: number | null) =>
+      applyNow(tradeId, (record, now) => recordRuling(record, milestoneId, ruling, supplierShareBps, createId(), now)),
+    passDisputeCap: (tradeId: string, milestoneId: string) =>
+      applyNow(tradeId, (record, now) => passDisputeCap(record, milestoneId, createId(), now)),
+    passPerformanceDate: (tradeId: string) =>
+      applyNow(tradeId, (record, now) => performanceDatePassed(record, createId(), now)),
+    proposeAgreement: (
+      tradeId: string,
+      role: TradeRole,
+      kind: PendingAgreement['kind'],
+      extra?: { performanceDate?: string; supplierShareBps?: number },
+    ) =>
+      applyNow(tradeId, (record, now) =>
+        proposeAgreement(record, role, { kind, performanceDate: extra?.performanceDate, supplierShareBps: extra?.supplierShareBps, now }),
+      ),
+    signAgreement: (tradeId: string, role: TradeRole) =>
+      applyNow(tradeId, (record, now) => signAgreement(record, role, now)),
+    noteBookFunding: (tradeId: string, role: TradeRole) =>
+      applyNow(tradeId, (record) => noteBookFunding(record, role)),
+    assignEarlyPayment: (tradeId: string, role: TradeRole, milestoneIds: string[]) =>
+      applyNow(tradeId, (record) => assignEarlyPayment(record, role, milestoneIds)),
     requestImporterBridge,
     requestExporterFactoring,
     getFile: getTradeFile,

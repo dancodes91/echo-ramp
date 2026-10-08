@@ -12,28 +12,30 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { formatDue } from '@/lib/finance/display';
 import {
   PHASE_LABEL,
-  SAMPLE_DRAW_FEE_BPS,
-  SAMPLE_PAYABLE_FEE_BPS,
   addCents,
-  formatSamplePercent,
   payableFeeCents,
-  sampleFeeCents,
+  sampleFeeFor,
   type DealPhase,
+  type FinanceTenor,
   type LedgerView,
 } from '@/lib/finance/model';
 import { formatUsdFromCents, parseUsdToCents } from '@/lib/trades/model';
+
+const TENORS: readonly FinanceTenor[] = [30, 60, 90, 180];
 
 function defaultDue(): string {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + 60);
   return date.toISOString().slice(0, 10);
 }
+
+type Product = 'pre_shipment' | 'receivable' | 'debtor_early' | 'payable';
 
 export function RequestFinanceDialog({
   open,
@@ -47,11 +49,12 @@ export function RequestFinanceDialog({
   mode: 'supplier' | 'buyer';
   ledgers: LedgerView[];
   onClose: () => void;
-  onDraw: (input: { ledgerId: string; phase: DealPhase; advanceCents: string; dueOn: string }) => string | null;
+  onDraw: (input: { ledgerId: string; phase: DealPhase; advanceCents: string; dueOn: string; tenorDays?: FinanceTenor }) => string | null;
   onApprove: (input: { supplierName: string; reference: string; invoiceCents: string; dueOn: string }) => string | null;
 }) {
   const [ledgerId, setLedgerId] = useState(ledgers[0]?.id ?? '');
-  const [phase, setPhase] = useState<DealPhase>('receivable');
+  const [product, setProduct] = useState<Product>(mode === 'supplier' ? 'pre_shipment' : 'payable');
+  const [tenor, setTenor] = useState<FinanceTenor>(60);
   const [amount, setAmount] = useState('');
   const [dueOn, setDueOn] = useState(defaultDue);
   const [supplierName, setSupplierName] = useState('');
@@ -59,9 +62,23 @@ export function RequestFinanceDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<{ cents: string; feeCents: string } | null>(null);
 
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    setProduct(mode === 'supplier' ? 'pre_shipment' : 'payable');
+    setLedgerId(ledgers[0]?.id ?? '');
+    setError(null);
+    setPending(null);
+  }, [open, mode]);
+
   const cents = parseUsdToCents(amount);
-  const feeBps = mode === 'supplier' ? SAMPLE_DRAW_FEE_BPS[phase] : SAMPLE_PAYABLE_FEE_BPS;
-  const feeCents = cents ? (mode === 'supplier' ? sampleFeeCents(cents, phase) : payableFeeCents(cents)) : null;
+  const phase: DealPhase = product === 'payable' ? 'receivable' : product;
+  const feeCents = cents
+    ? product === 'payable'
+      ? payableFeeCents(cents)
+      : sampleFeeFor(cents, phase, tenor)
+    : null;
   const buyerName = ledgers.find((ledger) => ledger.id === ledgerId)?.buyerName ?? '';
 
   function resetAndClose() {
@@ -75,11 +92,11 @@ export function RequestFinanceDialog({
       setError('Enter an amount in dollars and cents.');
       return;
     }
-    if (mode === 'supplier' && !ledgerId) {
-      setError('Choose a buyer.');
+    if (product !== 'payable' && !ledgerId) {
+      setError('Choose a counterparty.');
       return;
     }
-    if (mode === 'buyer' && (!supplierName.trim() || !reference.trim())) {
+    if (product === 'payable' && (!supplierName.trim() || !reference.trim())) {
       setError('Enter the supplier and the invoice reference.');
       return;
     }
@@ -92,14 +109,14 @@ export function RequestFinanceDialog({
       return;
     }
     const failure =
-      mode === 'supplier'
-        ? onDraw({ ledgerId, phase, advanceCents: pending.cents, dueOn })
-        : onApprove({
+      product === 'payable'
+        ? onApprove({
             supplierName,
             reference,
             invoiceCents: pending.cents,
             dueOn,
-          });
+          })
+        : onDraw({ ledgerId, phase, advanceCents: pending.cents, dueOn, tenorDays: tenor });
     if (failure) {
       setPending(null);
       setError(failure);
@@ -114,63 +131,72 @@ export function RequestFinanceDialog({
   return (
     <>
       <Dialog open={open && pending == null} onClose={resetAndClose} maxWidth="xs" fullWidth>
-        <DialogTitle>{mode === 'supplier' ? 'Request finance' : 'Approve an invoice'}</DialogTitle>
+        <DialogTitle>Start</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Typography color="text.secondary" sx={{ fontSize: '0.875rem' }}>
-              {mode === 'supplier'
-                ? 'One facility for this buyer. Before shipment is working capital. After shipment it sits against their invoices. The fee shown is a sample. Nothing is paid from this screen.'
-                : 'You will pay this invoice at maturity. A sample fee is added to the amount due. Nothing is paid from this screen.'}
+              The fee shown is a sample for this tenor. Nothing is paid from this screen.
             </Typography>
-            {mode === 'supplier' ? (
+            <TextField
+              select
+              label="Product"
+              value={product}
+              onChange={(event) => setProduct(event.target.value as Product)}
+            >
+              {mode === 'supplier' ? (
+                [
+                  <MenuItem key="pre_shipment" value="pre_shipment">
+                    Before shipment
+                  </MenuItem>,
+                  <MenuItem key="receivable" value="receivable">
+                    After shipment
+                  </MenuItem>,
+                ]
+              ) : (
+                [
+                  <MenuItem key="payable" value="payable">
+                    Pay a supplier
+                  </MenuItem>,
+                  <MenuItem key="debtor_early" value="debtor_early">
+                    Pay a supplier early
+                  </MenuItem>,
+                ]
+              )}
+            </TextField>
+            {product === 'payable' ? (
               <>
-                <TextField
-                  select
-                  label="Buyer"
-                  value={ledgerId}
-                  onChange={(event) => setLedgerId(event.target.value)}
-                >
-                  {ledgers.map((ledger) => (
-                    <MenuItem key={ledger.id} value={ledger.id}>
-                      {ledger.buyerName}
-                    </MenuItem>
-                  ))}
-                </TextField>
-                <TextField
-                  select
-                  label="When"
-                  value={phase}
-                  onChange={(event) => setPhase(event.target.value as DealPhase)}
-                  helperText={`Sample fee ${formatSamplePercent(SAMPLE_DRAW_FEE_BPS[phase])}. Before shipment costs more.`}
-                >
-                  <MenuItem value="pre_shipment">{PHASE_LABEL.pre_shipment}</MenuItem>
-                  <MenuItem value="receivable">{PHASE_LABEL.receivable}</MenuItem>
-                </TextField>
+                <TextField label="Supplier" value={supplierName} onChange={(event) => setSupplierName(event.target.value)} />
+                <TextField label="Invoice reference" value={reference} onChange={(event) => setReference(event.target.value)} />
               </>
             ) : (
-              <>
-                <TextField
-                  label="Supplier"
-                  value={supplierName}
-                  onChange={(event) => setSupplierName(event.target.value)}
-                />
-                <TextField
-                  label="Invoice reference"
-                  value={reference}
-                  onChange={(event) => setReference(event.target.value)}
-                />
-              </>
+              <TextField select label="Counterparty" value={ledgerId} onChange={(event) => setLedgerId(event.target.value)}>
+                {ledgers.map((ledger) => (
+                  <MenuItem key={ledger.id} value={ledger.id}>
+                    {ledger.buyerName}
+                  </MenuItem>
+                ))}
+              </TextField>
             )}
+            {product !== 'payable' ? (
+              <TextField
+                select
+                label="Tenor"
+                value={tenor}
+                onChange={(event) => setTenor(Number(event.target.value) as FinanceTenor)}
+              >
+                {TENORS.map((days) => (
+                  <MenuItem key={days} value={days}>
+                    {days} days
+                  </MenuItem>
+                ))}
+              </TextField>
+            ) : null}
             <TextField
               label="Amount"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
               slotProps={{ input: { startAdornment: <InputAdornment position="start">USD</InputAdornment> } }}
-              helperText={
-                feeCents
-                  ? `Sample fee ${formatSamplePercent(feeBps)} · USD ${formatUsdFromCents(feeCents)}`
-                  : 'Up to 2 decimal places.'
-              }
+              helperText={feeCents ? `Sample fee USD ${formatUsdFromCents(feeCents)}` : 'Up to 2 decimal places.'}
             />
             <TextField
               label="Due"
@@ -197,28 +223,25 @@ export function RequestFinanceDialog({
       </Dialog>
       <ConfirmMoneyDialog
         open={pending != null}
-        title={mode === 'supplier' ? 'Request this draw' : 'Approve this invoice'}
+        title={product === 'payable' ? 'Approve this invoice' : 'Request this draw'}
         description="This saves a sample on this browser. Nothing is paid."
-        confirmLabel={mode === 'supplier' ? 'Request' : 'Approve'}
+        confirmLabel={product === 'payable' ? 'Approve' : 'Request'}
         rows={
           pending
-            ? mode === 'supplier'
+            ? product === 'payable'
               ? [
-                  { label: 'Buyer', value: buyerName },
-                  { label: 'When', value: PHASE_LABEL[phase] },
-                  { label: 'Amount', value: `USD ${formatUsdFromCents(pending.cents)}` },
-                  { label: 'Sample fee', value: `USD ${formatUsdFromCents(pending.feeCents)}` },
-                  { label: 'Due', value: formatDue(dueOn) },
-                ]
-              : [
                   { label: 'Supplier', value: supplierName.trim() },
                   { label: 'Invoice', value: reference.trim() },
                   { label: 'Invoice amount', value: `USD ${formatUsdFromCents(pending.cents)}` },
                   { label: 'Sample fee', value: `USD ${formatUsdFromCents(pending.feeCents)}` },
-                  {
-                    label: 'Amount due',
-                    value: `USD ${formatUsdFromCents(addCents(pending.cents, pending.feeCents))}`,
-                  },
+                  { label: 'Amount due', value: `USD ${formatUsdFromCents(addCents(pending.cents, pending.feeCents))}` },
+                ]
+              : [
+                  { label: 'Counterparty', value: buyerName },
+                  { label: 'Product', value: PHASE_LABEL[phase] },
+                  { label: 'Amount', value: `USD ${formatUsdFromCents(pending.cents)}` },
+                  { label: 'Sample fee', value: `USD ${formatUsdFromCents(pending.feeCents)}` },
+                  { label: 'Due', value: formatDue(dueOn) },
                 ]
             : []
         }

@@ -40,10 +40,10 @@ export function FinanceHome() {
     <Stack spacing={3}>
       <PageHeader
         title="Finance"
-        subtitle="Your limit, what you have drawn, and invoices you will pay. Nothing is paid from this screen."
+        subtitle="Draws grouped by status. Nothing is paid from this screen."
         actions={
           <Button variant="contained" onClick={() => setRequestOpen(true)}>
-            {role === 'supplier' ? 'Request finance' : 'Approve an invoice'}
+            Start
           </Button>
         }
       />
@@ -78,7 +78,8 @@ export function FinanceHome() {
       </Box>
       <Summary view={view} />
       {role === 'supplier' ? <BuyerLedgers ledgers={view.ledgers} /> : null}
-      {role === 'supplier' ? <Facilities view={view} /> : <Payables view={view} />}
+      <Facilities view={view} ledgers={store.book.ledgers} />
+      {role === 'buyer' ? <Payables view={view} /> : null}
       <RequestFinanceDialog
         open={requestOpen}
         mode={role}
@@ -183,43 +184,52 @@ function BuyerLedgers({ ledgers }: { ledgers: LedgerView[] }) {
   );
 }
 
-function Facilities({ view }: { view: FinanceView }) {
+const STATUS_GROUPS = ['proposed', 'ready', 'paid_out', 'repaying', 'late', 'defaulted', 'closed'] as const;
+
+function Facilities({ view, ledgers }: { view: FinanceView; ledgers: { id: string; buyerName: string }[] }) {
+  if (view.facilities.length === 0) {
+    return (
+      <Typography color="text.secondary">{view.viewingAs === 'buyer' ? 'No draws on this side.' : 'No draws yet.'}</Typography>
+    );
+  }
   return (
-    <Stack spacing={1}>
-      <Typography sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>Draws</Typography>
-      {view.facilities.length === 0 ? (
-        <Typography color="text.secondary">No draws yet.</Typography>
-      ) : (
-        view.facilities.map((facility) => {
-          const buyer = view.ledgers.find((ledger) => ledger.id === facility.ledgerId)?.buyerName ?? 'Buyer';
-          return (
-            <Stack
-              key={facility.id}
-              component={Link}
-              href={`/platform/finance/${facility.id}`}
-              spacing={0.5}
-              sx={{
-                p: 1.5,
-                textDecoration: 'none',
-                color: 'inherit',
-                borderRadius: '8px',
-                border: '1px solid',
-                borderColor: 'divider',
-                bgcolor: 'background.paper',
-                '&:hover': { borderColor: 'primary.main' },
-              }}
-            >
-              <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
-                <Typography sx={{ fontWeight: 600 }}>{facility.reference}</Typography>
-                <Chip size="small" label={DEAL_STATUS_LABEL[facility.status]} />
-              </Stack>
-              <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
-                {buyer} · {PHASE_LABEL[facility.phase]} · {usd(facility.advanceCents)} · due {formatDue(facility.dueOn)}
-              </Typography>
-            </Stack>
-          );
-        })
-      )}
+    <Stack spacing={2}>
+      {STATUS_GROUPS.filter((status) => view.facilities.some((facility) => facility.status === status)).map((status) => (
+        <Stack key={status} spacing={1}>
+          <Typography sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>{DEAL_STATUS_LABEL[status]}</Typography>
+          {view.facilities
+            .filter((facility) => facility.status === status)
+            .map((facility) => {
+              const buyer = ledgers.find((ledger) => ledger.id === facility.ledgerId)?.buyerName ?? 'Counterparty';
+              return (
+                <Stack
+                  key={facility.id}
+                  component={Link}
+                  href={`/platform/finance/${facility.id}`}
+                  spacing={0.5}
+                  sx={{
+                    p: 1.5,
+                    textDecoration: 'none',
+                    color: 'inherit',
+                    borderRadius: '8px',
+                    border: '1px solid',
+                    borderColor: 'divider',
+                    bgcolor: 'background.paper',
+                    '&:hover': { borderColor: 'primary.main' },
+                  }}
+                >
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+                    <Typography sx={{ fontWeight: 600 }}>{facility.reference}</Typography>
+                    <Chip size="small" label={DEAL_STATUS_LABEL[facility.status]} />
+                  </Stack>
+                  <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+                    {buyer} · {PHASE_LABEL[facility.phase]} · {usd(facility.advanceCents)} · due {formatDue(facility.dueOn)}
+                  </Typography>
+                </Stack>
+              );
+            })}
+        </Stack>
+      ))}
     </Stack>
   );
 }

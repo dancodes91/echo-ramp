@@ -8,6 +8,7 @@ import {
   DialogTitle,
   IconButton,
   InputAdornment,
+  MenuItem,
   Stack,
   TextField,
   ToggleButton,
@@ -19,16 +20,34 @@ import { useEffect, useState } from 'react';
 
 import {
   DEFAULT_MILESTONES,
+  DISPUTE_WINDOWS,
+  EVIDENCE_KINDS,
+  EVIDENCE_LABEL,
+  FEE_BEARER_LABEL,
+  REVIEWER_KIND_LABEL,
   formatUsdFromCents,
   parseUsdToCents,
   splitEvenCents,
   sumCents,
+  type DisputeWindowDays,
+  type EvidenceKind,
+  type FeeBearer,
+  type ReviewerKind,
   type TradeRole,
 } from '@/lib/trades/model';
 
 type MilestoneRow = {
   title: string;
   amount: string;
+  evidenceKind: EvidenceKind;
+  disputeWindowDays: DisputeWindowDays;
+};
+
+const EVIDENCE_FOR_TITLE: Record<(typeof DEFAULT_MILESTONES)[number], EvidenceKind> = {
+  'Order agreed': 'acceptance',
+  'Shipment booked': 'shipment',
+  'Goods shipped': 'bill_of_lading',
+  'Documents accepted': 'delivery',
 };
 
 function fieldFromCents(cents: string): string {
@@ -55,6 +74,15 @@ function withSplit(rows: MilestoneRow[], total: string): MilestoneRow[] {
   }));
 }
 
+function defaultRows(): MilestoneRow[] {
+  return DEFAULT_MILESTONES.map((title) => ({
+    title,
+    amount: '',
+    evidenceKind: EVIDENCE_FOR_TITLE[title],
+    disputeWindowDays: 7,
+  }));
+}
+
 export function StartTradeDialog({
   open,
   onClose,
@@ -69,9 +97,11 @@ export function StartTradeDialog({
     yourRole: TradeRole;
     counterpartyName: string;
     reviewerName: string;
+    reviewerKind: ReviewerKind;
+    feeBearer: FeeBearer;
     fundingDeadline: string;
     performanceDeadline: string;
-    milestones: { title: string; amountCents: string }[];
+    milestones: { title: string; amountCents: string; evidenceKind: EvidenceKind; disputeWindowDays: DisputeWindowDays }[];
   }) => string | null;
 }) {
   const [role, setRole] = useState<TradeRole>('importer');
@@ -80,6 +110,8 @@ export function StartTradeDialog({
   const [goods, setGoods] = useState('');
   const [amount, setAmount] = useState('');
   const [reviewer, setReviewer] = useState('');
+  const [reviewerKind, setReviewerKind] = useState<ReviewerKind>('lawyer');
+  const [feeBearer, setFeeBearer] = useState<FeeBearer>('split');
   const [fundingDate, setFundingDate] = useState('');
   const [performanceDate, setPerformanceDate] = useState('');
   const [rows, setRows] = useState<MilestoneRow[]>([]);
@@ -95,9 +127,11 @@ export function StartTradeDialog({
     setGoods('');
     setAmount('');
     setReviewer('');
-    setFundingDate(localDay(14));
+    setReviewerKind('lawyer');
+    setFeeBearer('split');
+    setFundingDate(localDay(7));
     setPerformanceDate(localDay(60));
-    setRows(DEFAULT_MILESTONES.map((title) => ({ title, amount: '' })));
+    setRows(defaultRows());
     setError(null);
   }, [open]);
 
@@ -131,10 +165,16 @@ export function StartTradeDialog({
       .map((row) => ({
         title: row.title,
         amountCents: parseUsdToCents(row.amount),
+        evidenceKind: row.evidenceKind,
+        disputeWindowDays: row.disputeWindowDays,
       }))
       .filter((row) => row.title.trim() !== '');
     if (milestones.length === 0 || milestones.some((row) => !row.amountCents)) {
       setError('Enter a title and an amount for each milestone.');
+      return;
+    }
+    if (milestones.length > 4) {
+      setError('A trade can have up to four milestones.');
       return;
     }
     if (sumCents(milestones.map((row) => row.amountCents ?? '0')) !== cents) {
@@ -148,11 +188,15 @@ export function StartTradeDialog({
       yourRole: role,
       counterpartyName: counterparty,
       reviewerName: reviewer,
+      reviewerKind,
+      feeBearer,
       fundingDeadline: fundingDate,
       performanceDeadline: performanceDate,
       milestones: milestones.map((row) => ({
         title: row.title,
         amountCents: row.amountCents ?? '',
+        evidenceKind: row.evidenceKind,
+        disputeWindowDays: row.disputeWindowDays,
       })),
     });
     if (id) {
@@ -168,8 +212,8 @@ export function StartTradeDialog({
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography color="text.secondary">
-            You open an escrow with the other party. The importer funds it, and the exporter is paid. The milestones
-            are fixed once the trade starts. Nothing is paid from this screen.
+            Both sides sign the terms before anyone records a payment. The milestones, the reviewer, and the dates stay
+            fixed after that. Nothing is paid from this screen.
           </Typography>
           <ToggleButtonGroup
             exclusive
@@ -182,21 +226,11 @@ export function StartTradeDialog({
             fullWidth
             size="small"
           >
-            <ToggleButton value="importer">Importer</ToggleButton>
-            <ToggleButton value="exporter">Exporter</ToggleButton>
+            <ToggleButton value="importer">Debtor</ToggleButton>
+            <ToggleButton value="exporter">Supplier</ToggleButton>
           </ToggleButtonGroup>
-          <TextField
-            label="Other party"
-            value={counterparty}
-            onChange={(event) => setCounterparty(event.target.value)}
-            fullWidth
-          />
-          <TextField
-            label="Reference"
-            value={reference}
-            onChange={(event) => setReference(event.target.value)}
-            fullWidth
-          />
+          <TextField label="Other party" value={counterparty} onChange={(event) => setCounterparty(event.target.value)} fullWidth />
+          <TextField label="Reference" value={reference} onChange={(event) => setReference(event.target.value)} fullWidth />
           <TextField label="Goods" value={goods} onChange={(event) => setGoods(event.target.value)} fullWidth />
           <TextField
             label="Amount"
@@ -207,20 +241,39 @@ export function StartTradeDialog({
               setRows((current) => withSplit(current, next));
             }}
             fullWidth
-            slotProps={{
-              input: {
-                startAdornment: <InputAdornment position="start">USD</InputAdornment>,
-              },
-            }}
-            helperText="Up to 2 decimal places. Milestone amounts follow this total."
+            slotProps={{ input: { startAdornment: <InputAdornment position="start">USD</InputAdornment> } }}
+            helperText="At least 10,000. Up to 2 decimal places. Milestone amounts follow this total."
           />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField label="Reviewer" value={reviewer} onChange={(event) => setReviewer(event.target.value)} fullWidth />
+            <TextField
+              select
+              label="Reviewer kind"
+              value={reviewerKind}
+              onChange={(event) => setReviewerKind(event.target.value as ReviewerKind)}
+              fullWidth
+            >
+              {(Object.keys(REVIEWER_KIND_LABEL) as ReviewerKind[]).map((kind) => (
+                <MenuItem key={kind} value={kind}>
+                  {REVIEWER_KIND_LABEL[kind]}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Stack>
           <TextField
-            label="Reviewer"
-            value={reviewer}
-            onChange={(event) => setReviewer(event.target.value)}
+            select
+            label="Who bears the sample fee"
+            value={feeBearer}
+            onChange={(event) => setFeeBearer(event.target.value as FeeBearer)}
+            helperText="A sample fee on amounts that are released."
             fullWidth
-            helperText="Named on the trade. They do not sign in here."
-          />
+          >
+            {(Object.keys(FEE_BEARER_LABEL) as FeeBearer[]).map((bearer) => (
+              <MenuItem key={bearer} value={bearer}>
+                {FEE_BEARER_LABEL[bearer]}
+              </MenuItem>
+            ))}
+          </TextField>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField
               label="Funding date"
@@ -239,55 +292,69 @@ export function StartTradeDialog({
               slotProps={{ inputLabel: { shrink: true } }}
             />
           </Stack>
-          <Stack spacing={1}>
-            <Typography sx={{ fontWeight: 700 }}>Milestones</Typography>
+          <Stack spacing={1.5}>
+            <Typography sx={{ fontWeight: 600, fontSize: '0.875rem' }}>Milestones</Typography>
             {rows.map((row, index) => (
-              <Stack key={index} direction="row" spacing={1} alignItems="center">
-                <TextField
-                  value={row.title}
-                  onChange={(event) => {
-                    const next = [...rows];
-                    const current = next[index];
-                    if (!current) {
-                      return;
-                    }
-                    next[index] = { ...current, title: event.target.value };
-                    setRows(next);
-                  }}
-                  fullWidth
-                  aria-label={`Milestone ${index + 1}`}
-                />
-                <TextField
-                  value={row.amount}
-                  onChange={(event) => {
-                    const next = [...rows];
-                    const current = next[index];
-                    if (!current) {
-                      return;
-                    }
-                    next[index] = { ...current, amount: event.target.value };
-                    setRows(next);
-                  }}
-                  sx={{ width: 140, flexShrink: 0 }}
-                  aria-label={`Milestone ${index + 1} amount`}
-                  slotProps={{
-                    input: {
-                      startAdornment: <InputAdornment position="start">USD</InputAdornment>,
-                    },
-                  }}
-                />
-                <IconButton
-                  aria-label="Remove milestone"
-                  onClick={() => setRows(withSplit(rows.filter((_, item) => item !== index), amount))}
-                  disabled={rows.length === 1}
-                >
-                  <Trash2 size={18} strokeWidth={1.5} />
-                </IconButton>
+              <Stack key={index} spacing={1} sx={{ p: 1.5, borderRadius: '8px', border: '1px solid', borderColor: 'divider' }}>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <TextField
+                    value={row.title}
+                    onChange={(event) => updateRow(index, { title: event.target.value })}
+                    fullWidth
+                    aria-label={`Milestone ${index + 1}`}
+                    placeholder="Milestone"
+                  />
+                  <TextField
+                    value={row.amount}
+                    onChange={(event) => updateRow(index, { amount: event.target.value })}
+                    sx={{ width: 140, flexShrink: 0 }}
+                    aria-label={`Milestone ${index + 1} amount`}
+                    slotProps={{ input: { startAdornment: <InputAdornment position="start">USD</InputAdornment> } }}
+                  />
+                  <IconButton
+                    aria-label="Remove milestone"
+                    onClick={() => setRows(withSplit(rows.filter((_, item) => item !== index), amount))}
+                    disabled={rows.length === 1}
+                  >
+                    <Trash2 size={18} strokeWidth={1.5} />
+                  </IconButton>
+                </Stack>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                  <TextField
+                    select
+                    label="Evidence"
+                    value={row.evidenceKind}
+                    onChange={(event) => updateRow(index, { evidenceKind: event.target.value as EvidenceKind })}
+                    fullWidth
+                    size="small"
+                  >
+                    {EVIDENCE_KINDS.map((kind) => (
+                      <MenuItem key={kind} value={kind}>
+                        {EVIDENCE_LABEL[kind]}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  <TextField
+                    select
+                    label="Dispute window"
+                    value={row.disputeWindowDays}
+                    onChange={(event) => updateRow(index, { disputeWindowDays: Number(event.target.value) as DisputeWindowDays })}
+                    sx={{ width: { sm: 160 } }}
+                    size="small"
+                  >
+                    {DISPUTE_WINDOWS.map((days) => (
+                      <MenuItem key={days} value={days}>
+                        {days} days
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Stack>
               </Stack>
             ))}
             <Button
               variant="text"
-              onClick={() => setRows(withSplit([...rows, { title: '', amount: '' }], amount))}
+              onClick={() => setRows(withSplit([...rows, { title: '', amount: '', evidenceKind: 'acceptance', disputeWindowDays: 7 }], amount))}
+              disabled={rows.length >= 4}
               sx={{ alignSelf: 'flex-start' }}
             >
               Add milestone
@@ -306,4 +373,8 @@ export function StartTradeDialog({
       </DialogActions>
     </Dialog>
   );
+
+  function updateRow(index: number, patch: Partial<MilestoneRow>) {
+    setRows((current) => current.map((row, item) => (item === index ? { ...row, ...patch } : row)));
+  }
 }

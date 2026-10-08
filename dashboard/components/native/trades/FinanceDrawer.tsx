@@ -28,12 +28,16 @@ export function FinanceDrawer({
   onClose,
   onRequestBridge,
   onRequestFactoring,
+  onFundFromBook,
+  onTakeEarlyPayment,
 }: {
   open: boolean;
   view: TradeView;
   onClose: () => void;
   onRequestBridge: (amountCents: string, tenorDays: TenorDays) => string | null;
   onRequestFactoring: (invoiceAmountCents: string, advanceAmountCents: string) => string | null;
+  onFundFromBook: () => void;
+  onTakeEarlyPayment: (milestoneIds: string[]) => void;
 }) {
   const [amount, setAmount] = useState('');
   const [tenor, setTenor] = useState<TenorDays>(60);
@@ -45,6 +49,7 @@ export function FinanceDrawer({
     invoiceAmountCents: string;
     advanceAmountCents: string;
   } | null>(null);
+  const [earlyIds, setEarlyIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) {
@@ -57,6 +62,7 @@ export function FinanceDrawer({
     setError(null);
     setPendingBridge(null);
     setPendingFactoring(null);
+    setEarlyIds([]);
   }, [open, view.viewingAs]);
 
   const bridge = view.finance.kind === 'bridge' ? view.finance.request : null;
@@ -75,9 +81,43 @@ export function FinanceDrawer({
         <Typography variant="h6">Only you see this</Typography>
         <Typography color="text.secondary">
           {view.finance.kind === 'bridge'
-            ? 'Bridge finance is your request on this trade. The exporter does not see it.'
-            : 'Invoice finance is your request on this trade. The importer does not see it.'}
+            ? 'This stays on the debtor side. The supplier does not see it. A later refund on a payment recorded here returns to this book.'
+            : 'This stays on the supplier side. The debtor does not see it.'}
         </Typography>
+        {view.finance.kind === 'bridge' && view.finance.bookFunded ? (
+          <Typography sx={{ fontSize: '0.875rem' }}>This locked payment is recorded against the finance book.</Typography>
+        ) : null}
+        {view.finance.kind === 'bridge' ? (
+          <Button variant="contained" onClick={onFundFromBook} disabled={view.debtorSignedTermsAt == null || view.supplierSignedTermsAt == null}>
+            Record that finance funded this
+          </Button>
+        ) : (
+          <Stack spacing={1}>
+            <Typography sx={{ fontSize: '0.875rem', fontWeight: 600 }}>Early payment</Typography>
+            <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>
+              After shipment evidence, chosen milestones pay out through this book.
+            </Typography>
+            {view.milestones
+              .filter((milestone) => milestone.evidenceAt && (milestone.evidenceKind === 'bill_of_lading' || milestone.evidenceKind === 'shipment'))
+              .map((milestone) => (
+                <Button
+                  key={milestone.id}
+                  size="small"
+                  variant={earlyIds.includes(milestone.id) ? 'contained' : 'outlined'}
+                  onClick={() =>
+                    setEarlyIds((current) =>
+                      current.includes(milestone.id) ? current.filter((id) => id !== milestone.id) : [...current, milestone.id],
+                    )
+                  }
+                >
+                  {milestone.title}
+                </Button>
+              ))}
+            <Button variant="contained" disabled={earlyIds.length === 0} onClick={() => onTakeEarlyPayment(earlyIds)}>
+              Take early payment
+            </Button>
+          </Stack>
+        )}
         <Typography color="text.secondary">The price is not set yet. Nothing is paid from this screen.</Typography>
         {view.finance.kind === 'bridge' && bridge ? (
           <Stack spacing={1}>

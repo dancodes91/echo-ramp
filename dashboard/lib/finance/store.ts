@@ -1,10 +1,11 @@
 import { SEED_FINANCE_BOOK } from './fixtures';
-import { isFinanceBook, type FinanceBook } from './model';
+import { isFinanceBook, withFinanceDefaults, type FinanceBook } from './model';
 
-const STORAGE_KEY = 'rheza.finance-review.v2';
+const STORAGE_KEY = 'rheza.finance-review.v3';
+const LEGACY_KEY = 'rheza.finance-review.v2';
 
 type StoredBook = {
-  version: 2;
+  version: 2 | 3;
   book: FinanceBook;
 };
 
@@ -17,15 +18,17 @@ export function loadFinanceBook(): FinanceBook {
     return structuredClone(SEED_FINANCE_BOOK);
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_KEY);
     if (!raw) {
       const seed = structuredClone(SEED_FINANCE_BOOK);
       writeFinanceBook(seed);
       return seed;
     }
     const parsed = JSON.parse(raw) as StoredBook;
-    if (parsed?.version === 2 && isFinanceBook(parsed.book)) {
-      return parsed.book;
+    if ((parsed?.version === 2 || parsed?.version === 3) && isFinanceBook(parsed.book)) {
+      const book = withFinanceDefaults(parsed.book);
+      writeFinanceBook(book);
+      return book;
     }
   } catch {
     // Fall through to a fresh sample book.
@@ -39,6 +42,6 @@ export function writeFinanceBook(book: FinanceBook): void {
   if (typeof window === 'undefined') {
     return;
   }
-  const stored: StoredBook = { version: 2, book };
+  const stored: StoredBook = { version: 3, book };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
 }

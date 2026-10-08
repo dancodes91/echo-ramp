@@ -20,14 +20,72 @@ export type DocumentKind =
 
 export type TenorDays = 30 | 60 | 90;
 
-export type EscrowStatus = 'awaiting_funds' | 'funded' | 'released' | 'refunded';
+export type EscrowStatus =
+  | 'agreed'
+  | 'awaiting_funds'
+  | 'funded'
+  | 'lapsed'
+  | 'released'
+  | 'refunded'
+  | 'closed';
+
+/** Shown on the deal. In progress and disputed are derived from the milestones. */
+export type MemberStatus = EscrowStatus | 'in_progress' | 'disputed';
+
+export type ReviewerKind = 'inspector' | 'lawyer' | 'institution';
+
+export type FeeBearer = 'supplier' | 'debtor' | 'split';
+
+export type EvidenceKind = 'bill_of_lading' | 'shipment' | 'inspection' | 'delivery' | 'acceptance';
+
+export type DisputeWindowDays = 7 | 14;
+
+export type FundingSource = 'balance' | 'bank' | 'finance';
+
+export type RulingKind = 'release' | 'refund' | 'split';
+
+export type MilestoneTaskStatus = 'open' | 'window' | 'disputed' | 'released' | 'refunded' | 'ruled';
+
+export type FundingPayment = {
+  id: string;
+  amountCents: string;
+  source: FundingSource;
+  recordedAt: string;
+};
+
+export type MilestoneDispute = {
+  reason: string;
+  raisedBy: TradeRole;
+  raisedAt: string;
+  debtorFeeAt: string | null;
+  supplierFeeAt: string | null;
+  ruling: RulingKind | null;
+  supplierShareBps: number | null;
+  ruledAt: string | null;
+};
+
+export type PendingAgreement = {
+  kind: 'extension' | 'cancel' | 'split';
+  performanceDate: string | null;
+  supplierShareBps: number | null;
+  debtorSignedAt: string | null;
+  supplierSignedAt: string | null;
+};
 
 export type Milestone = {
   id: string;
   title: string;
   amountCents: string;
+  evidenceKind: EvidenceKind;
+  disputeWindowDays: DisputeWindowDays;
   importerSignedAt: string | null;
   exporterSignedAt: string | null;
+  evidenceAt: string | null;
+  windowEndsOn: string | null;
+  windowPassed: boolean;
+  dispute: MilestoneDispute | null;
+  taskStatus: MilestoneTaskStatus;
+  assignedToFinance: boolean;
 };
 
 export type TextMessage = {
@@ -86,9 +144,16 @@ export type TradeRecord = {
   yourRole: TradeRole;
   counterpartyName: string;
   reviewerName: string;
+  reviewerKind: ReviewerKind;
+  feeBearer: FeeBearer;
+  debtorSignedTermsAt: string | null;
+  supplierSignedTermsAt: string | null;
   fundingDeadline: string;
   performanceDeadline: string;
   escrowStatus: EscrowStatus;
+  payments: FundingPayment[];
+  fundedByFinance: boolean;
+  pendingAgreement: PendingAgreement | null;
   milestones: Milestone[];
   messages: ChatMessage[];
   documents: TradeDocument[];
@@ -98,8 +163,8 @@ export type TradeRecord = {
 };
 
 export type TradeFinanceView =
-  | { kind: 'bridge'; request: BridgeRequest | null }
-  | { kind: 'factoring'; request: FactoringRequest | null };
+  | { kind: 'bridge'; request: BridgeRequest | null; bookFunded: boolean }
+  | { kind: 'factoring'; request: FactoringRequest | null; earlyMilestoneIds: string[] };
 
 export type TradeView = {
   id: string;
@@ -112,9 +177,16 @@ export type TradeView = {
   counterpartyName: string;
   correspondentName: string;
   reviewerName: string;
+  reviewerKind: ReviewerKind;
+  feeBearer: FeeBearer;
+  debtorSignedTermsAt: string | null;
+  supplierSignedTermsAt: string | null;
   fundingDeadline: string;
   performanceDeadline: string;
   escrowStatus: EscrowStatus;
+  memberStatus: MemberStatus;
+  payments: FundingPayment[];
+  pendingAgreement: PendingAgreement | null;
   milestones: Milestone[];
   messages: ChatMessage[];
   documents: TradeDocument[];
@@ -147,12 +219,57 @@ export type IncomingFile = {
   sizeBytes: number;
 };
 
-export const ESCROW_STATUS_LABEL: Record<EscrowStatus, string> = {
+export const MIN_TRADE_CENTS = '1000000';
+export const MAX_MILESTONES = 4;
+export const SAMPLE_LOCK_FEE_BPS = 50;
+
+export const ESCROW_STATUS_LABEL: Record<MemberStatus, string> = {
+  agreed: 'Agreed',
   awaiting_funds: 'Awaiting funds',
   funded: 'Funded',
+  in_progress: 'In progress',
+  disputed: 'Disputed',
   released: 'Released',
   refunded: 'Refunded',
+  lapsed: 'Lapsed',
+  closed: 'Closed',
 };
+
+export const REVIEWER_KIND_LABEL: Record<ReviewerKind, string> = {
+  inspector: 'Inspector',
+  lawyer: 'Trade lawyer',
+  institution: 'Institution',
+};
+
+export const FEE_BEARER_LABEL: Record<FeeBearer, string> = {
+  supplier: 'Supplier',
+  debtor: 'Debtor',
+  split: 'Split',
+};
+
+export const EVIDENCE_LABEL: Record<EvidenceKind, string> = {
+  bill_of_lading: 'Bill of lading',
+  shipment: 'Shipment',
+  inspection: 'Inspection',
+  delivery: 'Delivery',
+  acceptance: 'Acceptance',
+};
+
+export const FUNDING_SOURCE_LABEL: Record<FundingSource, string> = {
+  balance: 'Own balance',
+  bank: 'Bank transfer',
+  finance: 'Finance',
+};
+
+export const EVIDENCE_KINDS: readonly EvidenceKind[] = [
+  'bill_of_lading',
+  'shipment',
+  'inspection',
+  'delivery',
+  'acceptance',
+];
+
+export const DISPUTE_WINDOWS: readonly DisputeWindowDays[] = [7, 14];
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -193,11 +310,11 @@ export function otherRole(role: TradeRole): TradeRole {
 }
 
 export function roleLabel(role: TradeRole): string {
-  return role === 'importer' ? 'Importer' : 'Exporter';
+  return role === 'importer' ? 'Debtor' : 'Supplier';
 }
 
 export function partyLabel(role: TradeRole): string {
-  return role === 'importer' ? 'The importer' : 'The exporter';
+  return role === 'importer' ? 'The debtor' : 'The supplier';
 }
 
 export function parseUsdToCents(value: string): string | null {
@@ -297,11 +414,77 @@ export function correspondentName(record: TradeRecord, viewingAs: TradeRole): st
   return roleLabel(record.yourRole);
 }
 
+export function termsSigned(record: Pick<TradeRecord, 'debtorSignedTermsAt' | 'supplierSignedTermsAt'>): boolean {
+  return Boolean(record.debtorSignedTermsAt && record.supplierSignedTermsAt);
+}
+
+export function recordedCents(record: Pick<TradeRecord, 'payments'>): string {
+  return sumCents(record.payments.map((payment) => payment.amountCents));
+}
+
+export function remainingCents(record: Pick<TradeRecord, 'amountCents' | 'payments'>): string {
+  const left = BigInt(record.amountCents) - BigInt(recordedCents(record));
+  return left > 0n ? left.toString() : '0';
+}
+
+export function memberStatus(record: TradeRecord): MemberStatus {
+  if (
+    record.escrowStatus === 'agreed' ||
+    record.escrowStatus === 'lapsed' ||
+    record.escrowStatus === 'released' ||
+    record.escrowStatus === 'refunded' ||
+    record.escrowStatus === 'closed'
+  ) {
+    return record.escrowStatus;
+  }
+  if (record.milestones.some((milestone) => milestone.taskStatus === 'disputed')) {
+    return 'disputed';
+  }
+  if (record.escrowStatus === 'funded' && record.milestones.some((milestone) => milestone.taskStatus !== 'open')) {
+    return 'in_progress';
+  }
+  return record.escrowStatus;
+}
+
+export function milestoneSettled(milestone: Milestone): boolean {
+  return milestone.taskStatus === 'released' || milestone.taskStatus === 'refunded' || milestone.taskStatus === 'ruled';
+}
+
+export function shipmentEvidenced(milestone: Milestone): boolean {
+  return (
+    Boolean(milestone.evidenceAt) &&
+    (milestone.evidenceKind === 'bill_of_lading' || milestone.evidenceKind === 'shipment')
+  );
+}
+
+function visibleMilestone(milestone: Milestone, role: TradeRole): Milestone {
+  return {
+    ...milestone,
+    dispute: milestone.dispute ? { ...milestone.dispute } : null,
+    assignedToFinance: role === 'exporter' ? milestone.assignedToFinance : false,
+  };
+}
+
+function visiblePayments(record: TradeRecord, role: TradeRole): FundingPayment[] {
+  return record.payments.map((payment) => ({
+    ...payment,
+    source: role === 'exporter' && payment.source === 'finance' ? 'balance' : payment.source,
+  }));
+}
+
 export function projectTradeView(record: TradeRecord, role: TradeRole): TradeView {
   const finance: TradeFinanceView =
     role === 'importer'
-      ? { kind: 'bridge', request: record.bridge ? { ...record.bridge } : null }
-      : { kind: 'factoring', request: record.factoring ? { ...record.factoring } : null };
+      ? {
+          kind: 'bridge',
+          request: record.bridge ? { ...record.bridge } : null,
+          bookFunded: record.fundedByFinance,
+        }
+      : {
+          kind: 'factoring',
+          request: record.factoring ? { ...record.factoring } : null,
+          earlyMilestoneIds: record.milestones.filter((milestone) => milestone.assignedToFinance).map((milestone) => milestone.id),
+        };
 
   return {
     id: record.id,
@@ -314,10 +497,17 @@ export function projectTradeView(record: TradeRecord, role: TradeRole): TradeVie
     counterpartyName: record.counterpartyName,
     correspondentName: correspondentName(record, role),
     reviewerName: record.reviewerName,
+    reviewerKind: record.reviewerKind,
+    feeBearer: record.feeBearer,
+    debtorSignedTermsAt: record.debtorSignedTermsAt,
+    supplierSignedTermsAt: record.supplierSignedTermsAt,
     fundingDeadline: record.fundingDeadline,
     performanceDeadline: record.performanceDeadline,
     escrowStatus: record.escrowStatus,
-    milestones: record.milestones.map((milestone) => ({ ...milestone })),
+    memberStatus: memberStatus(record),
+    payments: visiblePayments(record, role),
+    pendingAgreement: record.pendingAgreement ? { ...record.pendingAgreement } : null,
+    milestones: record.milestones.map((milestone) => visibleMilestone(milestone, role)),
     messages: record.messages.map((message) => ({ ...message })),
     documents: record.documents.map((document) => ({ ...document })),
     finance,
@@ -341,9 +531,7 @@ export function tradeListItem(record: TradeRecord): TradeListItem {
     amountCents: record.amountCents,
     lastMessage,
     documentCount: record.documents.length,
-    milestonesComplete: record.milestones.filter(
-      (milestone) => milestone.importerSignedAt && milestone.exporterSignedAt,
-    ).length,
+    milestonesComplete: record.milestones.filter((milestone) => milestoneSettled(milestone)).length,
     milestoneCount: record.milestones.length,
     yourFinanceRequested: record.yourRole === 'importer' ? record.bridge != null : record.factoring != null,
   };
@@ -398,20 +586,69 @@ export function allMilestonesSigned(record: TradeRecord): boolean {
   );
 }
 
+function kept<T>(record: object, key: string, fallback: T): T {
+  return Object.prototype.hasOwnProperty.call(record, key) ? (record as Record<string, T>)[key] : fallback;
+}
+
+function evidenceFromTitle(title: string): EvidenceKind {
+  const lower = title.toLowerCase();
+  if (lower.includes('lading')) {
+    return 'bill_of_lading';
+  }
+  if (lower.includes('ship')) {
+    return 'shipment';
+  }
+  if (lower.includes('inspect')) {
+    return 'inspection';
+  }
+  if (lower.includes('deliver')) {
+    return 'delivery';
+  }
+  return 'acceptance';
+}
+
+function fillMilestone(milestone: Milestone, amountCents: string): Milestone {
+  const evidenceKind = isEvidenceKind(milestone.evidenceKind) ? milestone.evidenceKind : evidenceFromTitle(milestone.title);
+  const taskStatus = isTaskStatus(milestone.taskStatus) ? milestone.taskStatus : 'open';
+  return {
+    id: milestone.id,
+    title: milestone.title,
+    amountCents,
+    evidenceKind,
+    disputeWindowDays: milestone.disputeWindowDays === 14 ? 14 : 7,
+    importerSignedAt: milestone.importerSignedAt ?? null,
+    exporterSignedAt: milestone.exporterSignedAt ?? null,
+    evidenceAt: milestone.evidenceAt ?? null,
+    windowEndsOn: milestone.windowEndsOn ?? null,
+    windowPassed: milestone.windowPassed === true,
+    dispute: milestone.dispute ?? null,
+    taskStatus,
+    assignedToFinance: milestone.assignedToFinance === true,
+  };
+}
+
 /** Fills escrow fields on a trade saved before those fields existed. */
 export function withEscrowDefaults(record: TradeRecord): TradeRecord {
   const missingAmount = record.milestones.some((milestone) => !CENTS.test(milestone.amountCents ?? ''));
   const split = missingAmount ? splitEvenCents(record.amountCents, record.milestones.length) : [];
+  const escrowStatus = record.escrowStatus ?? 'awaiting_funds';
+  const legacyOpen = escrowStatus !== 'agreed';
   return {
     ...record,
     reviewerName: record.reviewerName?.trim() || 'Independent reviewer',
+    reviewerKind: isReviewerKind(record.reviewerKind) ? record.reviewerKind : 'lawyer',
+    feeBearer: isFeeBearer(record.feeBearer) ? record.feeBearer : 'split',
+    debtorSignedTermsAt: kept(record, 'debtorSignedTermsAt', legacyOpen ? record.createdAt : null),
+    supplierSignedTermsAt: kept(record, 'supplierSignedTermsAt', legacyOpen ? record.createdAt : null),
     fundingDeadline: record.fundingDeadline ?? '',
     performanceDeadline: record.performanceDeadline ?? '',
-    escrowStatus: record.escrowStatus ?? 'awaiting_funds',
-    milestones: record.milestones.map((milestone, index) => ({
-      ...milestone,
-      amountCents: CENTS.test(milestone.amountCents ?? '') ? milestone.amountCents : (split[index] ?? '0'),
-    })),
+    escrowStatus,
+    payments: Array.isArray(record.payments) ? record.payments : [],
+    fundedByFinance: record.fundedByFinance === true,
+    pendingAgreement: record.pendingAgreement ?? null,
+    milestones: record.milestones.map((milestone, index) =>
+      fillMilestone(milestone, CENTS.test(milestone.amountCents ?? '') ? milestone.amountCents : (split[index] ?? '0')),
+    ),
   };
 }
 
@@ -423,9 +660,17 @@ export function createTrade(input: {
   yourRole: TradeRole;
   counterpartyName: string;
   reviewerName: string;
+  reviewerKind?: ReviewerKind;
+  feeBearer?: FeeBearer;
   fundingDeadline: string;
   performanceDeadline: string;
-  milestones: { id: string; title: string; amountCents: string }[];
+  milestones: {
+    id: string;
+    title: string;
+    amountCents: string;
+    evidenceKind?: EvidenceKind;
+    disputeWindowDays?: DisputeWindowDays;
+  }[];
   now: string;
 }): TradeResult {
   const reference = input.reference.trim();
@@ -443,6 +688,9 @@ export function createTrade(input: {
   if (!CENTS.test(input.amountCents)) {
     return { ok: false, error: 'Enter an amount in USD, with up to 2 decimal places.' };
   }
+  if (compareCents(input.amountCents, MIN_TRADE_CENTS) < 0) {
+    return { ok: false, error: 'Enter at least USD 10,000.' };
+  }
   const reviewerName = input.reviewerName.trim();
   if (!reviewerName || reviewerName.length > 80) {
     return { ok: false, error: 'Enter the reviewer.' };
@@ -455,25 +703,44 @@ export function createTrade(input: {
       id: milestone.id,
       title: milestone.title.trim(),
       amountCents: milestone.amountCents,
+      evidenceKind: milestone.evidenceKind,
+      disputeWindowDays: milestone.disputeWindowDays,
     }))
     .filter((milestone) => milestone.title.length > 0)
     .map((milestone) => ({
       ...milestone,
       title: milestone.title.slice(0, 80),
-      importerSignedAt: null,
-      exporterSignedAt: null,
     }));
   if (milestones.length === 0) {
     return { ok: false, error: 'Add at least one milestone.' };
+  }
+  if (milestones.length > MAX_MILESTONES) {
+    return { ok: false, error: 'A trade can have up to four milestones.' };
   }
   if (milestones.some((milestone) => !CENTS.test(milestone.amountCents) || BigInt(milestone.amountCents) === 0n)) {
     return { ok: false, error: 'Enter an amount for each milestone.' };
   }
   const amountCents = input.amountCents.replace(/^0+(?=\d)/, '');
-  const normalizedMilestones = milestones.map((milestone) => ({
-    ...milestone,
-    amountCents: BigInt(milestone.amountCents).toString(),
-  }));
+  const normalizedMilestones = milestones.map((milestone) =>
+    fillMilestone(
+      {
+        id: milestone.id,
+        title: milestone.title,
+        amountCents: BigInt(milestone.amountCents).toString(),
+        evidenceKind: isEvidenceKind(milestone.evidenceKind) ? milestone.evidenceKind : evidenceFromTitle(milestone.title),
+        disputeWindowDays: milestone.disputeWindowDays === 14 ? 14 : 7,
+        importerSignedAt: null,
+        exporterSignedAt: null,
+        evidenceAt: null,
+        windowEndsOn: null,
+        windowPassed: false,
+        dispute: null,
+        taskStatus: 'open',
+        assignedToFinance: false,
+      },
+      BigInt(milestone.amountCents).toString(),
+    ),
+  );
   if (sumCents(normalizedMilestones.map((milestone) => milestone.amountCents)) !== amountCents) {
     return { ok: false, error: 'Milestone amounts must add up to the trade amount.' };
   }
@@ -487,9 +754,16 @@ export function createTrade(input: {
       yourRole: input.yourRole,
       counterpartyName,
       reviewerName,
+      reviewerKind: isReviewerKind(input.reviewerKind) ? input.reviewerKind : 'lawyer',
+      feeBearer: isFeeBearer(input.feeBearer) ? input.feeBearer : 'split',
+      debtorSignedTermsAt: null,
+      supplierSignedTermsAt: null,
       fundingDeadline: input.fundingDeadline,
       performanceDeadline: input.performanceDeadline,
-      escrowStatus: 'awaiting_funds',
+      escrowStatus: 'agreed',
+      payments: [],
+      fundedByFinance: false,
+      pendingAgreement: null,
       milestones: normalizedMilestones,
       messages: [],
       documents: [],
@@ -633,31 +907,555 @@ export function signMilestone(
   };
 }
 
-export function markFunded(record: TradeRecord, role: TradeRole): TradeResult {
+export function addCalendarDays(day: string, days: number): string {
+  const [year, month, date] = day.split('-').map(Number);
+  const next = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, date ?? 1));
+  next.setUTCDate(next.getUTCDate() + days);
+  return next.toISOString().slice(0, 10);
+}
+
+export function sampleLockFeeCents(amountCents: string): string {
+  if (!CENTS.test(amountCents)) {
+    return '0';
+  }
+  return ((BigInt(amountCents) * BigInt(SAMPLE_LOCK_FEE_BPS)) / 10000n).toString();
+}
+
+function closeIfSettled(record: TradeRecord): TradeRecord {
+  if (record.milestones.length === 0 || !record.milestones.every((milestone) => milestoneSettled(milestone))) {
+    return record;
+  }
+  if (record.milestones.every((milestone) => milestone.taskStatus === 'released')) {
+    return { ...record, escrowStatus: 'released', pendingAgreement: null };
+  }
+  if (record.milestones.every((milestone) => milestone.taskStatus === 'refunded')) {
+    return { ...record, escrowStatus: 'refunded', pendingAgreement: null };
+  }
+  return { ...record, escrowStatus: 'closed', pendingAgreement: null };
+}
+
+function mapMilestone(record: TradeRecord, milestoneId: string, update: (milestone: Milestone) => Milestone): TradeRecord {
+  return {
+    ...record,
+    milestones: record.milestones.map((milestone) => (milestone.id === milestoneId ? update(milestone) : milestone)),
+  };
+}
+
+export function signTerms(record: TradeRecord, role: TradeRole, now: string): TradeResult {
+  if (record.escrowStatus !== 'agreed') {
+    return { ok: false, error: 'The terms are already signed.' };
+  }
+  const field = role === 'importer' ? 'debtorSignedTermsAt' : 'supplierSignedTermsAt';
+  if (record[field]) {
+    return { ok: false, error: 'You already signed the terms.' };
+  }
+  const next: TradeRecord = { ...record, [field]: now };
+  const both = termsSigned(next);
+  return {
+    ok: true,
+    record: appendMessage(
+      both ? { ...next, escrowStatus: 'awaiting_funds' } : next,
+      {
+        id: `terms-${role}-${now}`,
+        kind: 'system',
+        body: both ? 'Both parties signed the terms.' : `${partyLabel(role)} signed the terms.`,
+        at: now,
+      },
+    ),
+  };
+}
+
+export function recordFunding(
+  record: TradeRecord,
+  role: TradeRole,
+  input: { id: string; amountCents: string; source: FundingSource; now: string },
+): TradeResult {
   if (role !== 'importer') {
-    return { ok: false, error: 'The importer records that the escrow is funded.' };
+    return { ok: false, error: 'The debtor records payments.' };
+  }
+  if (!termsSigned(record) || record.escrowStatus === 'agreed') {
+    return { ok: false, error: 'Both parties sign the terms before a payment is recorded.' };
   }
   if (record.escrowStatus !== 'awaiting_funds') {
-    return { ok: false, error: 'This escrow is no longer awaiting funds.' };
+    return { ok: false, error: 'This locked payment is no longer awaiting funds.' };
   }
-  return { ok: true, record: { ...record, escrowStatus: 'funded' } };
+  if (!CENTS.test(input.amountCents) || input.amountCents === '0') {
+    return { ok: false, error: 'Enter an amount in USD, with up to 2 decimal places.' };
+  }
+  if (compareCents(input.amountCents, remainingCents(record)) > 0) {
+    return { ok: false, error: 'That payment is above the amount still to record.' };
+  }
+  const payments = [
+    ...record.payments,
+    { id: input.id, amountCents: input.amountCents, source: input.source, recordedAt: input.now },
+  ];
+  const complete = sumCents(payments.map((payment) => payment.amountCents)) === record.amountCents;
+  const next: TradeRecord = {
+    ...record,
+    payments,
+    escrowStatus: complete ? 'funded' : 'awaiting_funds',
+    fundedByFinance: record.fundedByFinance || input.source === 'finance',
+  };
+  return {
+    ok: true,
+    record: appendMessage(next, {
+      id: `pay-${input.id}`,
+      kind: 'system',
+      body: complete ? 'The locked payment is fully recorded.' : `${partyLabel(role)} recorded a payment.`,
+      at: input.now,
+    }),
+  };
+}
+
+export function markFunded(record: TradeRecord, role: TradeRole): TradeResult {
+  return recordFunding(record, role, {
+    id: `full-${record.id}`,
+    amountCents: remainingCents(record),
+    source: 'balance',
+    now: record.createdAt,
+  });
+}
+
+export function fundingDatePassed(record: TradeRecord, messageId: string, now: string): TradeResult {
+  if (record.escrowStatus !== 'awaiting_funds') {
+    return { ok: false, error: 'The funding date applies while the locked payment is still open.' };
+  }
+  return {
+    ok: true,
+    record: appendMessage(
+      { ...record, escrowStatus: 'lapsed' },
+      {
+        id: messageId,
+        kind: 'system',
+        body: 'The funding date passed. Recorded payments return to the debtor.',
+        at: now,
+      },
+    ),
+  };
+}
+
+export function attachEvidence(
+  record: TradeRecord,
+  milestoneId: string,
+  messageId: string,
+  now: string,
+): TradeResult {
+  if (record.escrowStatus !== 'funded') {
+    return { ok: false, error: 'Evidence is recorded after the locked payment is complete.' };
+  }
+  const milestone = record.milestones.find((item) => item.id === milestoneId);
+  if (!milestone) {
+    return { ok: false, error: 'That milestone is not on this trade.' };
+  }
+  if (milestone.taskStatus !== 'open') {
+    return { ok: false, error: 'Evidence is already recorded on this milestone.' };
+  }
+  const windowEndsOn = addCalendarDays(now.slice(0, 10), milestone.disputeWindowDays);
+  return {
+    ok: true,
+    record: appendMessage(
+      mapMilestone(record, milestoneId, (item) => ({
+        ...item,
+        evidenceAt: now,
+        windowEndsOn,
+        taskStatus: 'window',
+      })),
+      {
+        id: messageId,
+        kind: 'system',
+        body: `Evidence is recorded for ${milestone.title}.`,
+        at: now,
+      },
+    ),
+  };
+}
+
+export function passDisputeWindow(record: TradeRecord, milestoneId: string, messageId: string, now: string): TradeResult {
+  const milestone = record.milestones.find((item) => item.id === milestoneId);
+  if (!milestone || milestone.taskStatus !== 'window' || milestone.dispute) {
+    return { ok: false, error: 'The dispute window is not open on this milestone.' };
+  }
+  return {
+    ok: true,
+    record: appendMessage(
+      mapMilestone(record, milestoneId, (item) => ({ ...item, windowPassed: true })),
+      {
+        id: messageId,
+        kind: 'system',
+        body: `The dispute window passed on ${milestone.title}.`,
+        at: now,
+      },
+    ),
+  };
+}
+
+export function releaseMilestone(record: TradeRecord, milestoneId: string, messageId: string, now: string): TradeResult {
+  if (record.escrowStatus !== 'funded') {
+    return { ok: false, error: 'Release is recorded after the locked payment is complete.' };
+  }
+  const milestone = record.milestones.find((item) => item.id === milestoneId);
+  if (!milestone) {
+    return { ok: false, error: 'That milestone is not on this trade.' };
+  }
+  if (!(milestone.taskStatus === 'window' && milestone.windowPassed && !milestone.dispute)) {
+    return { ok: false, error: 'A milestone is released after its dispute window passes with no dispute.' };
+  }
+  return {
+    ok: true,
+    record: appendMessage(
+      closeIfSettled(mapMilestone(record, milestoneId, (item) => ({ ...item, taskStatus: 'released' }))),
+      {
+        id: messageId,
+        kind: 'system',
+        body: `${milestone.title} is released.`,
+        at: now,
+      },
+    ),
+  };
 }
 
 export function markReleased(record: TradeRecord): TradeResult {
   if (record.escrowStatus !== 'funded') {
-    return { ok: false, error: 'Release is recorded after the escrow is funded.' };
+    return { ok: false, error: 'Release is recorded after the locked payment is complete.' };
   }
-  if (!allMilestonesSigned(record)) {
-    return { ok: false, error: 'Both parties sign every milestone before release.' };
+  const ready = record.milestones.every(
+    (milestone) => milestoneSettled(milestone) || (milestone.taskStatus === 'window' && milestone.windowPassed && !milestone.dispute),
+  );
+  if (!ready) {
+    return { ok: false, error: 'Each milestone is released after its dispute window passes with no dispute.' };
   }
-  return { ok: true, record: { ...record, escrowStatus: 'released' } };
+  let next = record;
+  for (const milestone of record.milestones) {
+    if (milestoneSettled(milestone)) {
+      continue;
+    }
+    const released = releaseMilestone(next, milestone.id, `rel-${milestone.id}`, record.createdAt);
+    if (!released.ok) {
+      return released;
+    }
+    next = released.record;
+  }
+  return { ok: true, record: next };
+}
+
+export function raiseDispute(
+  record: TradeRecord,
+  role: TradeRole,
+  milestoneId: string,
+  reason: string,
+  messageId: string,
+  now: string,
+): TradeResult {
+  const milestone = record.milestones.find((item) => item.id === milestoneId);
+  if (!milestone || milestone.taskStatus !== 'window' || milestone.windowPassed) {
+    return { ok: false, error: 'A dispute can be raised while the dispute window is open.' };
+  }
+  const trimmed = reason.trim();
+  if (!trimmed || trimmed.length > 500) {
+    return { ok: false, error: 'Enter a short reason for the dispute.' };
+  }
+  return {
+    ok: true,
+    record: appendMessage(
+      mapMilestone(record, milestoneId, (item) => ({
+        ...item,
+        taskStatus: 'disputed',
+        dispute: {
+          reason: trimmed,
+          raisedBy: role,
+          raisedAt: now,
+          debtorFeeAt: null,
+          supplierFeeAt: null,
+          ruling: null,
+          supplierShareBps: null,
+          ruledAt: null,
+        },
+      })),
+      {
+        id: messageId,
+        kind: 'system',
+        body: `A dispute was raised on ${milestone.title}.`,
+        at: now,
+      },
+    ),
+  };
+}
+
+export function recordReviewerFee(
+  record: TradeRecord,
+  role: TradeRole,
+  milestoneId: string,
+  now: string,
+): TradeResult {
+  const milestone = record.milestones.find((item) => item.id === milestoneId);
+  if (!milestone?.dispute || milestone.taskStatus !== 'disputed') {
+    return { ok: false, error: 'The reviewer fee is recorded on a disputed milestone.' };
+  }
+  const field = role === 'importer' ? 'debtorFeeAt' : 'supplierFeeAt';
+  if (milestone.dispute[field]) {
+    return { ok: false, error: 'You already recorded the reviewer fee.' };
+  }
+  return {
+    ok: true,
+    record: mapMilestone(record, milestoneId, (item) => ({
+      ...item,
+      dispute: item.dispute ? { ...item.dispute, [field]: now } : item.dispute,
+    })),
+  };
+}
+
+export function recordRuling(
+  record: TradeRecord,
+  milestoneId: string,
+  ruling: RulingKind,
+  supplierShareBps: number | null,
+  messageId: string,
+  now: string,
+): TradeResult {
+  const milestone = record.milestones.find((item) => item.id === milestoneId);
+  if (!milestone?.dispute || milestone.taskStatus !== 'disputed') {
+    return { ok: false, error: 'A ruling is recorded on a disputed milestone.' };
+  }
+  if (!milestone.dispute.debtorFeeAt || !milestone.dispute.supplierFeeAt) {
+    return { ok: false, error: 'Both parties record the reviewer fee before a ruling.' };
+  }
+  if (ruling === 'split' && (!Number.isInteger(supplierShareBps) || (supplierShareBps ?? 0) <= 0 || (supplierShareBps ?? 0) >= 10000)) {
+    return { ok: false, error: 'Enter the supplier share of this milestone.' };
+  }
+  return {
+    ok: true,
+    record: appendMessage(
+      closeIfSettled(
+        mapMilestone(record, milestoneId, (item) => ({
+          ...item,
+          taskStatus: 'ruled',
+          dispute: item.dispute
+            ? {
+                ...item.dispute,
+                ruling,
+                supplierShareBps: ruling === 'split' ? supplierShareBps : ruling === 'release' ? 10000 : 0,
+                ruledAt: now,
+              }
+            : item.dispute,
+        })),
+      ),
+      {
+        id: messageId,
+        kind: 'system',
+        body: `The reviewer recorded an outcome on ${milestone.title}.`,
+        at: now,
+      },
+    ),
+  };
+}
+
+export function passDisputeCap(record: TradeRecord, milestoneId: string, messageId: string, now: string): TradeResult {
+  const milestone = record.milestones.find((item) => item.id === milestoneId);
+  if (!milestone || milestone.taskStatus !== 'disputed' || !milestone.dispute) {
+    return { ok: false, error: 'The dispute cap applies to an open dispute.' };
+  }
+  const release = milestone.evidenceKind === 'acceptance';
+  return {
+    ok: true,
+    record: appendMessage(
+      closeIfSettled(
+        mapMilestone(record, milestoneId, (item) => ({
+          ...item,
+          taskStatus: 'ruled',
+          dispute: item.dispute
+            ? {
+                ...item.dispute,
+                ruling: release ? 'release' : 'refund',
+                supplierShareBps: release ? 10000 : 0,
+                ruledAt: now,
+              }
+            : item.dispute,
+        })),
+      ),
+      {
+        id: messageId,
+        kind: 'system',
+        body: `The dispute cap passed on ${milestone.title}.`,
+        at: now,
+      },
+    ),
+  };
+}
+
+export function performanceDatePassed(record: TradeRecord, messageId: string, now: string): TradeResult {
+  if (record.escrowStatus !== 'funded') {
+    return { ok: false, error: 'The performance date applies after the locked payment is complete.' };
+  }
+  const next = closeIfSettled({
+    ...record,
+    milestones: record.milestones.map((milestone) =>
+      milestone.taskStatus === 'open' ? { ...milestone, taskStatus: 'refunded' as const } : milestone,
+    ),
+  });
+  return {
+    ok: true,
+    record: appendMessage(next, {
+      id: messageId,
+      kind: 'system',
+      body: 'The performance date passed. Milestones without evidence return to the debtor.',
+      at: now,
+    }),
+  };
+}
+
+export function proposeAgreement(
+  record: TradeRecord,
+  role: TradeRole,
+  input: { kind: PendingAgreement['kind']; performanceDate?: string; supplierShareBps?: number; now: string },
+): TradeResult {
+  if (record.escrowStatus !== 'funded' && record.escrowStatus !== 'awaiting_funds') {
+    return { ok: false, error: 'That agreement is no longer available.' };
+  }
+  if (input.kind === 'extension') {
+    if (!input.performanceDate || !DAY.test(input.performanceDate)) {
+      return { ok: false, error: 'Enter the new performance date.' };
+    }
+  }
+  if (input.kind === 'split') {
+    const share = input.supplierShareBps ?? -1;
+    if (!Number.isInteger(share) || share <= 0 || share >= 10000) {
+      return { ok: false, error: 'Enter the supplier share of what is still locked.' };
+    }
+  }
+  const agreement: PendingAgreement = {
+    kind: input.kind,
+    performanceDate: input.kind === 'extension' ? (input.performanceDate ?? null) : null,
+    supplierShareBps: input.kind === 'split' ? (input.supplierShareBps ?? null) : null,
+    debtorSignedAt: role === 'importer' ? input.now : null,
+    supplierSignedAt: role === 'exporter' ? input.now : null,
+  };
+  return { ok: true, record: { ...record, pendingAgreement: agreement } };
+}
+
+export function signAgreement(record: TradeRecord, role: TradeRole, now: string): TradeResult {
+  const agreement = record.pendingAgreement;
+  if (!agreement) {
+    return { ok: false, error: 'There is no agreement waiting for you.' };
+  }
+  const field = role === 'importer' ? 'debtorSignedAt' : 'supplierSignedAt';
+  if (agreement[field]) {
+    return { ok: false, error: 'You already signed this agreement.' };
+  }
+  const signed: PendingAgreement = { ...agreement, [field]: now };
+  if (!signed.debtorSignedAt || !signed.supplierSignedAt) {
+    return { ok: true, record: { ...record, pendingAgreement: signed } };
+  }
+  if (signed.kind === 'extension' && signed.performanceDate) {
+    return {
+      ok: true,
+      record: appendMessage(
+        { ...record, performanceDeadline: signed.performanceDate, pendingAgreement: null },
+        {
+          id: `agree-${now}`,
+          kind: 'system',
+          body: 'Both parties agreed a new performance date.',
+          at: now,
+        },
+      ),
+    };
+  }
+  if (signed.kind === 'cancel') {
+    const next = closeIfSettled({
+      ...record,
+      pendingAgreement: null,
+      milestones: record.milestones.map((milestone) =>
+        milestoneSettled(milestone) ? milestone : { ...milestone, taskStatus: 'refunded' as const },
+      ),
+    });
+    return {
+      ok: true,
+      record: appendMessage(next, {
+        id: `cancel-${now}`,
+        kind: 'system',
+        body: 'Both parties agreed to end what is still locked.',
+        at: now,
+      }),
+    };
+  }
+  const next = closeIfSettled({
+    ...record,
+    pendingAgreement: null,
+    milestones: record.milestones.map((milestone) =>
+      milestoneSettled(milestone)
+        ? milestone
+        : {
+            ...milestone,
+            taskStatus: 'ruled' as const,
+            dispute: {
+              reason: 'Agreed split',
+              raisedBy: role,
+              raisedAt: now,
+              debtorFeeAt: now,
+              supplierFeeAt: now,
+              ruling: 'split' as const,
+              supplierShareBps: signed.supplierShareBps,
+              ruledAt: now,
+            },
+          },
+    ),
+  });
+  return {
+    ok: true,
+    record: appendMessage(next, {
+      id: `split-${now}`,
+      kind: 'system',
+      body: 'Both parties agreed how to split what is still locked.',
+      at: now,
+    }),
+  };
 }
 
 export function markRefunded(record: TradeRecord): TradeResult {
-  if (record.escrowStatus === 'released' || record.escrowStatus === 'refunded') {
+  if (record.escrowStatus === 'released' || record.escrowStatus === 'refunded' || record.escrowStatus === 'closed' || record.escrowStatus === 'lapsed') {
     return { ok: false, error: 'This escrow is already closed.' };
   }
-  return { ok: true, record: { ...record, escrowStatus: 'refunded' } };
+  return {
+    ok: true,
+    record: closeIfSettled({
+      ...record,
+      escrowStatus: 'refunded',
+      milestones: record.milestones.map((milestone) =>
+        milestoneSettled(milestone) ? milestone : { ...milestone, taskStatus: 'refunded' },
+      ),
+    }),
+  };
+}
+
+export function noteBookFunding(record: TradeRecord, role: TradeRole): TradeResult {
+  if (role !== 'importer') {
+    return { ok: false, error: 'The debtor records that the book funded this locked payment.' };
+  }
+  if (!termsSigned(record)) {
+    return { ok: false, error: 'Both parties sign the terms first.' };
+  }
+  return { ok: true, record: { ...record, fundedByFinance: true } };
+}
+
+export function assignEarlyPayment(record: TradeRecord, role: TradeRole, milestoneIds: string[]): TradeResult {
+  if (role !== 'exporter') {
+    return { ok: false, error: 'The supplier takes early payment.' };
+  }
+  if (record.escrowStatus !== 'funded') {
+    return { ok: false, error: 'Early payment follows a completed locked payment.' };
+  }
+  const chosen = record.milestones.filter((milestone) => milestoneIds.includes(milestone.id));
+  if (chosen.length === 0 || chosen.some((milestone) => !shipmentEvidenced(milestone))) {
+    return { ok: false, error: 'Choose milestones that already have shipment evidence.' };
+  }
+  return {
+    ok: true,
+    record: {
+      ...record,
+      milestones: record.milestones.map((milestone) =>
+        milestoneIds.includes(milestone.id) ? { ...milestone, assignedToFinance: true } : milestone,
+      ),
+    },
+  };
 }
 
 export function requestBridge(
@@ -739,4 +1537,27 @@ function isDocumentKind(value: string): value is DocumentKind {
 
 export function isTenorDays(value: number): value is TenorDays {
   return value === 30 || value === 60 || value === 90;
+}
+
+function isEvidenceKind(value: unknown): value is EvidenceKind {
+  return value === 'bill_of_lading' || value === 'shipment' || value === 'inspection' || value === 'delivery' || value === 'acceptance';
+}
+
+function isReviewerKind(value: unknown): value is ReviewerKind {
+  return value === 'inspector' || value === 'lawyer' || value === 'institution';
+}
+
+function isFeeBearer(value: unknown): value is FeeBearer {
+  return value === 'supplier' || value === 'debtor' || value === 'split';
+}
+
+function isTaskStatus(value: unknown): value is MilestoneTaskStatus {
+  return (
+    value === 'open' ||
+    value === 'window' ||
+    value === 'disputed' ||
+    value === 'released' ||
+    value === 'refunded' ||
+    value === 'ruled'
+  );
 }

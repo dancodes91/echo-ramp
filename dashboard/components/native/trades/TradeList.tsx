@@ -3,7 +3,7 @@
 import { Chip, Stack, Typography } from '@mui/material';
 import Link from 'next/link';
 
-import { formatUsdFromCents, roleLabel, tradeListItem, type TradeRecord } from '@/lib/trades/model';
+import { ESCROW_STATUS_LABEL, formatUsdFromCents, memberStatus, roleLabel, tradeListItem, type TradeRecord } from '@/lib/trades/model';
 
 export function TradeList({ trades }: { trades: TradeRecord[] }) {
   if (trades.length === 0) {
@@ -48,6 +48,7 @@ export function TradeList({ trades }: { trades: TradeRecord[] }) {
               {item.lastMessage}
             </Typography>
             <Stack direction="row" gap={1} flexWrap="wrap" useFlexGap>
+              <Chip size="small" label={ESCROW_STATUS_LABEL[memberStatus(trade)]} />
               <Chip size="small" label={`${item.documentCount} documents`} />
               <Chip
                 size="small"

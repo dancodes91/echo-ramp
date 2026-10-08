@@ -3,10 +3,11 @@ import { deleteTradeFile, getTradeFile, putTradeFile } from './files';
 import { isTradeRecord, withEscrowDefaults, type TradeRecord } from './model';
 import { sampleBillOfLadingBlob, sampleInvoicePdfBytes } from './sample-files';
 
-const STORAGE_KEY = 'rheza.trade-review.v1';
+const STORAGE_KEY = 'rheza.trade-review.v2';
+const LEGACY_KEY = 'rheza.trade-review.v1';
 
 type StoredTrades = {
-  version: 1;
+  version: 1 | 2;
   trades: TradeRecord[];
 };
 
@@ -82,13 +83,26 @@ export async function removeStoredFile(id: string): Promise<void> {
 }
 
 function readStored(): TradeRecord[] | null {
+  const current = readKey(STORAGE_KEY);
+  if (current) {
+    return current;
+  }
+  const legacy = readKey(LEGACY_KEY);
+  if (!legacy) {
+    return null;
+  }
+  writeStored(legacy);
+  return legacy;
+}
+
+function readKey(key: string): TradeRecord[] | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) {
       return null;
     }
     const parsed = JSON.parse(raw) as Partial<StoredTrades>;
-    if (parsed.version !== 1 || !Array.isArray(parsed.trades)) {
+    if ((parsed.version !== 1 && parsed.version !== 2) || !Array.isArray(parsed.trades)) {
       return null;
     }
     const trades = parsed.trades.filter(isTradeRecord).map(withEscrowDefaults);
@@ -99,7 +113,7 @@ function readStored(): TradeRecord[] | null {
 }
 
 function writeStored(trades: TradeRecord[]): void {
-  const payload: StoredTrades = { version: 1, trades };
+  const payload: StoredTrades = { version: 2, trades };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {

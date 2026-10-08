@@ -1,12 +1,15 @@
-import { payableFeeCents, sampleFeeCents, type Facility, type FinanceBook } from './model';
+import { payableFeeCents, requiredChecks, sampleFeeCents, type Facility, type FinanceBook } from './model';
 
 function facility(
-  input: Omit<Facility, 'feeCents' | 'collectedCents'> & { collectedCents?: string },
+  input: Omit<Facility, 'feeCents' | 'collectedCents' | 'tenorDays' | 'tradeId' | 'checks'> & { collectedCents?: string },
 ): Facility {
   return {
     ...input,
     feeCents: sampleFeeCents(input.advanceCents, input.phase),
     collectedCents: input.collectedCents ?? '0',
+    tenorDays: 60,
+    tradeId: null,
+    checks: requiredChecks(input.phase).map((key) => ({ key, done: input.status !== 'proposed' })),
   };
 }
 

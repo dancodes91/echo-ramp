@@ -1,79 +1,60 @@
 'use client';
 
-import { Box, Button, Stack, Typography } from '@mui/material';
+import { Box, Chip, Stack, Typography } from '@mui/material';
 
-import { formatWhen } from '@/lib/trades/display';
-import { authorDisplayName, formatUsdFromCents, type TradeView } from '@/lib/trades/model';
+import { EVIDENCE_LABEL, formatUsdFromCents, type MilestoneTaskStatus, type TradeView } from '@/lib/trades/model';
+
+const TASK_LABEL: Record<MilestoneTaskStatus, string> = {
+  open: 'Open',
+  window: 'Window',
+  disputed: 'Disputed',
+  released: 'Released',
+  refunded: 'Refunded',
+  ruled: 'Ruled',
+};
 
 export function MilestoneRail({
   view,
-  onSign,
+  selectedId,
+  onSelect,
 }: {
   view: TradeView;
-  onSign: (milestoneId: string) => void;
+  selectedId: string | null;
+  onSelect: (milestoneId: string) => void;
 }) {
-  const complete = view.milestones.filter(
-    (milestone) => milestone.importerSignedAt && milestone.exporterSignedAt,
-  ).length;
-
   return (
-    <Box
-      component="section"
-      sx={{
-        p: 1.5,
-        borderRadius: '8px',
-        border: '1px solid',
-        borderColor: 'divider',
-        bgcolor: 'background.paper',
-      }}
-    >
-      <Stack direction="row" alignItems="baseline" justifyContent="space-between" sx={{ mb: 0.5 }}>
-        <Typography sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>Milestones</Typography>
-        <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
-          {complete} of {view.milestones.length} complete
-        </Typography>
-      </Stack>
-      {view.milestones.map((milestone, index) => {
-        const yours = view.viewingAs === 'importer' ? milestone.importerSignedAt : milestone.exporterSignedAt;
-        const importerName = authorDisplayName(view, view.viewingAs, 'importer');
-        const exporterName = authorDisplayName(view, view.viewingAs, 'exporter');
+    <Stack spacing={1} sx={{ p: 1.5 }}>
+      <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'text.secondary' }}>Milestones</Typography>
+      {view.milestones.map((milestone) => {
+        const selected = milestone.id === selectedId;
         return (
           <Box
             key={milestone.id}
+            component="button"
+            type="button"
+            onClick={() => onSelect(milestone.id)}
             sx={{
-              py: 1,
-              borderTop: index === 0 ? 'none' : '1px solid',
-              borderColor: 'divider',
+              textAlign: 'left',
+              cursor: 'pointer',
+              p: 1.25,
+              borderRadius: '8px',
+              border: '1px solid',
+              borderColor: selected ? 'primary.main' : 'divider',
+              bgcolor: 'background.paper',
+              color: 'inherit',
             }}
           >
-            <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
-              <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500, minWidth: 0 }}>{milestone.title}</Typography>
-              <Typography
-                sx={{
-                  fontSize: '0.75rem',
-                  color: 'text.secondary',
-                  flexShrink: 0,
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                USD {formatUsdFromCents(milestone.amountCents)}
-              </Typography>
-              {yours ? (
-                <Typography sx={{ fontSize: '0.75rem', color: 'success.main', flexShrink: 0 }}>Signed</Typography>
-              ) : (
-                <Button size="small" variant="text" onClick={() => onSign(milestone.id)} sx={{ minHeight: 28, px: 1 }}>
-                  Sign
-                </Button>
-              )}
+            <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+              <Typography sx={{ fontSize: '0.875rem', fontWeight: 600 }}>{milestone.title}</Typography>
+              <Chip size="small" label={TASK_LABEL[milestone.taskStatus]} />
             </Stack>
-            <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
-              {importerName} {milestone.importerSignedAt ? formatWhen(milestone.importerSignedAt) : 'waiting'}
-              {' · '}
-              {exporterName} {milestone.exporterSignedAt ? formatWhen(milestone.exporterSignedAt) : 'waiting'}
+            <Typography sx={{ mt: 0.5, fontSize: '0.75rem', color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}>
+              USD {formatUsdFromCents(milestone.amountCents)} · {EVIDENCE_LABEL[milestone.evidenceKind]} · {milestone.disputeWindowDays}{' '}
+              day window
             </Typography>
           </Box>
         );
       })}
-    </Box>
+    </Stack>
   );
 }

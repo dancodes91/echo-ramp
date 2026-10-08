@@ -4,10 +4,22 @@ import { Box, Button, Stack, Switch, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 
 import { formatDeadline } from '@/lib/trades/display';
-import { ESCROW_STATUS_LABEL, formatUsdFromCents, roleLabel, type TradeDocument, type TradeView } from '@/lib/trades/model';
+import {
+  ESCROW_STATUS_LABEL,
+  EVIDENCE_LABEL,
+  FEE_BEARER_LABEL,
+  FUNDING_SOURCE_LABEL,
+  REVIEWER_KIND_LABEL,
+  formatUsdFromCents,
+  recordedCents,
+  remainingCents,
+  roleLabel,
+  sampleLockFeeCents,
+  type TradeDocument,
+  type TradeView,
+} from '@/lib/trades/model';
 
 import { DocumentFolder } from './DocumentFolder';
-import { MilestoneRail } from './MilestoneRail';
 
 const sectionSx = {
   p: 1.5,
@@ -22,10 +34,10 @@ export function TradeDetails({
   counterpartyName,
   seeingOther,
   onSeeingOther,
-  onSign,
-  onMarkFunded,
-  onMarkReleased,
-  onRecordRefund,
+  primaryLabel,
+  onPrimary,
+  onOpenDates,
+  onOpenMenu,
   onAddFiles,
   onOpenDocument,
   onDownload,
@@ -35,52 +47,73 @@ export function TradeDetails({
   counterpartyName: string;
   seeingOther: boolean;
   onSeeingOther: (value: boolean) => void;
-  onSign: (milestoneId: string) => void;
-  onMarkFunded: () => void;
-  onMarkReleased: () => void;
-  onRecordRefund: () => void;
+  primaryLabel: string | null;
+  onPrimary: () => void;
+  onOpenDates: (anchor: HTMLElement) => void;
+  onOpenMenu: (anchor: HTMLElement) => void;
   onAddFiles: (files: File[]) => void;
   onOpenDocument: (document: TradeDocument) => void;
   onDownload: (document: TradeDocument) => void;
   onRemove: (documentId: string) => void;
 }) {
-  const everyMilestoneSigned = view.milestones.every(
-    (milestone) => milestone.importerSignedAt && milestone.exporterSignedAt,
-  );
-  const canFund = view.viewingAs === 'importer' && view.escrowStatus === 'awaiting_funds';
-  const canRelease = view.escrowStatus === 'funded' && everyMilestoneSigned;
-  const canRefund = view.escrowStatus === 'awaiting_funds' || view.escrowStatus === 'funded';
+  const recorded = recordedCents(view);
+  const remaining = remainingCents(view);
+  const fee = sampleLockFeeCents(view.amountCents);
+  const youSigned = view.viewingAs === 'importer' ? view.debtorSignedTermsAt : view.supplierSignedTermsAt;
+  const theySigned = view.viewingAs === 'importer' ? view.supplierSignedTermsAt : view.debtorSignedTermsAt;
 
   return (
     <Stack spacing={1.5} sx={{ p: 1.5 }}>
       <Box sx={sectionSx}>
-        <SectionTitle>About</SectionTitle>
+        <SectionTitle>Next</SectionTitle>
+        {primaryLabel ? (
+          <Button variant="contained" onClick={onPrimary} fullWidth sx={{ mt: 1 }}>
+            {primaryLabel}
+          </Button>
+        ) : (
+          <Typography sx={{ pt: 0.5, fontSize: '0.8125rem', color: 'text.secondary' }}>
+            {view.escrowStatus === 'agreed' && youSigned && !theySigned
+              ? 'Waiting for the other signature.'
+              : 'Nothing else is waiting on you.'}
+          </Typography>
+        )}
+        <Stack direction="row" spacing={1}>
+          <Button variant="text" size="small" onClick={(event) => onOpenDates(event.currentTarget)} sx={{ px: 0 }}>
+            Move the date
+          </Button>
+          <Button variant="text" size="small" onClick={(event) => onOpenMenu(event.currentTarget)} sx={{ px: 0 }}>
+            More
+          </Button>
+        </Stack>
+      </Box>
+      <Box sx={sectionSx}>
+        <SectionTitle>Terms</SectionTitle>
         <Field label="With" value={view.correspondentName} />
-        <Field label="Role" value={roleLabel(view.viewingAs)} />
-        <Field label="Reviewer" value={view.reviewerName} />
-        <Field label="Status" value={ESCROW_STATUS_LABEL[view.escrowStatus]} />
+        <Field label="Your side" value={roleLabel(view.viewingAs)} />
+        <Field label="Reviewer" value={`${view.reviewerName} · ${REVIEWER_KIND_LABEL[view.reviewerKind]}`} />
+        <Field label="Status" value={ESCROW_STATUS_LABEL[view.memberStatus]} />
         <Field label="Funding date" value={formatDeadline(view.fundingDeadline)} />
         <Field label="Performance date" value={formatDeadline(view.performanceDeadline)} />
         <Field label="Amount" value={`USD ${formatUsdFromCents(view.amountCents)}`} />
-        {canFund || canRelease || canRefund ? (
-          <Stack direction="row" flexWrap="wrap" gap={1} sx={{ pt: 1 }}>
-            {canFund ? (
-              <Button size="small" variant="contained" onClick={onMarkFunded}>
-                Mark funded
-              </Button>
-            ) : null}
-            {canRelease ? (
-              <Button size="small" variant="contained" onClick={onMarkReleased}>
-                Mark released
-              </Button>
-            ) : null}
-            {canRefund ? (
-              <Button size="small" variant="outlined" onClick={onRecordRefund}>
-                Record a refund
-              </Button>
-            ) : null}
-          </Stack>
-        ) : null}
+        <Field label="Recorded" value={`USD ${formatUsdFromCents(recorded)}`} />
+        <Field label="Still to record" value={`USD ${formatUsdFromCents(remaining)}`} />
+        <Field label="Sample fee" value={`USD ${formatUsdFromCents(fee)} · ${FEE_BEARER_LABEL[view.feeBearer]}`} />
+        <Field label="Debtor signed" value={view.debtorSignedTermsAt ? 'Yes' : 'Not yet'} />
+        <Field label="Supplier signed" value={view.supplierSignedTermsAt ? 'Yes' : 'Not yet'} />
+        {view.payments.map((payment) => (
+          <Field
+            key={payment.id}
+            label="Payment"
+            value={`USD ${formatUsdFromCents(payment.amountCents)} · ${FUNDING_SOURCE_LABEL[payment.source]}`}
+          />
+        ))}
+        {view.milestones.map((milestone) => (
+          <Field
+            key={milestone.id}
+            label={milestone.title}
+            value={`${EVIDENCE_LABEL[milestone.evidenceKind]} · USD ${formatUsdFromCents(milestone.amountCents)}`}
+          />
+        ))}
         <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ pt: 0.75 }}>
           <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>What they see</Typography>
           <Switch
@@ -96,31 +129,20 @@ export function TradeDetails({
           </Typography>
         ) : null}
       </Box>
-      <MilestoneRail view={view} onSign={onSign} />
-      <DocumentFolder
-        view={view}
-        onAdd={onAddFiles}
-        onOpen={onOpenDocument}
-        onDownload={onDownload}
-        onRemove={onRemove}
-      />
+      <DocumentFolder view={view} onAdd={onAddFiles} onOpen={onOpenDocument} onDownload={onDownload} onRemove={onRemove} />
     </Stack>
   );
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <Typography sx={{ mb: 1, fontSize: '0.8125rem', fontWeight: 600 }}>{children}</Typography>
-  );
+  return <Typography sx={{ fontSize: '0.75rem', fontWeight: 600, color: 'text.secondary' }}>{children}</Typography>;
 }
 
 function Field({ label, value }: { label: string; value: string }) {
   return (
-    <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={2} sx={{ py: 0.5 }}>
-      <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary', flexShrink: 0 }}>{label}</Typography>
-      <Typography
-        sx={{ fontSize: '0.8125rem', fontWeight: 500, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
-      >
+    <Stack direction="row" justifyContent="space-between" gap={2} sx={{ py: 0.35 }}>
+      <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>{label}</Typography>
+      <Typography sx={{ fontSize: '0.75rem', fontWeight: 500, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
         {value}
       </Typography>
     </Stack>

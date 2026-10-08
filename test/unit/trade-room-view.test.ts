@@ -7,17 +7,20 @@ import {
   createTrade,
   formatUsdFromCents,
   guessDocumentKind,
-  markFunded,
+  attachEvidence,
   markRefunded,
-  markReleased,
   parseUsdToCents,
+  performanceDatePassed,
   projectTradeView,
+  raiseDispute,
+  recordFunding,
   requestBridge,
   requestFactoring,
   sendText,
   shareDocuments,
   sharedThreadText,
   signMilestone,
+  signTerms,
   splitEvenCents,
   sumCents,
   removeDocument,
@@ -34,13 +37,13 @@ function blank() {
     id: 't1',
     reference: 'RH-1',
     goods: 'Cocoa',
-    amountCents: '100000',
+    amountCents: '1000000',
     yourRole: 'importer',
     counterpartyName: 'Harbour',
     reviewerName: 'Independent reviewer',
     fundingDeadline: '2026-10-15',
     performanceDeadline: '2026-12-01',
-    milestones: [{ id: 'ms1', title: 'Order agreed', amountCents: '100000' }],
+    milestones: [{ id: 'ms1', title: 'Order agreed', amountCents: '1000000' }],
     now: '2026-09-30T12:00:00.000Z',
   });
   if (!created.ok) {
@@ -96,7 +99,7 @@ describe('projectTradeView', () => {
     expect(projectTradeView(cocoa, 'exporter').preview).toBe(true);
 
     const textiles = SEED_TRADES[1]!;
-    expect(projectTradeView(textiles, 'importer').finance).toEqual({ kind: 'bridge', request: null });
+    expect(projectTradeView(textiles, 'importer').finance).toEqual({ kind: 'bridge', request: null, bookFunded: false });
     expect(projectTradeView(textiles, 'exporter').finance.kind).toBe('factoring');
     expect(tradeListItem(textiles).yourFinanceRequested).toBe(true);
     expect(tradeListItem(cocoa).yourFinanceRequested).toBe(true);
@@ -115,7 +118,7 @@ describe('projectTradeView', () => {
     expect(authorDisplayName(trade, 'importer', 'importer')).toBe('You');
     expect(authorDisplayName(trade, 'importer', 'exporter')).toBe('Harbour Export Co.');
     expect(authorDisplayName(trade, 'exporter', 'exporter')).toBe('You');
-    expect(authorDisplayName(trade, 'exporter', 'importer')).toBe('Importer');
+    expect(authorDisplayName(trade, 'exporter', 'importer')).toBe('Debtor');
     const before = sharedThreadText(trade);
     projectTradeView(trade, 'exporter');
     expect(sharedThreadText(trade)).toBe(before);
@@ -155,7 +158,7 @@ describe('trade actions', () => {
   it('rejects a bridge above the trade and a request from the wrong side', () => {
     const record = blank();
     const high = requestBridge(record, 'importer', {
-      amountCents: '100001',
+      amountCents: '1000001',
       tenorDays: 60,
       now: '2026-09-30T12:05:00.000Z',
     });
@@ -194,7 +197,7 @@ describe('trade actions', () => {
       projectTradeView(shared.record, 'exporter').documents,
     );
     expect(sharedThreadText(shared.record)).toContain('Invoice-1.pdf');
-    expect(sharedThreadText(shared.record)).toContain('The exporter added Invoice-1.pdf.');
+    expect(sharedThreadText(shared.record)).toContain('The supplier added Invoice-1.pdf.');
     expect(sharedThreadText(shared.record)).not.toMatch(FINANCE_WORD);
     const removed = removeDocument(shared.record, 'importer', 'doc1', 'sys2', '2026-09-30T12:11:00.000Z');
     expect(removed.ok).toBe(false);
@@ -202,7 +205,7 @@ describe('trade actions', () => {
     expect(gone.ok).toBe(true);
     if (gone.ok) {
       expect(gone.record.documents).toHaveLength(0);
-      expect(sharedThreadText(gone.record)).toContain('The exporter removed Invoice-1.pdf.');
+      expect(sharedThreadText(gone.record)).toContain('The supplier removed Invoice-1.pdf.');
     }
   });
 
@@ -230,7 +233,7 @@ describe('trade actions', () => {
       return;
     }
     expect(signed.record.milestones[0]?.importerSignedAt).toBe('2026-09-30T12:12:00.000Z');
-    expect(sharedThreadText(signed.record)).toBe('The importer signed Order agreed.');
+    expect(sharedThreadText(signed.record)).toBe('The debtor signed Order agreed.');
     const again = signMilestone(signed.record, 'importer', 'ms1', 'sys2', '2026-09-30T12:13:00.000Z');
     expect(again.ok).toBe(false);
     const sent = sendText(signed.record, {
@@ -259,15 +262,15 @@ describe('escrow fields', () => {
       id: 't2',
       reference: 'RH-2',
       goods: 'Cocoa',
-      amountCents: '100',
+      amountCents: '1000000',
       yourRole: 'importer',
       counterpartyName: 'Harbour',
       reviewerName: 'Independent reviewer',
       fundingDeadline: '2026-10-15',
       performanceDeadline: '2026-12-01',
       milestones: [
-        { id: 'a', title: 'One', amountCents: '40' },
-        { id: 'b', title: 'Two', amountCents: '40' },
+        { id: 'a', title: 'One', amountCents: '400000' },
+        { id: 'b', title: 'Two', amountCents: '400000' },
       ],
       now: '2026-09-30T12:00:00.000Z',
     });
@@ -276,58 +279,107 @@ describe('escrow fields', () => {
       id: 't3',
       reference: 'RH-3',
       goods: 'Cocoa',
-      amountCents: '100',
+      amountCents: '1000000',
       yourRole: 'importer',
       counterpartyName: 'Harbour',
       reviewerName: 'Independent reviewer',
       fundingDeadline: '2026-10-15',
       performanceDeadline: '2026-12-01',
       milestones: [
-        { id: 'a', title: 'One', amountCents: '33' },
-        { id: 'b', title: 'Two', amountCents: '33' },
-        { id: 'c', title: 'Three', amountCents: '34' },
+        { id: 'a', title: 'One', amountCents: '333333' },
+        { id: 'b', title: 'Two', amountCents: '333333' },
+        { id: 'c', title: 'Three', amountCents: '333334' },
       ],
       now: '2026-09-30T12:00:00.000Z',
     });
     expect(good.ok).toBe(true);
     if (good.ok) {
-      expect(sumCents(good.record.milestones.map((milestone) => milestone.amountCents))).toBe('100');
+      expect(sumCents(good.record.milestones.map((milestone) => milestone.amountCents))).toBe('1000000');
     }
   });
 
-  it('releases only after the escrow is funded and every milestone is signed', () => {
-    const record = blank();
-    expect(markFunded(record, 'exporter').ok).toBe(false);
-    expect(markReleased(record).ok).toBe(false);
-    const funded = markFunded(record, 'importer');
+  it('keeps a partial payment short of funded, freezes one milestone, and refunds only milestones without evidence', () => {
+    const created = createTrade({
+      id: 't4',
+      reference: 'RH-4',
+      goods: 'Cocoa',
+      amountCents: '1000000',
+      yourRole: 'importer',
+      counterpartyName: 'Harbour',
+      reviewerName: 'Independent reviewer',
+      fundingDeadline: '2026-10-15',
+      performanceDeadline: '2026-12-01',
+      milestones: [
+        { id: 'ship', title: 'Goods shipped', amountCents: '500000', evidenceKind: 'shipment' },
+        { id: 'accept', title: 'Accepted', amountCents: '500000', evidenceKind: 'acceptance' },
+      ],
+      now: '2026-09-30T12:00:00.000Z',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const debtor = signTerms(created.record, 'importer', '2026-09-30T12:01:00.000Z');
+    expect(debtor.ok).toBe(true);
+    if (!debtor.ok) {
+      return;
+    }
+    expect(debtor.record.escrowStatus).toBe('agreed');
+    const both = signTerms(debtor.record, 'exporter', '2026-09-30T12:02:00.000Z');
+    expect(both.ok).toBe(true);
+    if (!both.ok) {
+      return;
+    }
+    const partial = recordFunding(both.record, 'importer', {
+      id: 'pay-1',
+      amountCents: '100',
+      source: 'balance',
+      now: '2026-09-30T12:03:00.000Z',
+    });
+    expect(partial.ok).toBe(true);
+    if (!partial.ok) {
+      return;
+    }
+    expect(partial.record.escrowStatus).toBe('awaiting_funds');
+    const funded = recordFunding(partial.record, 'importer', {
+      id: 'pay-2',
+      amountCents: '999900',
+      source: 'finance',
+      now: '2026-09-30T12:04:00.000Z',
+    });
     expect(funded.ok).toBe(true);
     if (!funded.ok) {
       return;
     }
-    expect(markReleased(funded.record).ok).toBe(false);
-    const importerSigned = signMilestone(funded.record, 'importer', 'ms1', 's1', '2026-09-30T13:00:00.000Z');
-    expect(importerSigned.ok).toBe(true);
-    if (!importerSigned.ok) {
+    expect(funded.record.escrowStatus).toBe('funded');
+    expect(sharedThreadText(funded.record)).not.toMatch(FINANCE_WORD);
+    expect(projectTradeView(funded.record, 'exporter').payments.every((payment) => payment.source !== 'finance')).toBe(true);
+    expect(projectTradeView(funded.record, 'importer').finance).toMatchObject({ kind: 'bridge', bookFunded: true });
+    expect(JSON.stringify(projectTradeView(funded.record, 'exporter').finance)).not.toMatch(/tenorDays|bookFunded/);
+    const evidenced = attachEvidence(funded.record, 'ship', 'ev1', '2026-09-30T12:05:00.000Z');
+    expect(evidenced.ok).toBe(true);
+    if (!evidenced.ok) {
       return;
     }
-    expect(markReleased(importerSigned.record).ok).toBe(false);
-    const bothSigned = signMilestone(importerSigned.record, 'exporter', 'ms1', 's2', '2026-09-30T13:01:00.000Z');
-    expect(bothSigned.ok).toBe(true);
-    if (!bothSigned.ok) {
+    const disputed = raiseDispute(evidenced.record, 'exporter', 'ship', 'Short shipment', 'd1', '2026-09-30T12:06:00.000Z');
+    expect(disputed.ok).toBe(true);
+    if (!disputed.ok) {
       return;
     }
-    const released = markReleased(bothSigned.record);
-    expect(released.ok).toBe(true);
-    if (!released.ok) {
+    expect(disputed.record.milestones.find((milestone) => milestone.id === 'ship')?.taskStatus).toBe('disputed');
+    expect(disputed.record.milestones.find((milestone) => milestone.id === 'accept')?.taskStatus).toBe('open');
+    const passed = performanceDatePassed(disputed.record, 'perf', '2026-12-02T12:00:00.000Z');
+    expect(passed.ok).toBe(true);
+    if (!passed.ok) {
       return;
     }
-    expect(released.record.escrowStatus).toBe('released');
-    expect(markRefunded(released.record).ok).toBe(false);
+    expect(passed.record.milestones.find((milestone) => milestone.id === 'ship')?.taskStatus).toBe('disputed');
+    expect(passed.record.milestones.find((milestone) => milestone.id === 'accept')?.taskStatus).toBe('refunded');
+    expect(sharedThreadText(passed.record)).not.toMatch(FINANCE_WORD);
     const refunded = markRefunded(funded.record);
     expect(refunded.ok).toBe(true);
     if (refunded.ok) {
       expect(refunded.record.escrowStatus).toBe('refunded');
-      expect(markReleased(refunded.record).ok).toBe(false);
     }
   });
 
@@ -346,7 +398,7 @@ describe('escrow fields', () => {
     expect(filled.fundingDeadline).toBe('');
     expect(filled.performanceDeadline).toBe('');
     expect(filled.escrowStatus).toBe('awaiting_funds');
-    expect(filled.milestones[0]?.amountCents).toBe('100000');
+    expect(filled.milestones[0]?.amountCents).toBe('1000000');
     expect(filled.messages).toEqual(saved.messages);
     expect(projectTradeView(filled, 'exporter')).not.toHaveProperty('bridge');
   });

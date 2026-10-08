@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { SEED_FINANCE_BOOK } from '../../dashboard/lib/finance/fixtures.ts';
 import {
   approvePayable,
+  markShipped,
   payableFeeCents,
   projectFinanceView,
+  recordDraw,
   requestFacility,
   sampleFeeCents,
+  tickCheck,
   type FinanceBook,
 } from '../../dashboard/lib/finance/model.ts';
 
@@ -116,5 +119,46 @@ describe('requestFacility', () => {
     expect(projectFinanceView(result.book, 'buyer').payables[0]?.reference).toBe('INV-1');
     expect(result.book.payables[0]?.feeCents).toBe(payableFeeCents('4000'));
     expect(payableFeeCents('4000')).not.toBe(sampleFeeCents('4000', 'receivable'));
+  });
+
+  it('converts the same before-shipment draw after the goods ship, and the buyer still does not see it', () => {
+    const opened = requestFacility(book(), {
+      id: 'ship-1',
+      ledgerId: 'l1',
+      phase: 'pre_shipment',
+      advanceCents: '10000',
+      dueOn: '2026-12-01',
+      now: '2026-10-05T12:00:00.000Z',
+    });
+    expect(opened.ok).toBe(true);
+    if (!opened.ok) {
+      return;
+    }
+    const purchase = tickCheck(opened.book, 'ship-1', 'purchase_order', '2026-10-05T12:01:00.000Z');
+    expect(purchase.ok).toBe(true);
+    if (!purchase.ok) {
+      return;
+    }
+    const account = tickCheck(purchase.book, 'ship-1', 'collection_account', '2026-10-05T12:02:00.000Z');
+    expect(account.ok).toBe(true);
+    if (!account.ok) {
+      return;
+    }
+    expect(account.book.facilities[0]?.status).toBe('ready');
+    const drawn = recordDraw(account.book, 'ship-1', '2026-10-05T12:03:00.000Z');
+    expect(drawn.ok).toBe(true);
+    if (!drawn.ok) {
+      return;
+    }
+    const shipped = markShipped(drawn.book, 'ship-1', '2026-10-06T12:00:00.000Z');
+    expect(shipped.ok).toBe(true);
+    if (!shipped.ok) {
+      return;
+    }
+    expect(shipped.book.facilities).toHaveLength(1);
+    expect(shipped.book.facilities[0]?.id).toBe('ship-1');
+    expect(shipped.book.facilities[0]?.phase).toBe('receivable');
+    expect(projectFinanceView(shipped.book, 'buyer').facilities).toEqual([]);
+    expect(JSON.stringify(projectFinanceView(shipped.book, 'buyer'))).not.toMatch(SUPPLIER_WORD);
   });
 });

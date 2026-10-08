@@ -1,7 +1,7 @@
-import type { TradeRecord } from './model';
+import { withEscrowDefaults, type TradeRecord } from './model';
 
 /** Sample trades for a first visit. Finance sits on the record and stays out of the thread. */
-export const SEED_TRADES: TradeRecord[] = [
+const RAW_TRADES = [
   {
     id: 'trade-cocoa',
     reference: 'RH-24091',
@@ -252,7 +252,9 @@ export const SEED_TRADES: TradeRecord[] = [
       },
     ],
   },
-];
+] as unknown as TradeRecord[];
+
+export const SEED_TRADES: TradeRecord[] = RAW_TRADES.map((trade) => withEscrowDefaults(trade));
 
 export const SAMPLE_DOCUMENT_IDS = [
   'doc-invoice-cocoa',
