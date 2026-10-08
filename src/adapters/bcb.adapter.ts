@@ -1,7 +1,10 @@
 ﻿import { createHmac, timingSafeEqual } from 'node:crypto';
 
+import { moneyFromDecimalString, isPositiveMoney } from '../domain/money.js';
+import { MoneyError } from '../errors/money.error.js';
+
 import { config } from '../config/index.js';
-import { useBcbLiveHttp, allowsDevBypass } from '../lib/adapter-mode.js';
+import { allowsDevBypass, isStubMode, useBcbLiveHttp } from '../lib/adapter-mode.js';
 import {
   AdapterError,
   FiatRailsAdapter,
@@ -12,6 +15,89 @@ import {
 interface BcbTokenCache {
   accessToken: string;
   expiresAt: number;
+}
+
+const AMOUNT_LITERAL = /^\d+(?:\.\d+)?$/;
+
+export type BcbCreditReceipt = {
+  iban: string;
+  amount: string;
+  currency: string;
+  correlationId?: string;
+  transactionId: string;
+};
+
+export function bcbCreditEventId(transactionId: string): string {
+  return `credit:${transactionId}`;
+}
+
+/** Quote a JSON number so the decimal text survives JSON.parse. */
+function quoteAmountActual(raw: string): string {
+  return raw.replace(/"amount_actual"\s*:\s*(\d+(?:\.\d+)?)/g, '"amount_actual":"$1"');
+}
+
+function decimalAmount(literal: string, currency: string): string {
+  if (!AMOUNT_LITERAL.test(literal)) {
+    throw new AdapterError('BCB amount must be a decimal string', 'bcb', 'invalid_amount', 400);
+  }
+  const [whole, fraction] = literal.split('.');
+  const normalizedWhole = (whole ?? '0').replace(/^0+(?=\d)/, '');
+  const amount = fraction !== undefined ? `${normalizedWhole}.${fraction}` : normalizedWhole;
+  try {
+    const parsed = moneyFromDecimalString(amount, 2, currency);
+    if (!isPositiveMoney(parsed)) {
+      throw new AdapterError('BCB credit amount must be greater than zero', 'bcb', 'invalid_amount', 400);
+    }
+  } catch (err) {
+    if (err instanceof AdapterError) {
+      throw err;
+    }
+    if (err instanceof MoneyError) {
+      throw new AdapterError('BCB amount must be a decimal string', 'bcb', 'invalid_amount', 400);
+    }
+    throw err;
+  }
+  return amount;
+}
+
+/**
+ * Reads the credit from a BCB webhook. Amounts stay decimal strings.
+ * Callers that already verified the signature use this without checking it again.
+ */
+export function parseBcbCreditReceipt(payload: unknown): BcbCreditReceipt {
+  const body = (
+    typeof payload === 'string' ? JSON.parse(quoteAmountActual(payload)) : payload
+  ) as {
+    transactions?: Array<{
+      id?: unknown;
+      amount_actual?: unknown;
+      currency?: unknown;
+      credit?: unknown;
+      iban?: unknown;
+      reference?: unknown;
+      correlationId?: unknown;
+    }>;
+  };
+  const credit = body?.transactions?.find((item) => item.credit === true);
+  if (!credit || typeof credit.id !== 'string' || typeof credit.iban !== 'string' || typeof credit.currency !== 'string') {
+    throw new AdapterError('No credit transaction in webhook', 'bcb', 'no_credit', 400);
+  }
+  if (typeof credit.amount_actual !== 'string') {
+    throw new AdapterError('BCB amount must be a decimal string', 'bcb', 'invalid_amount', 400);
+  }
+  const correlation =
+    typeof credit.correlationId === 'string'
+      ? credit.correlationId
+      : typeof credit.reference === 'string'
+        ? credit.reference
+        : undefined;
+  return {
+    iban: credit.iban,
+    amount: decimalAmount(credit.amount_actual, credit.currency),
+    currency: credit.currency,
+    correlationId: correlation,
+    transactionId: credit.id,
+  };
 }
 
 interface BcbVirtualAccount {
@@ -102,6 +188,14 @@ export class BcbAdapter implements FiatRailsAdapter {
 
   async provisionNamedAccount(input: VirtualAccountProvisionInput) {
     if (!useBcbLiveHttp()) {
+      if (!isStubMode()) {
+        throw new AdapterError(
+          'A named account is not available until a bank is connected.',
+          this.provider,
+          'provider_unavailable',
+          503,
+        );
+      }
       const suffix = input.userId.replace(/-/g, '').slice(0, 8).toUpperCase();
       return {
         accountIdentifier: `GB00ECHO${suffix}`,
@@ -221,30 +315,7 @@ export class BcbAdapter implements FiatRailsAdapter {
       throw new AdapterError('Invalid BCB webhook signature', this.provider, 'invalid_signature', 401);
     }
 
-    const body = (typeof payload === 'object' && payload !== null ? payload : JSON.parse(raw)) as {
-      transactions?: Array<{
-        id: string;
-        amount_actual: number;
-        currency: string;
-        credit: boolean;
-        iban: string;
-        reference?: string;
-        correlationId?: string;
-      }>;
-    };
-
-    const credit = body.transactions?.find((t) => t.credit);
-    if (!credit) {
-      throw new AdapterError('No credit transaction in webhook', this.provider, 'no_credit');
-    }
-
-    return {
-      iban: credit.iban,
-      amount: String(credit.amount_actual),
-      currency: credit.currency,
-      correlationId: credit.correlationId ?? credit.reference,
-      transactionId: credit.id,
-    };
+    return parseBcbCreditReceipt(typeof payload === 'string' ? payload : raw);
   }
 }
 

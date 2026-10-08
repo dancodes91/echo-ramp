@@ -383,34 +383,34 @@ function stubInstructions(currency: string): DepositInstructions {
   const code = normaliseFiatCurrency(currency);
   if (code === 'EUR') {
     return {
-      bankName: 'Stub SEPA Bank',
-      bankAddress: '1 Bankplatz, Frankfurt',
-      accountName: 'Echo User',
+      bankName: 'Sample bank',
+      bankAddress: 'Sample address',
+      accountName: 'Sample account',
       accountNumber: null,
       routingNumber: null,
-      iban: 'DE89370400440532013000',
-      bic: 'COBADEFFXXX',
+      iban: 'NOTPAYABLE0000',
+      bic: 'SAMPLE',
       paymentRails: ['sepa'],
     };
   }
   if (code === 'GBP') {
     return {
-      bankName: 'Stub Faster Payments Bank',
-      bankAddress: '1 Threadneedle St, London',
-      accountName: 'Echo User',
-      accountNumber: '12345678',
-      routingNumber: '040004',
+      bankName: 'Sample bank',
+      bankAddress: 'Sample address',
+      accountName: 'Sample account',
+      accountNumber: 'NOTPAYABLE0000',
+      routingNumber: '000000',
       iban: null,
       bic: null,
       paymentRails: ['faster_payments'],
     };
   }
   return {
-    bankName: 'Lead Bank',
-    bankAddress: '1801 Main St., Kansas City, MO 64108',
-    accountName: 'Echo User',
-    accountNumber: '1234567890',
-    routingNumber: '101019644',
+    bankName: 'Sample bank',
+    bankAddress: 'Sample address',
+    accountName: 'Sample account',
+    accountNumber: 'NOTPAYABLE0000',
+    routingNumber: '000000000',
     iban: null,
     bic: null,
     paymentRails: ['ach_push', 'wire'],

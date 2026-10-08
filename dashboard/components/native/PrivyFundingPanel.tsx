@@ -17,6 +17,7 @@ import { Callout } from '@/components/native/Callout';
 import { AmountField } from '@/components/system/AmountField';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
+import { clearPayoutAttempt, payoutAttemptFor } from '@/lib/idempotency-attempt';
 import { readLastUsed, writeLastUsed } from '@/lib/lastUsed';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
@@ -301,6 +302,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       setError('Register or select a bank destination first.');
       return;
     }
+    const fingerprint = `${accountId}:${selectedPayoutId}:${amount.trim()}`;
     setBusy(true);
     setError(null);
     setDone(null);
@@ -313,11 +315,12 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
       if (!userToken) {
         throw new Error('Sign in again to approve this payout.');
       }
+      const attempt = payoutAttemptFor(fingerprint, userToken);
       const action = await createPlatformPayout(token, accountId, {
         payout_account_id: selectedPayoutId,
         amount: amount.trim(),
-        user_token: userToken,
-        idempotency_key: `payout-${accountId}-${selectedPayoutId}-${Date.now()}`,
+        user_token: attempt.userToken,
+        idempotency_key: attempt.key,
       });
       setDone(
         action.status === 'confirmed'
@@ -325,7 +328,11 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
           : `${action.amount} payout ${action.status}. Rheza will track it until the bank settles.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Cash out request failed');
+      const message = err instanceof Error ? err.message : 'Cash out request failed';
+      if (/sign in/i.test(message)) {
+        clearPayoutAttempt(fingerprint);
+      }
+      setError(message);
     } finally {
       setBusy(false);
     }

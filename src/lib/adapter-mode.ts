@@ -17,6 +17,11 @@ export function isStubMode(): boolean {
   return config.ADAPTER_MODE === 'stub';
 }
 
+/** A named account can be opened in the stub demo, or when BCB itself is live. */
+export function canProvisionNamedAccount(): boolean {
+  return isStubMode() || useBcbLiveHttp();
+}
+
 /**
  * Sandbox and live must behave like production: no HMAC/webhook skips, no
  * silent stub fallback, and required secrets present at boot.

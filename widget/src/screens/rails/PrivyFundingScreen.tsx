@@ -5,6 +5,7 @@ import type { ApiClient } from '../../api/client.js';
 import type { DepositAccount, PayoutAccount } from '../../api/rails-types.js';
 import { Alert, Button, Card, ConfirmDialog, Field, Select, TextInput } from '../../components/ui.js';
 import { isValidAmount } from '../../lib/amount.js';
+import { clearPayoutAttempt, payoutAttemptFor } from '../../lib/idempotency-attempt.js';
 import { readLastUsed, writeLastUsed } from '../../lib/lastUsed.js';
 import { isPrivyConfigured } from '../../lib/privy/env.js';
 import { useEchoPrivyWallet } from '../../lib/privy/useEchoPrivyWallet.js';
@@ -238,6 +239,7 @@ function ConfiguredPrivyFundingScreen({
       setError('Enter an amount and select a bank destination.');
       return;
     }
+    const fingerprint = `${accountId}:${selectedPayoutId}:${amount.trim()}`;
     setBusy(true);
     setError(null);
     try {
@@ -246,15 +248,20 @@ function ConfiguredPrivyFundingScreen({
       if (!userToken) {
         throw new Error('Privy could not issue a user token to authorise this payout.');
       }
+      const attempt = payoutAttemptFor(fingerprint, userToken);
       const action = await api.createPayout(accountId, {
         payout_account_id: selectedPayoutId,
         amount: amount.trim(),
-        user_token: userToken,
-        idempotency_key: crypto.randomUUID(),
+        user_token: attempt.userToken,
+        idempotency_key: attempt.key,
       });
       setDone(`${action.amount ?? amount} USDC payout ${action.status}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Cash out failed');
+      const message = err instanceof Error ? err.message : 'Cash out failed';
+      if (/sign in|user token/i.test(message)) {
+        clearPayoutAttempt(fingerprint);
+      }
+      setError(message);
     } finally {
       setBusy(false);
     }

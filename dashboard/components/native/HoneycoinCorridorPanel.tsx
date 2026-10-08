@@ -17,6 +17,7 @@ import { DirectionTabs } from '@/components/native/DirectionTabs';
 import { QuoteCard, quoteExpired } from '@/components/native/QuoteCard';
 import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { idempotencyKeyForAttempt } from '@/lib/idempotency-attempt';
 import { AmountField } from '@/components/system/AmountField';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
@@ -199,9 +200,22 @@ export function HoneycoinCorridorPanel({
   };
 
   const onCreate = async () => {
-    if (!token || !accountId || !quote) {
+    if (!token || !accountId || !quote || order) {
       return;
     }
+    const idempotencyKey = idempotencyKeyForAttempt(
+      JSON.stringify({
+        quote: quote.id,
+        direction,
+        method,
+        phone,
+        operatorId,
+        email,
+        accountName,
+        accountNumber,
+        bankCode,
+      }),
+    );
     setBusy(true);
     setError(null);
     try {
@@ -209,7 +223,7 @@ export function HoneycoinCorridorPanel({
         direction === 'onramp'
           ? await createPlatformOnrampOrder(token, accountId, {
               quote_id: quote.id,
-              idempotency_key: crypto.randomUUID(),
+              idempotency_key: idempotencyKey,
               charge_details: {
                 phone_number: method === 'momo' ? phone : undefined,
                 momo_operator_id: method === 'momo' ? operatorId : undefined,
@@ -218,7 +232,7 @@ export function HoneycoinCorridorPanel({
             })
           : await createPlatformOfframpOrder(token, accountId, {
               quote_id: quote.id,
-              idempotency_key: crypto.randomUUID(),
+              idempotency_key: idempotencyKey,
               payout_method: {
                 account_name: accountName,
                 account_number: accountNumber,

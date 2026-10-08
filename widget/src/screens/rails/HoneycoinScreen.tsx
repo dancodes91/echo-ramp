@@ -6,6 +6,7 @@ import { emitWidgetEvent } from '../../bridge/post-message.js';
 import { Alert, Button, Card, ConfirmDialog, Field, Select, TextInput } from '../../components/ui.js';
 import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
 import { isValidAmount } from '../../lib/amount.js';
+import { idempotencyKeyForAttempt } from '../../lib/idempotency-attempt.js';
 import { readLastUsed, writeLastUsed } from '../../lib/lastUsed.js';
 import { InstructionCard } from './InstructionCard.js';
 import { QuoteCard, quoteExpired } from './QuoteCard.js';
@@ -160,9 +161,22 @@ export function HoneycoinScreen({
   };
 
   const onCreate = async () => {
-    if (!quote) {
+    if (!quote || order) {
       return;
     }
+    const idempotencyKey = idempotencyKeyForAttempt(
+      JSON.stringify({
+        quote: quote.id,
+        direction,
+        method,
+        phone,
+        operatorId,
+        email,
+        accountName,
+        accountNumber,
+        bankCode,
+      }),
+    );
     setBusy(true);
     setError(null);
     try {
@@ -170,7 +184,7 @@ export function HoneycoinScreen({
         direction === 'onramp'
           ? await api.createOnrampOrder(accountId, {
               quote_id: quote.id,
-              idempotency_key: crypto.randomUUID(),
+              idempotency_key: idempotencyKey,
               charge_details: {
                 phone_number: method === 'momo' ? phone : undefined,
                 momo_operator_id: method === 'momo' ? operatorId : undefined,
@@ -179,7 +193,7 @@ export function HoneycoinScreen({
             })
           : await api.createOfframpOrder(accountId, {
               quote_id: quote.id,
-              idempotency_key: crypto.randomUUID(),
+              idempotency_key: idempotencyKey,
               payout_method: {
                 account_name: accountName,
                 account_number: accountNumber,

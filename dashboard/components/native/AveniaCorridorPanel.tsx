@@ -16,6 +16,7 @@ import { DirectionTabs } from '@/components/native/DirectionTabs';
 import { QuoteCard, quoteExpired } from '@/components/native/QuoteCard';
 import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { idempotencyKeyForAttempt } from '@/lib/idempotency-attempt';
 import { AmountField } from '@/components/system/AmountField';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
@@ -165,9 +166,12 @@ export function AveniaCorridorPanel({
   };
 
   const onCreate = async () => {
-    if (!token || !accountId || !quote) {
+    if (!token || !accountId || !quote || order) {
       return;
     }
+    const idempotencyKey = idempotencyKeyForAttempt(
+      JSON.stringify({ quote: quote.id, direction, pixKey: pixKey.trim() }),
+    );
     setBusy(true);
     setError(null);
     try {
@@ -196,7 +200,7 @@ export function AveniaCorridorPanel({
       }
       const next = await createAveniaOrder(token, accountId, {
         quote_id: quote.id,
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: idempotencyKey,
         pix_key: direction === 'offramp' ? pixKey.trim() : undefined,
         permit,
       });

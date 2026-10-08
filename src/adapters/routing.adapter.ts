@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { config } from '../config/index.js';
-import { useLydiamLiveHttp } from '../lib/adapter-mode.js';
+import { isStubMode, useLydiamLiveHttp } from '../lib/adapter-mode.js';
 import { DEFAULT_STUB_PROGRAMME_DEPOSIT } from '../lib/xrpl-rlusd.js';
 import {
   AdapterError,
@@ -137,13 +137,44 @@ class LydiamRoutingLiveAdapter implements RoutingAdapter {
   }
 }
 
+/** Refuses quotes and orders when Lydiam is not the live rail and this is not the stub demo. */
+class LydiamRoutingUnavailableAdapter implements RoutingAdapter {
+  readonly provider = 'lydiam';
+
+  async requestQuote(_input: QuoteRequest): Promise<QuoteResponse> {
+    throw unavailable();
+  }
+
+  async submitOrder(_input: OrderSubmission): Promise<OrderResponse> {
+    throw unavailable();
+  }
+
+  async getOrderStatus(_providerOrderId: string): Promise<OrderStatusResponse> {
+    throw unavailable();
+  }
+
+  async reportCryptoDeposit(_providerOrderId: string, _txHash: string): Promise<void> {
+    throw unavailable();
+  }
+}
+
+function unavailable(): AdapterError {
+  return new AdapterError(
+    'Lydiam quotes are not available until that rail is connected.',
+    'lydiam',
+    'provider_unavailable',
+    503,
+  );
+}
+
 function createLydiamRoutingDelegate(): RoutingAdapter {
-  // Live only when Lydiam is enabled + credentialed (useLydiamLiveHttp asserts).
-  // Thin-core sandbox (Privy only) must boot without Lydiam — use the stub.
   if (useLydiamLiveHttp()) {
     return new LydiamRoutingLiveAdapter();
   }
-  return new LydiamRoutingStubAdapter();
+  if (isStubMode()) {
+    return new LydiamRoutingStubAdapter();
+  }
+  return new LydiamRoutingUnavailableAdapter();
 }
 
 /** Primary v1.2 path — quote/order via Lydiam programme (mandatory compliance routing). */

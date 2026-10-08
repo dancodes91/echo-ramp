@@ -63,6 +63,20 @@ export interface ApiClientConfig {
   getToken: () => string | null;
 }
 
+const UUID_KEY =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function idempotencyKeyFromBody(body: unknown): string | null {
+  if (!body || typeof body !== 'object' || !('idempotency_key' in body)) {
+    return null;
+  }
+  const key = (body as { idempotency_key?: unknown }).idempotency_key;
+  if (typeof key === 'string' && UUID_KEY.test(key)) {
+    return key;
+  }
+  return null;
+}
+
 export class ApiClient {
   constructor(private readonly config: ApiClientConfig) {}
 
@@ -88,7 +102,7 @@ export class ApiClient {
     }
 
     if (options.idempotent !== false && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-      headers['Idempotency-Key'] = crypto.randomUUID();
+      headers['Idempotency-Key'] = idempotencyKeyFromBody(options.body) ?? crypto.randomUUID();
     }
 
     const url = `${this.config.baseUrl.replace(/\/$/, '')}${path}`;

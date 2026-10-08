@@ -182,19 +182,41 @@ describe('Honeycoin Africa corridor', () => {
     expect(quoted.statusCode).toBe(200);
     expect(quoted.json().crypto_amount).toBeTruthy();
 
+    const idempotencyKey = randomUUID();
     const created = await app.inject({
       method: 'POST',
       url: `/v1/client/accounts/${accountId}/onramp/orders`,
-      headers: { authorization: `Bearer ${platformToken}`, 'content-type': 'application/json' },
+      headers: {
+        authorization: `Bearer ${platformToken}`,
+        'content-type': 'application/json',
+        'idempotency-key': idempotencyKey,
+      },
       payload: {
         quote_id: quoted.json().id,
-        idempotency_key: randomUUID(),
+        idempotency_key: idempotencyKey,
         charge_details: { phone_number: '254719624551', momo_operator_id: 'mpesa' },
       },
     });
     expect(created.statusCode).toBe(201);
     expect(created.json().instruction.kind).toBe('mobile_money');
     expect(created.json().status).toBe('pending');
+
+    const replay = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/onramp/orders`,
+      headers: {
+        authorization: `Bearer ${platformToken}`,
+        'content-type': 'application/json',
+        'idempotency-key': idempotencyKey,
+      },
+      payload: {
+        quote_id: quoted.json().id,
+        idempotency_key: idempotencyKey,
+        charge_details: { phone_number: '254719624551', momo_operator_id: 'mpesa' },
+      },
+    });
+    expect(replay.statusCode).toBe(201);
+    expect(replay.json().id).toBe(created.json().id);
 
     const premature = {
       event: 'onramp_updated',

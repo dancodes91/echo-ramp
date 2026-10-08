@@ -10,6 +10,7 @@ import {
   parseBusinessAccountId,
 } from '../adapters/sumsub.adapter.js';
 import { config } from '../config/index.js';
+import { canProvisionNamedAccount } from '../lib/adapter-mode.js';
 import { AppError } from '../errors/app.error.js';
 import { businessKybRepo } from '../db/repositories/business-kyb.repo.js';
 import { kybPackRepo } from '../db/repositories/kyb-pack.repo.js';
@@ -496,6 +497,10 @@ export class BusinessKybService {
     await accountService.requireActiveAccount(application.accountId);
     const existing = await namedAccountsRepo.findByAccountId(application.accountId);
     if (existing?.status === NamedAccountStatus.Active) {
+      return;
+    }
+
+    if (!canProvisionNamedAccount()) {
       return;
     }
 

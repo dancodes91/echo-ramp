@@ -7,6 +7,7 @@ import { emitWidgetEvent } from '../../bridge/post-message.js';
 import { Alert, Button, Card, ConfirmDialog, Field, Select, TextInput } from '../../components/ui.js';
 import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
 import { chainIdFromCaip2, decimalToBaseUnits, isValidAmount } from '../../lib/amount.js';
+import { idempotencyKeyForAttempt } from '../../lib/idempotency-attempt.js';
 import { openHostedUrl } from '../../lib/hosted.js';
 import { readLastUsed, writeLastUsed } from '../../lib/lastUsed.js';
 import { isPrivyConfigured } from '../../lib/privy/env.js';
@@ -235,15 +236,25 @@ function OnMetaForm({
   };
 
   const onCreate = async () => {
-    if (!quote) {
+    if (!quote || order) {
       return;
     }
+    const idempotencyKey = idempotencyKeyForAttempt(
+      JSON.stringify({
+        quote: quote.id,
+        direction,
+        method,
+        accountNumber: accountNumber.trim(),
+        ifsc: ifsc.trim(),
+        upi: upiId.trim(),
+      }),
+    );
     setBusy(true);
     setError(null);
     try {
       const next = await api.createOnmetaOrder(accountId, {
         quote_id: quote.id,
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: idempotencyKey,
         payment_mode: direction === 'onramp' ? method : undefined,
         bank_details:
           accountNumber.trim() && ifsc.trim()

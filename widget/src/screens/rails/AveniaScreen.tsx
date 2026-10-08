@@ -6,6 +6,7 @@ import { emitWidgetEvent } from '../../bridge/post-message.js';
 import { Alert, Button, Card, ConfirmDialog, Field, TextInput } from '../../components/ui.js';
 import { useRailOrderPoll } from '../../hooks/useRailOrderPoll.js';
 import { isValidAmount } from '../../lib/amount.js';
+import { idempotencyKeyForAttempt } from '../../lib/idempotency-attempt.js';
 import { openHostedUrl } from '../../lib/hosted.js';
 import { readLastUsed, writeLastUsed } from '../../lib/lastUsed.js';
 import { permitNonce, splitEip2612Signature } from '../../lib/permit.js';
@@ -166,9 +167,12 @@ function AveniaForm({
   };
 
   const onCreate = async () => {
-    if (!quote) {
+    if (!quote || order) {
       return;
     }
+    const idempotencyKey = idempotencyKeyForAttempt(
+      JSON.stringify({ quote: quote.id, direction, pixKey: pixKey.trim() }),
+    );
     setBusy(true);
     setError(null);
     try {
@@ -187,7 +191,7 @@ function AveniaForm({
       }
       const next = await api.createAveniaOrder(accountId, {
         quote_id: quote.id,
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: idempotencyKey,
         pix_key: direction === 'offramp' ? pixKey.trim() : undefined,
         permit,
       });

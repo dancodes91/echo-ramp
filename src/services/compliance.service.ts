@@ -2,6 +2,7 @@ import { CompliancePack } from '../adapters/adapter.types.js';
 import { getComplianceHandoffAdapter, getFiatRailsAdapter, getSumsubAdapter } from '../adapters/index.js';
 import { isCompanySumsubPayload } from '../adapters/sumsub.adapter.js';
 import { config } from '../config/index.js';
+import { canProvisionNamedAccount } from '../lib/adapter-mode.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
 import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
 import { sessionsRepo } from '../db/repositories/sessions.repo.js';
@@ -187,6 +188,10 @@ export class ComplianceService {
     const existing = await namedAccountsRepo.findByAccountId(account.id);
     if (existing?.status === NamedAccountStatus.Active) {
       await this.transitionAfterNamedAccountActive(userId);
+      return;
+    }
+
+    if (!canProvisionNamedAccount()) {
       return;
     }
 

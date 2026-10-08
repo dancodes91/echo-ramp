@@ -101,6 +101,21 @@ export interface KycInitiateResult {
   level: string;
 }
 
+const UUID_KEY =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function idempotencyKeyFromBody(body: string): string | null {
+  try {
+    const parsed = JSON.parse(body) as { idempotency_key?: unknown };
+    if (typeof parsed.idempotency_key === 'string' && UUID_KEY.test(parsed.idempotency_key)) {
+      return parsed.idempotency_key;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export interface KycStatusResult {
   status: string;
   level: string;
@@ -115,7 +130,12 @@ async function clientApi<T>(token: string, path: string, options: RequestInit = 
   };
   if (options.body) {
     headers['content-type'] = 'application/json';
-    headers['Idempotency-Key'] = crypto.randomUUID();
+    const provided = headers['Idempotency-Key'] ?? headers['idempotency-key'];
+    if (!provided && typeof options.body === 'string') {
+      headers['Idempotency-Key'] = idempotencyKeyFromBody(options.body) ?? crypto.randomUUID();
+    } else if (!provided) {
+      headers['Idempotency-Key'] = crypto.randomUUID();
+    }
   }
   const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
   const text = await response.text();

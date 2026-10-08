@@ -17,6 +17,7 @@ import { FilterChips } from '@/components/native/FilterChips';
 import { QuoteCard, quoteExpired } from '@/components/native/QuoteCard';
 import { RailOrderReceipt } from '@/components/native/RailOrderReceipt';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { idempotencyKeyForAttempt } from '@/lib/idempotency-attempt';
 import { AmountField } from '@/components/system/AmountField';
 import { ConfirmMoneyDialog } from '@/components/system/ConfirmMoneyDialog';
 import { isValidAmount } from '@/lib/forms/amount';
@@ -170,15 +171,25 @@ export function OnMetaCorridorPanel({
   };
 
   const onCreate = async () => {
-    if (!token || !accountId || !quote) {
+    if (!token || !accountId || !quote || order) {
       return;
     }
+    const idempotencyKey = idempotencyKeyForAttempt(
+      JSON.stringify({
+        quote: quote.id,
+        direction,
+        method,
+        accountNumber: accountNumber.trim(),
+        ifsc: ifsc.trim(),
+        upi: upiId.trim(),
+      }),
+    );
     setBusy(true);
     setError(null);
     try {
       const next = await createOnmetaOrder(token, accountId, {
         quote_id: quote.id,
-        idempotency_key: crypto.randomUUID(),
+        idempotency_key: idempotencyKey,
         payment_mode: direction === 'onramp' ? method : undefined,
         bank_details:
           accountNumber.trim() && ifsc.trim()

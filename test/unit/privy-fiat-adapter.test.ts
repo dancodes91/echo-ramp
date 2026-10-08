@@ -23,9 +23,9 @@ describe('PrivyFiatAdapter in stub mode', () => {
     });
 
     expect(account.ref.id).toContain('da_stub_');
-    expect(account.instructions?.routingNumber).toBeTruthy();
-    expect(account.instructions?.accountNumber).toBeTruthy();
-    expect(account.displaySummary.last4).toBe('7890');
+    expect(account.instructions?.bankName).toBe('Sample bank');
+    expect(account.instructions?.accountNumber).toBe('NOTPAYABLE0000');
+    expect(account.displaySummary.last4).toBe('0000');
   });
 
   it('parses deposit and payout webhook envelopes', () => {
