@@ -182,8 +182,9 @@ describe('Privy fiat rails', () => {
     expect(created.json().instruction).toMatchObject({
       kind: 'bank_transfer',
       reusable: true,
-      routing_number: '101019644',
-      account_number: '1234567890',
+      bank_name: 'Sample bank',
+      routing_number: '000000000',
+      account_number: 'NOTPAYABLE0000',
     });
     expect(created.json().instruction.reference).toBeNull();
 
