@@ -165,6 +165,23 @@ export class ComplianceRepository {
     }
     return mapComplianceSubmission(result.rows[0]);
   }
+
+  async findLatestSubmissionByAccountAndPartner(
+    accountId: string,
+    partner: string,
+  ): Promise<ComplianceSubmission | null> {
+    const result = await query(
+      `SELECT * FROM compliance_submissions
+       WHERE account_id = $1 AND partner = $2
+       ORDER BY submitted_at DESC
+       LIMIT 1`,
+      [accountId, partner],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapComplianceSubmission(result.rows[0]);
+  }
 }
 
 export const complianceRepo = new ComplianceRepository();

@@ -89,6 +89,26 @@ async function personalAccountId(token: string): Promise<string> {
   return personal!.account_id;
 }
 
+async function approveWalletEligibility(userId: string, accountId: string): Promise<void> {
+  const did = `did:privy:${userId}`;
+  await getPool().query(
+    `INSERT INTO privy_identities (user_id, privy_did, kyc_status, capabilities)
+     VALUES ($1, $2, 'approved', $3::jsonb)
+     ON CONFLICT (user_id) DO UPDATE
+       SET kyc_status = 'approved', capabilities = EXCLUDED.capabilities`,
+    [userId, did, JSON.stringify({ granted: ['fiat_in', 'fiat_out', 'crypto_in', 'crypto_out'] })],
+  );
+  await getPool().query(
+    `INSERT INTO provider_connections (
+       account_id, provider, capability, external_ref, status,
+       verification_status, provider_status, metadata
+     ) VALUES ($1, 'privy', 'kyc', $2, 'active', 'approved', 'approved', $3::jsonb)
+     ON CONFLICT (account_id, provider, capability) DO UPDATE
+       SET status = 'active', verification_status = 'approved', metadata = EXCLUDED.metadata`,
+    [accountId, did, JSON.stringify({ granted: ['fiat_in', 'fiat_out', 'crypto_in', 'crypto_out'] })],
+  );
+}
+
 beforeAll(async () => {
   await runMigrations();
   app = await buildApp();
@@ -110,12 +130,8 @@ describe('EVM / Privy account wallets', () => {
     const session = await createSession('cust_privy_sync');
     const accountId = await personalAccountId(session.client_token);
     const user = await lookupUser('cust_privy_sync');
-    const did = 'did:privy:cust_privy_sync';
-    await getPool().query(
-      `INSERT INTO privy_identities (user_id, privy_did)
-       VALUES ($1, $2)`,
-      [user.id, did],
-    );
+    await approveWalletEligibility(user.id, accountId);
+    const did = `did:privy:${user.id}`;
     const account = await getPool().query<{ integrator_id: string }>(
       'SELECT integrator_id FROM accounts WHERE id = $1',
       [accountId],
@@ -161,6 +177,8 @@ describe('EVM / Privy account wallets', () => {
   it('registers a Sepolia Privy wallet on the active Echo account', async () => {
     const session = await createSession('cust_evm');
     const accountId = await personalAccountId(session.client_token);
+    const user = await lookupUser('cust_evm');
+    await approveWalletEligibility(user.id, accountId);
 
     const created = await app.inject({
       method: 'POST',
@@ -216,6 +234,8 @@ describe('EVM / Privy account wallets', () => {
   it('rejects invalid EVM addresses and unsupported chains', async () => {
     const session = await createSession('cust_evm_bad');
     const accountId = await personalAccountId(session.client_token);
+    const user = await lookupUser('cust_evm_bad');
+    await approveWalletEligibility(user.id, accountId);
 
     const badAddress = await app.inject({
       method: 'POST',
@@ -295,6 +315,8 @@ describe('EVM / Privy account wallets', () => {
     const ownerAccountId = await personalAccountId(ownerSession.client_token);
     const viewerSession = await createSession('cust_evm_viewer');
     const viewer = await lookupUser('cust_evm_viewer');
+    const owner = await lookupUser('cust_evm_owner');
+    await approveWalletEligibility(owner.id, ownerAccountId);
 
     const grant = await app.inject({
       method: 'POST',
@@ -323,6 +345,8 @@ describe('EVM / Privy account wallets', () => {
   it('records an EVM transfer audit event', async () => {
     const session = await createSession('cust_evm_send');
     const accountId = await personalAccountId(session.client_token);
+    const user = await lookupUser('cust_evm_send');
+    await approveWalletEligibility(user.id, accountId);
 
     const wallet = await app.inject({
       method: 'POST',
@@ -419,6 +443,8 @@ describe('EVM / Privy account wallets', () => {
   it('records Stripe/Bridge funding and cash-out audit events', async () => {
     const session = await createSession('cust_evm_funding');
     const accountId = await personalAccountId(session.client_token);
+    const user = await lookupUser('cust_evm_funding');
+    await approveWalletEligibility(user.id, accountId);
 
     const wallet = await app.inject({
       method: 'POST',
@@ -526,6 +552,8 @@ describe('EVM / Privy account wallets', () => {
     const ownerAccountId = await personalAccountId(ownerSession.client_token);
     const viewerSession = await createSession('cust_fund_viewer');
     const viewer = await lookupUser('cust_fund_viewer');
+    const owner = await lookupUser('cust_fund_owner');
+    await approveWalletEligibility(owner.id, ownerAccountId);
 
     const wallet = await app.inject({
       method: 'POST',

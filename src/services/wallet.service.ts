@@ -29,12 +29,14 @@ import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { walletActionsRepo } from '../db/repositories/wallet-actions.repo.js';
 import { auditService } from './audit.service.js';
 import { accountService } from './account.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
+import { AccountCapability } from '../domain/account-eligibility.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
 import {
-  AccountAccessRole,
   AccountType,
+  MovementCapability,
   ProviderConnectionStatus,
   SessionDirection,
   SessionState,
@@ -152,8 +154,11 @@ export class WalletService {
   }
 
   async registerWalletForAccount(input: RegisterAccountWalletInput): Promise<UserWallet> {
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertAllowed({
+      userId: input.userId,
+      accountId: input.accountId,
+      capability: AccountCapability.WalletTransfer,
+    });
 
     const prepared = this.prepareWalletFields(input);
     const existing = await walletsRepo.findByAccountAndAddress(
@@ -187,8 +192,12 @@ export class WalletService {
    * Rheza's app key, so control stays with the user.
    */
   async synchronizePrivyWallet(input: SynchronizePrivyWalletInput): Promise<UserWallet> {
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    const account = await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertAllowed({
+      userId: input.userId,
+      accountId: input.accountId,
+      capability: AccountCapability.WalletTransfer,
+    });
+    const account = await accountService.requireAccount(input.accountId);
 
     if (!isStubMode() && !isProviderEnabled('privy')) {
       throw new WalletError('provider_disabled', 'Privy is not enabled for this deployment', 503);
@@ -280,8 +289,11 @@ export class WalletService {
   }
 
   async recordEvmTransfer(input: RecordEvmTransferInput) {
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertAllowed({
+      userId: input.userId,
+      accountId: input.accountId,
+      capability: AccountCapability.WalletTransfer,
+    });
 
     const wallet = await walletsRepo.findById(input.walletId);
     if (!wallet || wallet.accountId !== input.accountId) {
@@ -351,8 +363,15 @@ export class WalletService {
   }
 
   async recordWalletFunding(input: RecordWalletFundingInput): Promise<void> {
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertProviderMovement({
+      userId: input.userId,
+      accountId: input.accountId,
+      provider: 'privy',
+      capability:
+        input.direction === 'on_ramp'
+          ? MovementCapability.FiatIn
+          : MovementCapability.FiatOut,
+    });
 
     const wallet = await walletsRepo.findById(input.walletId);
     if (!wallet || wallet.accountId !== input.accountId) {

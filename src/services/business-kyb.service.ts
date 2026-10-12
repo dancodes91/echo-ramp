@@ -1,24 +1,18 @@
 import {
   getComplianceHandoffAdapter,
-  getFiatRailsAdapter,
 } from '../adapters/index.js';
+import type { IdentityCaptureWebhookResult } from '../adapters/contracts/identity-capture.provider.js';
+import { isProviderEnabled } from '../adapters/registry.js';
 import type { BusinessCompliancePack } from '../adapters/adapter.types.js';
-import {
-  businessExternalUserId,
-  getSumsubAdapter,
-  isCompanySumsubPayload,
-  parseBusinessAccountId,
-} from '../adapters/sumsub.adapter.js';
 import { config } from '../config/index.js';
-import { canProvisionNamedAccount } from '../lib/adapter-mode.js';
 import { AppError } from '../errors/app.error.js';
 import { businessKybRepo } from '../db/repositories/business-kyb.repo.js';
 import { kybPackRepo } from '../db/repositories/kyb-pack.repo.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
-import { namedAccountsRepo } from '../db/repositories/named-accounts.repo.js';
 import type { KybPackDraft } from '../schemas/kyb-pack.schema.js';
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
+import { identityCaptureService } from './identity-capture.service.js';
 import {
   AccountAccessRole,
   AccountType,
@@ -28,8 +22,6 @@ import {
   BusinessKybStatus,
   BusinessKycCountry,
   ComplianceSubmissionStatus,
-  KycStatus,
-  NamedAccountStatus,
 } from '../types/index.js';
 
 const TERMINAL_STATUSES = new Set([BusinessKybStatus.Approved, BusinessKybStatus.Rejected]);
@@ -63,6 +55,10 @@ export interface BusinessApplicationView {
   partner_status: ComplianceSubmissionStatus;
   product_intent: BusinessKybIntent;
   rejection_reason: string | null;
+  identity_provider: string | null;
+  provider_applicant_id: string | null;
+  /** @deprecated Compatibility alias. */
+  sumsub_applicant_id: string | null;
   can_continue: boolean;
   can_retry: boolean;
   created_at: string;
@@ -73,17 +69,6 @@ export class BusinessKybError extends AppError {
   constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
     super(code, message, statusCode, undefined, details);
     this.name = 'BusinessKybError';
-  }
-}
-
-function iso2FromKybCountry(country: BusinessKycCountry): string {
-  switch (country) {
-    case 'GBR':
-      return 'GB';
-    case 'IMN':
-      return 'IM';
-    default:
-      return 'US';
   }
 }
 
@@ -100,6 +85,9 @@ export class BusinessKybService {
       partner_status: application.partnerStatus,
       product_intent: application.productIntent,
       rejection_reason: application.rejectionReason,
+      identity_provider: application.identityProvider,
+      provider_applicant_id: application.providerApplicantId,
+      sumsub_applicant_id: application.sumsubApplicantId,
       can_continue: TOKENABLE_STATUSES.has(application.status),
       can_retry: application.status === BusinessKybStatus.RetryRequired,
       created_at: application.createdAt.toISOString(),
@@ -129,7 +117,7 @@ export class BusinessKybService {
       registrationNumber: input.registrationNumber,
       country: input.country,
       applicantRelationship: input.applicantRelationship,
-      sumsubExternalUserId: businessExternalUserId(account.id),
+      sumsubExternalUserId: `business:${account.id}`,
       productIntent: input.intent,
     });
 
@@ -173,21 +161,21 @@ export class BusinessKybService {
       );
     }
 
-    const adapter = getSumsubAdapter();
-    const result = await adapter.createOrRefreshCompanyApplicant({
-      accountId,
+    const result = await identityCaptureService.initiateBusiness({
+      internalSubjectId: accountId,
       company: {
-        companyName: application.legalName,
+        legalName: application.legalName,
         registrationNumber: application.registrationNumber,
         country: application.country,
       },
     });
 
-    const personProfile = await complianceRepo.findKycProfileByUserId(userId);
-    if (personProfile?.sumsubApplicantId) {
-      await adapter.linkPersonToCompany({
-        companyApplicantId: result.applicantId,
-        personApplicantId: personProfile.sumsubApplicantId,
+    const personProfile = await identityCaptureService.findIndividual(userId, result.provider);
+    if (personProfile?.providerSubjectId) {
+      await identityCaptureService.linkIndividualToBusiness({
+        provider: result.provider,
+        businessProviderSubjectId: result.providerSubjectId,
+        individualProviderSubjectId: personProfile.providerSubjectId,
         relationship: application.applicantRelationship,
       });
     }
@@ -201,7 +189,7 @@ export class BusinessKybService {
 
     const updated = await businessKybRepo.update(application.id, {
       status: nextStatus,
-      sumsubApplicantId: result.applicantId,
+      sumsubApplicantId: result.providerSubjectId,
       providerSnapshot: {
         ...application.providerSnapshot,
         lastTokenIssuedAt: new Date().toISOString(),
@@ -219,7 +207,7 @@ export class BusinessKybService {
 
     return {
       application: updated,
-      accessToken: result.accessToken,
+      accessToken: result.externalToken,
       redirectUrl: result.redirectUrl,
     };
   }
@@ -241,36 +229,15 @@ export class BusinessKybService {
     return this.issueSdkToken(userId, accountId);
   }
 
-  async handleSumsubWebhook(payload: unknown): Promise<{ processed: boolean; skipped: boolean }> {
-    if (!isCompanySumsubPayload(payload)) {
+  async handleIdentityWebhook(
+    event: IdentityCaptureWebhookResult,
+  ): Promise<{ processed: boolean; skipped: boolean }> {
+    if (!event.actionable || event.subjectType !== 'business' || !event.status) {
       return { processed: false, skipped: true };
     }
 
-    const body = payload as {
-      type?: string;
-      applicantId?: string;
-      externalUserId?: string;
-      applicantType?: string;
-      reviewResult?: { reviewAnswer?: string; reviewRejectType?: string };
-      reviewStatus?: string;
-      applicant?: { id?: string; externalUserId?: string };
-    };
-
-    const eventType = body.type ?? '';
-    const handledEvents = new Set([
-      'applicantPending',
-      'applicantAwaitingUser',
-      'applicantOnHold',
-      'applicantReviewed',
-      'applicantWorkflowCompleted',
-    ]);
-    if (!handledEvents.has(eventType)) {
-      return { processed: false, skipped: true };
-    }
-
-    const externalUserId = body.externalUserId ?? body.applicant?.externalUserId;
-    const applicantId = body.applicantId ?? body.applicant?.id;
-    const accountId = parseBusinessAccountId(externalUserId);
+    const applicantId = event.providerSubjectId;
+    const accountId = event.internalSubjectId;
     const application = accountId
       ? await businessKybRepo.findByAccountId(accountId)
       : applicantId
@@ -282,38 +249,35 @@ export class BusinessKybService {
     }
 
     if (
-      application.status === BusinessKybStatus.Approved ||
       application.status === BusinessKybStatus.Rejected ||
-      application.status === BusinessKybStatus.PartnerReview ||
-      application.status === BusinessKybStatus.SumsubApproved
+      (event.status !== 'rejected' &&
+        (application.status === BusinessKybStatus.Approved ||
+          application.status === BusinessKybStatus.PartnerReview ||
+          application.status === BusinessKybStatus.SumsubApproved))
     ) {
       return { processed: false, skipped: true };
     }
 
-    const reviewAnswer = body.reviewResult?.reviewAnswer ?? null;
-    const reviewRejectType = body.reviewResult?.reviewRejectType ?? null;
-    const reviewStatus = body.reviewStatus ?? eventType;
+    const reviewAnswer = event.reviewAnswer;
+    const reviewRejectType = event.reviewRejectType;
+    const reviewStatus = event.providerStatus ?? event.eventType;
     let nextStatus: BusinessKybStatus = application.status;
     let rejectionReason: string | null = application.rejectionReason;
 
-    if (eventType === 'applicantPending') {
+    if (event.status === 'pending') {
       nextStatus = BusinessKybStatus.Pending;
-    } else if (eventType === 'applicantAwaitingUser') {
+    } else if (event.status === 'awaiting_user') {
       nextStatus = BusinessKybStatus.AwaitingUser;
-    } else if (eventType === 'applicantOnHold') {
+    } else if (event.status === 'on_hold') {
       nextStatus = BusinessKybStatus.OnHold;
-    } else if (eventType === 'applicantReviewed' || eventType === 'applicantWorkflowCompleted') {
-      if (reviewAnswer === 'GREEN') {
-        nextStatus = BusinessKybStatus.SumsubApproved;
-      } else if (reviewAnswer === 'RED' && reviewRejectType === 'RETRY') {
-        nextStatus = BusinessKybStatus.RetryRequired;
-        rejectionReason = 'Additional information is required to continue verification.';
-      } else if (reviewAnswer === 'RED') {
-        nextStatus = BusinessKybStatus.Rejected;
-        rejectionReason = 'Business verification was not approved.';
-      } else {
-        return { processed: false, skipped: true };
-      }
+    } else if (event.status === 'approved') {
+      nextStatus = BusinessKybStatus.SumsubApproved;
+    } else if (event.status === 'retry_required') {
+      nextStatus = BusinessKybStatus.RetryRequired;
+      rejectionReason = 'Additional information is required to continue verification.';
+    } else if (event.status === 'rejected') {
+      nextStatus = BusinessKybStatus.Rejected;
+      rejectionReason = 'Business verification was not approved.';
     }
 
     const updated = await businessKybRepo.update(application.id, {
@@ -325,7 +289,7 @@ export class BusinessKybService {
       rejectionReason,
       providerSnapshot: {
         ...application.providerSnapshot,
-        lastWebhookType: eventType,
+        lastWebhookType: event.eventType,
         lastWebhookAt: new Date().toISOString(),
       },
     });
@@ -337,7 +301,7 @@ export class BusinessKybService {
       resourceId: application.id,
       changes: {
         account_id: application.accountId,
-        event_type: eventType,
+        event_type: event.eventType,
         review_answer: reviewAnswer,
         review_reject_type: reviewRejectType,
       },
@@ -361,12 +325,9 @@ export class BusinessKybService {
 
     if (status === ComplianceSubmissionStatus.Approved) {
       const updated = await businessKybRepo.update(application.id, {
-        status: BusinessKybStatus.Approved,
         partnerStatus: ComplianceSubmissionStatus.Approved,
         rejectionReason: null,
       });
-      await accountService.activateAccount(application.accountId);
-      await this.provisionNamedAccount(updated);
       await auditService.record({
         actorType: 'webhook',
         action: 'business_kyb.partner_approved',
@@ -378,13 +339,11 @@ export class BusinessKybService {
     }
 
     if (status === ComplianceSubmissionStatus.Rejected) {
-      if (application.status === BusinessKybStatus.Rejected) {
+      if (application.partnerStatus === ComplianceSubmissionStatus.Rejected) {
         return application;
       }
       const updated = await businessKybRepo.update(application.id, {
-        status: BusinessKybStatus.Rejected,
         partnerStatus: ComplianceSubmissionStatus.Rejected,
-        rejectionReason: 'Partner review did not approve this business.',
       });
       await auditService.record({
         actorType: 'webhook',
@@ -396,12 +355,7 @@ export class BusinessKybService {
       return updated;
     }
 
-    if (TERMINAL_STATUSES.has(application.status)) {
-      return application;
-    }
-
     return businessKybRepo.update(application.id, {
-      status: BusinessKybStatus.PartnerReview,
       partnerStatus: status,
     });
   }
@@ -411,7 +365,10 @@ export class BusinessKybService {
     if (!application) {
       return;
     }
-    if (TERMINAL_STATUSES.has(application.status) || application.status === BusinessKybStatus.PartnerReview) {
+    if (
+      TERMINAL_STATUSES.has(application.status) ||
+      application.status !== BusinessKybStatus.SumsubApproved
+    ) {
       return;
     }
     await this.submitBusinessPack(application);
@@ -419,7 +376,19 @@ export class BusinessKybService {
 
   private async submitBusinessPack(application: BusinessKybApplication): Promise<void> {
     const echoPack = await kybPackRepo.findByAccountId(application.accountId);
-    const pack = this.buildBusinessPack(application, echoPack?.pack);
+    if (echoPack?.status !== 'submitted' || !isProviderEnabled('lydiam')) {
+      return;
+    }
+
+    const existingSubmission = await complianceRepo.findLatestSubmissionByAccountAndPartner(
+      application.accountId,
+      'lydiam',
+    );
+    if (existingSubmission) {
+      return;
+    }
+
+    const pack = this.buildBusinessPack(application, echoPack.pack);
     const packRecord = await complianceRepo.createPack(
       application.applicantUserId,
       pack,
@@ -440,15 +409,7 @@ export class BusinessKybService {
     });
 
     const partnerStatus = result.status as ComplianceSubmissionStatus;
-    const nextStatus =
-      partnerStatus === ComplianceSubmissionStatus.Approved
-        ? BusinessKybStatus.Approved
-        : partnerStatus === ComplianceSubmissionStatus.Rejected
-          ? BusinessKybStatus.Rejected
-          : BusinessKybStatus.PartnerReview;
-
     await businessKybRepo.update(application.id, {
-      status: nextStatus,
       partnerStatus,
     });
 
@@ -465,9 +426,6 @@ export class BusinessKybService {
       },
     });
 
-    if (partnerStatus === ComplianceSubmissionStatus.Approved) {
-      await this.applyPartnerDecision(application.accountId, ComplianceSubmissionStatus.Approved);
-    }
   }
 
   buildBusinessPack(
@@ -481,6 +439,8 @@ export class BusinessKybService {
       kind: 'business',
       userId: application.applicantUserId,
       accountId: application.accountId,
+      identityProvider: application.identityProvider ?? 'sumsub',
+      providerApplicantId: application.providerApplicantId ?? '',
       sumsubApplicantId: application.sumsubApplicantId ?? '',
       legalName,
       registrationNumber,
@@ -493,60 +453,9 @@ export class BusinessKybService {
     };
   }
 
-  private async provisionNamedAccount(application: BusinessKybApplication): Promise<void> {
-    await accountService.requireActiveAccount(application.accountId);
-    const existing = await namedAccountsRepo.findByAccountId(application.accountId);
-    if (existing?.status === NamedAccountStatus.Active) {
-      return;
-    }
-
-    if (!canProvisionNamedAccount()) {
-      return;
-    }
-
-    const fiatAdapter = getFiatRailsAdapter();
-    const correlationId = `echo-biz-${application.accountId.slice(0, 8)}`;
-    const country = iso2FromKybCountry(application.country);
-
-    try {
-      const result = await fiatAdapter.provisionNamedAccount({
-        userId: application.applicantUserId,
-        currency: 'USD',
-        correlationId,
-        name: application.legalName,
-        dateOfBirth: '1970-01-01',
-        addressLine1: '',
-        city: '',
-        postcode: '',
-        country,
-        nationality: country,
-      });
-
-      if (existing) {
-        await namedAccountsRepo.updateStatus(
-          existing.id,
-          result.status === 'active' ? NamedAccountStatus.Active : NamedAccountStatus.Pending,
-          result.accountIdentifier || undefined,
-        );
-        return;
-      }
-
-      await namedAccountsRepo.create({
-        userId: application.applicantUserId,
-        accountId: application.accountId,
-        accountIdentifier: result.accountIdentifier,
-        currency: result.currency,
-        bcbCorrelationId: result.correlationId,
-        status: result.status === 'active' ? NamedAccountStatus.Active : NamedAccountStatus.Pending,
-      });
-    } catch {
-      // Named-account provision is best-effort after partner approval; the account is already active.
-    }
-  }
-
   private async requireApprovedPersonKyc(userId: string): Promise<void> {
-    const profile = await complianceRepo.findKycProfileByUserId(userId);
-    if (!profile || profile.status !== KycStatus.Approved) {
+    const profile = await identityCaptureService.findIndividual(userId);
+    if (!profile || profile.status !== 'approved') {
       throw new BusinessKybError(
         'person_kyc_required',
         'Complete personal identity verification before applying for a business account',

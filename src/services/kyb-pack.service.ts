@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import { AppError } from '../errors/app.error.js';
 import { ValidationError } from '../errors/validation.error.js';
 import { kybPackRepo } from '../db/repositories/kyb-pack.repo.js';
@@ -8,6 +10,7 @@ import { AccountAccessRole } from '../types/index.js';
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
 import { businessKybService } from './business-kyb.service.js';
+import { complianceScreeningService } from './compliance-screening.service.js';
 
 export class KybPackError extends AppError {
   constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
@@ -57,6 +60,20 @@ export class KybPackService {
     const existing = await kybPackRepo.findByAccountId(input.accountId);
     const merged: KybPackDraft = { ...(existing?.pack ?? {}), ...input.pack };
 
+    if (existing?.status === 'submitted') {
+      if (!isDeepStrictEqual(existing.pack, merged)) {
+        throw new KybPackError(
+          'kyb_pack_already_submitted',
+          'Submitted business details are immutable; start a reviewed amendment instead',
+          409,
+        );
+      }
+      if (input.submit) {
+        await this.tryForwardToPartner(input.accountId);
+      }
+      return toView(input.accountId, existing);
+    }
+
     if (input.submit) {
       const parsed = kybPackSubmitSchema.safeParse(merged);
       if (!parsed.success) {
@@ -78,13 +95,19 @@ export class KybPackService {
         resourceId: input.accountId,
         changes: { legal_name: parsed.data.legalBusinessName },
       });
+      await complianceScreeningService.screenSubject({
+        subjectType: 'business',
+        internalSubjectId: input.accountId,
+        identityReference: input.accountId,
+        idempotencyKey: `kyb-pack:${input.accountId}:${saved.submittedAt?.toISOString() ?? 'submitted'}`,
+      });
       await this.tryForwardToPartner(input.accountId);
       return toView(input.accountId, saved);
     }
 
     const saved = await kybPackRepo.upsert({
       accountId: input.accountId,
-      status: existing?.status === 'submitted' ? 'submitted' : 'draft',
+      status: 'draft',
       pack: merged,
       submittedAt: existing?.submittedAt ?? null,
     });

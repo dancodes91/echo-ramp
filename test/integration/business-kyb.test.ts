@@ -204,7 +204,117 @@ describe('business KYB onboarding', () => {
     expect(wallet.json().error_code).toBe('account_not_active');
   });
 
-  it('maps Sumsub company webhooks, keeps RETRY open, and activates only after Lydiam approval', async () => {
+  it('starts and reads provider verification while the business remains pending', async () => {
+    const { session_id, client_token } = await createSession('kyb_pending_providers');
+    const userId = await userIdForSession(session_id);
+    await approvePersonKyc(client_token, userId);
+    await getPool().query(
+      `INSERT INTO privy_identities (user_id, privy_did, kyc_status)
+       VALUES ($1, $2, 'approved')`,
+      [userId, `did:privy:${userId}`],
+    );
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/client/business-applications',
+      headers: { authorization: `Bearer ${client_token}`, 'content-type': 'application/json' },
+      payload: applyPayload,
+    });
+    const accountId = created.json().account_id as string;
+
+    const bridge = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/verification`,
+      headers: { authorization: `Bearer ${client_token}`, 'content-type': 'application/json' },
+      payload: { email: 'ops@pending.example' },
+    });
+    expect(bridge.statusCode).toBe(409);
+    expect(bridge.json().error_code).toBe('organization_quorum_setup_required');
+
+    const account = await getPool().query<{ integrator_id: string }>(
+      'SELECT integrator_id FROM accounts WHERE id = $1',
+      [accountId],
+    );
+    const admin = await getPool().query<{ id: string }>(
+      `INSERT INTO end_users (integrator_id, integrator_user_id)
+       VALUES ($1, $2)
+       RETURNING id`,
+      [account.rows[0]!.integrator_id, `business-admin-${randomUUID()}`],
+    );
+    await getPool().query(
+      `INSERT INTO account_access (account_id, user_id, role, status, granted_by)
+       VALUES ($1, $2, 'admin', 'active', $3)`,
+      [accountId, admin.rows[0]!.id, userId],
+    );
+    await getPool().query(
+      `INSERT INTO privy_identities (user_id, privy_did, privy_user_id)
+       VALUES ($1, $2, $3)`,
+      [
+        admin.rows[0]!.id,
+        `did:privy:${admin.rows[0]!.id}`,
+        `did:privy:${admin.rows[0]!.id}`,
+      ],
+    );
+
+    const retriedBridge = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/verification`,
+      headers: { authorization: `Bearer ${client_token}`, 'content-type': 'application/json' },
+      payload: { email: 'ops@pending.example' },
+    });
+    expect(retriedBridge.statusCode).toBe(200);
+
+    const provisioning = await getPool().query(
+      `SELECT key_quorum_id, organization_id, authorization_threshold,
+              roster_metadata, status
+       FROM privy_organization_provisioning
+       WHERE account_id = $1`,
+      [accountId],
+    );
+    expect(provisioning.rows[0]).toMatchObject({
+      authorization_threshold: 2,
+      status: 'active',
+    });
+    expect(provisioning.rows[0].key_quorum_id).toMatch(/^stub_key_quorum_/);
+    expect(provisioning.rows[0].organization_id).toMatch(/^stub_org_/);
+    expect(provisioning.rows[0].roster_metadata).toMatchObject({
+      member_count: 2,
+      members: expect.arrayContaining([
+        expect.objectContaining({ account_role: 'owner' }),
+        expect.objectContaining({ account_role: 'admin' }),
+      ]),
+    });
+
+    for (const provider of ['avenia', 'onmeta']) {
+      const opened = await app.inject({
+        method: 'POST',
+        url: `/v1/client/accounts/${accountId}/connections`,
+        headers: { authorization: `Bearer ${client_token}`, 'content-type': 'application/json' },
+        payload: {
+          provider,
+          capability: 'kyc',
+          email: 'ops@pending.example',
+        },
+      });
+      expect(opened.statusCode).toBe(201);
+    }
+
+    const listed = await app.inject({
+      method: 'GET',
+      url: `/v1/client/accounts/${accountId}/connections`,
+      headers: { authorization: `Bearer ${client_token}` },
+    });
+    expect(listed.statusCode).toBe(200);
+    const providers = (listed.json().connections as Array<{ provider: string; capability: string }>)
+      .filter((connection) => connection.capability === 'kyc')
+      .map((connection) => connection.provider);
+    expect(providers).toEqual(expect.arrayContaining(['privy', 'avenia', 'onmeta']));
+
+    const accountStatus = await getPool().query('SELECT status FROM accounts WHERE id = $1', [accountId]);
+    expect(accountStatus.rows[0].status).toBe('pending');
+  });
+
+  it('keeps Echo pack, Sumsub, and optional Lydiam decisions independent', async () => {
     const { session_id, client_token } = await createSession('kyb_webhooks');
     const userId = await userIdForSession(session_id);
     await approvePersonKyc(client_token, userId);
@@ -322,21 +432,44 @@ describe('business KYB onboarding', () => {
       `SELECT status, partner_status FROM business_kyb_applications WHERE account_id = $1`,
       [accountId],
     );
-    expect(afterSumsub.rows[0].status).toBe('partner_review');
+    expect(afterSumsub.rows[0].status).toBe('sumsub_approved');
     expect(afterSumsub.rows[0].partner_status).toBe('pending');
 
-    const pack = await pool.query(
-      `SELECT account_id, pack FROM compliance_packs WHERE account_id = $1`,
+    const noImplicitSubmission = await pool.query(
+      `SELECT id FROM compliance_submissions WHERE account_id = $1`,
       [accountId],
     );
-    expect(pack.rows[0]?.account_id).toBe(accountId);
-    expect(pack.rows[0]?.pack?.kind).toBe('business');
+    expect(noImplicitSubmission.rowCount).toBe(0);
 
-    const submission = await pool.query(
-      `SELECT external_ref, status FROM compliance_submissions WHERE account_id = $1`,
-      [accountId],
-    );
-    expect(submission.rows[0]?.status).toBe('pending');
+    const canonicalPack = {
+      legalBusinessName: 'Echo Test Ltd',
+      businessRegistrationNumber: '99999999',
+      countryOfRegistration: 'GB',
+      registeredAddress: {
+        country: 'GB',
+        city: 'London',
+        addressLine1: '1 Test Street',
+        postcode: 'EC1A 1BB',
+      },
+      directors: [{ name: 'Jane Doe', email: 'jane@example.com' }],
+      beneficialOwners: [
+        { name: 'Jane Doe', email: 'jane@example.com', ownershipPercentage: '100' },
+      ],
+      contactEmail: 'ops@example.com',
+      businessActivityDescription: 'Treasury and payments',
+      acceptTerms: true,
+    };
+    const submittedPack = await app.inject({
+      method: 'PUT',
+      url: `/v1/client/accounts/${accountId}/kyb-pack`,
+      headers: {
+        authorization: `Bearer ${client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: { submit: true, pack: canonicalPack },
+    });
+    expect(submittedPack.statusCode).toBe(200);
+    expect(submittedPack.json().status).toBe('submitted');
 
     const stillPending = await pool.query('SELECT status FROM accounts WHERE id = $1', [accountId]);
     expect(stillPending.rows[0].status).toBe('pending');
@@ -346,34 +479,58 @@ describe('business KYB onboarding', () => {
     );
     expect(namedBefore.rowCount).toBe(0);
 
+    const historicalPack = await pool.query(
+      `INSERT INTO compliance_packs (user_id, account_id, pack, version)
+       VALUES ($1, $2, $3::jsonb, 1)
+       RETURNING id`,
+      [userId, accountId, JSON.stringify({ kind: 'business', accountId })],
+    );
+    const externalRef = `lydiam-existing-${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO compliance_submissions (
+         pack_id, user_id, account_id, partner, external_ref, status
+       ) VALUES ($1, $2, $3, 'lydiam', $4, 'pending')`,
+      [historicalPack.rows[0].id, userId, accountId, externalRef],
+    );
+
     const partner = await app.inject({
       method: 'POST',
       url: '/v1/webhooks/lydiam',
       headers: { 'content-type': 'application/json' },
       payload: {
         event_type: 'compliance_submission_updated',
-        external_ref: submission.rows[0].external_ref,
+        external_ref: externalRef,
         status: 'approved',
       },
     });
     expect(partner.statusCode).toBe(200);
 
-    const activated = await pool.query(
-      `SELECT a.status AS account_status, k.status AS kyb_status
+    const unchangedLifecycle = await pool.query(
+      `SELECT a.status AS account_status, k.status AS kyb_status, k.partner_status
        FROM accounts a
        JOIN business_kyb_applications k ON k.account_id = a.id
        WHERE a.id = $1`,
       [accountId],
     );
-    expect(activated.rows[0].account_status).toBe('active');
-    expect(activated.rows[0].kyb_status).toBe('approved');
+    expect(unchangedLifecycle.rows[0].account_status).toBe('pending');
+    expect(unchangedLifecycle.rows[0].kyb_status).toBe('sumsub_approved');
+    expect(unchangedLifecycle.rows[0].partner_status).toBe('approved');
 
     const named = await pool.query(
       'SELECT account_id, status FROM user_named_fiat_accounts WHERE account_id = $1',
       [accountId],
     );
-    expect(named.rows[0]?.account_id).toBe(accountId);
-    expect(named.rows[0]?.status).toBe('active');
+    expect(named.rowCount).toBe(0);
+
+    const preservedSubmission = await pool.query(
+      `SELECT external_ref, status FROM compliance_submissions
+       WHERE account_id = $1 AND partner = 'lydiam'`,
+      [accountId],
+    );
+    expect(preservedSubmission.rows[0]).toMatchObject({
+      external_ref: externalRef,
+      status: 'approved',
+    });
   });
 
   it('rejects FINAL Sumsub decisions and blocks Isle of Man until enabled', async () => {
