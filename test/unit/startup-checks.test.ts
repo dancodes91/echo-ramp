@@ -74,7 +74,13 @@ describe('runStartupChecks', () => {
   it('refuses stub mode in production', async () => {
     stubValidProduction();
     vi.stubEnv('ADAPTER_MODE', 'stub');
-    await expectProblem(/ADAPTER_MODE=stub is not permitted in production/);
+    await expectProblem(/ADAPTER_MODE must be live in production/);
+  });
+
+  it('refuses sandbox mode in production', async () => {
+    stubValidProduction();
+    vi.stubEnv('ADAPTER_MODE', 'sandbox');
+    await expectProblem(/ADAPTER_MODE must be live in production/);
   });
 
   it('refuses a testnet chain in production', async () => {
@@ -109,6 +115,7 @@ describe('runStartupChecks', () => {
     vi.stubEnv('PRIVY_APP_ID', 'app-id');
     vi.stubEnv('PRIVY_APP_SECRET', 'app-secret');
     vi.stubEnv('PRIVY_VERIFICATION_KEY', 'verification-key');
+    vi.stubEnv('PRIVY_WEBHOOK_SECRET', 'whsec_test');
     await expectProblem(/PLATFORM_INTEGRATOR_ID is not set/);
   });
 

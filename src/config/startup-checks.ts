@@ -82,8 +82,8 @@ function checkPlatformAuth(problems: string[]): void {
 }
 
 function checkHardenedMode(problems: string[]): void {
-  if (config.NODE_ENV === 'production' && isStubMode()) {
-    problems.push('ADAPTER_MODE=stub is not permitted in production');
+  if (config.NODE_ENV === 'production' && config.ADAPTER_MODE !== 'live') {
+    problems.push('ADAPTER_MODE must be live in production');
   }
 
   if (!isHardenedAdapterMode() && config.NODE_ENV !== 'production') {
