@@ -73,6 +73,9 @@ const envSchema = z.object({
 
   /** stub = in-process fakes (default test); sandbox/live = call partner APIs when creds set */
   ADAPTER_MODE: z.enum(['stub', 'sandbox', 'live']).default('stub'),
+  SCREENING_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(5_000),
+  /** Subject clearance validity and ongoing rescreen interval. */
+  SCREENING_CURRENT_TTL_MS: z.coerce.number().int().min(1_000).default(86_400_000),
 
   FIAT_PROVIDER: z.enum(['bcb']).default('bcb'),
 
@@ -233,7 +236,10 @@ const envSchema = z.object({
    * is live — never silently target production from local or sandbox.
    */
   PRIVY_BRIDGE_ENVIRONMENT: z.enum(['sandbox', 'production']).optional(),
-  /** Required to create a Privy organization for business KYB. */
+  /**
+   * Deprecated compatibility-only setting. Production organization ownership
+   * is always provisioned from the business's linked Privy administrators.
+   */
   PRIVY_DEFAULT_KEY_QUORUM_ID: z.string().min(1).optional(),
   /** Comma-separated Bridge endorsements. `base` unlocks Base USDC rails. */
   PRIVY_KYC_ENDORSEMENTS: z.string().min(1).default('base'),
