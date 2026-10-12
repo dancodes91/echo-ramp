@@ -47,7 +47,7 @@ export function OnMetaCorridorPanel({
   fixedDirection?: 'onramp' | 'offramp';
   onOrder?: (order: PlatformRailOrder) => void;
 } = {}) {
-  const { token, activeAccount, canMoveMoney } = usePlatform();
+  const { token, activeAccount, can } = usePlatform();
   const [direction, setDirection] = useState<'onramp' | 'offramp'>(fixedDirection ?? 'onramp');
   const [method, setMethod] = useState<'INR_UPI' | 'INR_IMPS'>('INR_UPI');
   const [amount, setAmount] = useState('');
@@ -67,7 +67,8 @@ export function OnMetaCorridorPanel({
   const [hydrated, setHydrated] = useState(false);
 
   const accountId = activeAccount?.account_id ?? null;
-  const locked = !canMoveMoney;
+  const canSetUpProvider = can('setup.fiat_provider');
+  const locked = !can(direction === 'onramp' ? 'fiat.in' : 'fiat.out', 'onmeta');
   const kycStatus = kyc?.status?.toLowerCase() ?? 'not_started';
   const kycApproved = kycStatus === 'approved';
   const expired = quoteExpired(quote);
@@ -318,7 +319,7 @@ export function OnMetaCorridorPanel({
             <Button
               variant="contained"
               onClick={() => void onStartKyc()}
-              disabled={busy || locked || !email.trim()}
+              disabled={busy || !canSetUpProvider || !email.trim()}
             >
               Start identity check
             </Button>

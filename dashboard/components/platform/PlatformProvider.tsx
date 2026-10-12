@@ -18,13 +18,18 @@ import { NotConfiguredState } from '@/components/system/NotConfiguredState';
 import { API_BASE } from '@/lib/config';
 import { isPrivyConfigured } from '@/lib/privy';
 import {
-  canMoveMoney,
+  getPlatformAccountCapabilities,
   getPlatformSession,
   listPlatformAccounts,
   switchPlatformAuthAccount,
   type PlatformAccount,
+  type PlatformAccountCapabilities,
   type PlatformSession,
 } from '@/lib/platformApi';
+import {
+  capabilityDecision,
+  type PortalAction,
+} from '@/lib/account-capabilities';
 
 const STORAGE_TOKEN = 'echo-platform-token';
 
@@ -32,10 +37,13 @@ interface PlatformContextValue {
   token: string | null;
   accounts: PlatformAccount[];
   activeAccount: PlatformAccount | null;
+  capabilities: PlatformAccountCapabilities | null;
   session: PlatformSession | null;
   loading: boolean;
   error: string | null;
   canMoveMoney: boolean;
+  can: (action: PortalAction, provider?: string) => boolean;
+  denialCodes: (action: PortalAction, provider?: string) => string[];
   refresh: () => Promise<void>;
   switchAccount: (accountId: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -112,6 +120,7 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
   const { ready, authenticated, getAccessToken, login, logout } = usePrivy();
   const [token, setToken] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
+  const [capabilities, setCapabilities] = useState<PlatformAccountCapabilities | null>(null);
   const [session, setSession] = useState<PlatformSession | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -128,6 +137,7 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
     sessionStorage.removeItem(STORAGE_TOKEN);
     setToken(null);
     setAccounts([]);
+    setCapabilities(null);
     setSession(null);
   }, []);
 
@@ -137,8 +147,16 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
         listPlatformAccounts(platformToken),
         getPlatformSession(platformToken),
       ]);
+      const capabilityAccountId =
+        accountResult.accounts.find((account) => account.active)?.account_id ??
+        sessionResult.account_id ??
+        accountResult.accounts[0]?.account_id;
+      const capabilityResult = capabilityAccountId
+        ? await getPlatformAccountCapabilities(platformToken, capabilityAccountId)
+        : null;
       persistToken(platformToken);
       setAccounts(accountResult.accounts);
+      setCapabilities(capabilityResult);
       setSession(sessionResult);
     },
     [persistToken],
@@ -263,10 +281,15 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
         token,
         accounts,
         activeAccount,
+        capabilities,
         session,
         loading,
         error,
-        canMoveMoney: canMoveMoney(activeAccount?.role, activeAccount?.status),
+        canMoveMoney: capabilities?.capabilities['money.move']?.allowed === true,
+        can: (action, provider) => capabilityDecision(capabilities, action, provider).allowed,
+        denialCodes: (action, provider) => [
+          ...capabilityDecision(capabilities, action, provider).denial_codes,
+        ],
         refresh,
         switchAccount,
         signOut,

@@ -44,7 +44,11 @@ const FUNDS_TITLES: Record<string, string> = {
 
 export function FundsModal() {
   const { fundsOpen, fundsView, closeFunds, openFunds, openAddMoney, openCashOut } = useNativeUi();
-  const { session, canMoveMoney, refresh, token } = usePlatform();
+  const { session, capabilities, can, refresh, token } = usePlatform();
+  const canTransfer = can('wallet.transfer');
+  const canSetUpPayments = can('setup.fiat_provider');
+  const canAddMoney = capabilities?.providers.some((provider) => provider.actions.fiat_in?.allowed) ?? false;
+  const canCashOut = capabilities?.providers.some((provider) => provider.actions.fiat_out?.allowed) ?? false;
   const router = useRouter();
   const [copied, setCopied] = useState(false);
 
@@ -71,7 +75,11 @@ export function FundsModal() {
             <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1.5 }}>
               {TILES.map((tile) => {
                 const Icon = tile.icon;
-                const disabled = tile.id === 'send' && !canMoveMoney;
+                const disabled =
+                  (tile.id === 'send' && !canTransfer) ||
+                  (tile.id === 'add-money' && !canAddMoney) ||
+                  (tile.id === 'cash-out' && !canCashOut) ||
+                  (tile.id === 'connect-bank' && !canSetUpPayments);
                 return (
                   <Box
                     key={tile.id}
@@ -184,7 +192,7 @@ export function FundsModal() {
               {token ? (
                 <ConnectBankButton
                   token={token}
-                  disabled={!canMoveMoney}
+                  disabled={!canSetUpPayments}
                   onLinked={() => void refresh()}
                 />
               ) : null}

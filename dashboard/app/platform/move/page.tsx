@@ -41,13 +41,17 @@ import {
 import { isPalisadeXrplEnabled } from '@/lib/privy';
 import { usePlatformActivity, usePlatformWallets } from '@/lib/query/hooks';
 import { buildRlusdPayment, prepareEncodedTransaction } from '@/lib/xrpl-payment';
+import { capabilityDecision, firstDenialMessage } from '@/lib/account-capabilities';
 
 type Step = 'choose' | 'send' | 'review';
 
 const QUICK_AMOUNTS = ['25.00', '50.00', '100.00', '250.00'];
 
 export default function MovePage() {
-  const { token, accounts, activeAccount, canMoveMoney, refresh } = usePlatform();
+  const { token, accounts, activeAccount, capabilities, refresh } = usePlatform();
+  const walletDecision = capabilityDecision(capabilities, 'wallet.transfer');
+  const canTransfer = walletDecision.allowed;
+  const transferDenial = firstDenialMessage(walletDecision);
   const palisade = usePalisadeWallet();
   const { openFunds, openAddMoney } = useNativeUi();
   const [step, setStep] = useState<Step>('choose');
@@ -64,12 +68,16 @@ export default function MovePage() {
 
   const others = accounts.filter((account) => account.account_id !== activeAccount?.account_id);
   const destAccount = others.find((account) => account.account_id === destAccountId) ?? others[0] ?? null;
-  const sourceWallets = sourceQuery.data?.wallets ?? [];
-  const destWallets = destQuery.data?.wallets ?? [];
+  const sourceWallets = (sourceQuery.data?.wallets ?? []).filter(
+    (wallet) => wallet.chain.toLowerCase() === 'xrpl',
+  );
+  const destWallets = (destQuery.data?.wallets ?? []).filter(
+    (wallet) => wallet.chain.toLowerCase() === 'xrpl',
+  );
   const sourceWallet = sourceWallets[0] ?? null;
   const destWallet = destWallets[0] ?? null;
   const amountOk = isValidAmount(amount);
-  const canContinue = Boolean(canMoveMoney && destAccount && sourceWallet && destWallet && amountOk);
+  const canContinue = Boolean(canTransfer && destAccount && sourceWallet && destWallet && amountOk);
   const activity = (activityQuery.data?.items ?? []).filter(
     (item) => item.kind === 'transfer' || item.kind === 'order' || item.kind === 'rail_order',
   ).slice(0, 6);
@@ -81,19 +89,23 @@ export default function MovePage() {
   }, [destAccountId, others]);
 
   const send = async () => {
-    if (!token || !canMoveMoney || !sourceWallet || !destWallet) {
+    if (!token || !activeAccount || !canTransfer || !sourceWallet || !destWallet) {
       return;
     }
     setBusy(true);
     setError(null);
     setSuccess(null);
     try {
-      const transfer = await initiatePlatformTransfer(token, {
+      const transfer = await initiatePlatformTransfer(token, activeAccount.account_id, {
         source_wallet_id: sourceWallet.id,
         destination_wallet_id: destWallet.id,
         amount: amount.trim(),
       });
-      const instructions = await getTransferPaymentInstructions(token, transfer.transfer_id);
+      const instructions = await getTransferPaymentInstructions(
+        token,
+        activeAccount.account_id,
+        transfer.transfer_id,
+      );
       if (!isPalisadeConfigured() || !isPalisadeXrplEnabled()) {
         throw new Error('XRPL send is not enabled on this origin.');
       }
@@ -120,7 +132,12 @@ export default function MovePage() {
       if (!hash) {
         throw new Error('Passkey did not return a transaction hash.');
       }
-      const confirmed = await confirmPlatformTransfer(token, transfer.transfer_id, hash);
+      const confirmed = await confirmPlatformTransfer(
+        token,
+        activeAccount.account_id,
+        transfer.transfer_id,
+        hash,
+      );
       setLastTxHash(confirmed.tx_hash ?? hash);
       setSuccess(confirmed.status.replace(/_/g, ' '));
       await refresh();
@@ -181,7 +198,7 @@ export default function MovePage() {
             title="Send RLUSD"
             body="Move RLUSD to another Rheza account on XRPL."
             action="To another account"
-            disabled={!canMoveMoney}
+            disabled={!canTransfer}
             onClick={() => {
               setError(null);
               setSuccess(null);
@@ -189,8 +206,8 @@ export default function MovePage() {
             }}
           />
         ) : null}
-        {!canMoveMoney ? (
-          <Alert severity="warning">View-only access cannot send or cash out. Ask an owner to grant admin.</Alert>
+        {!canTransfer ? (
+          <Alert severity="warning">{transferDenial ?? 'Wallet transfers are not available.'}</Alert>
         ) : null}
         <Card>
           <CardContent>
@@ -281,7 +298,7 @@ export default function MovePage() {
             : 'Intergroup RLUSD on XRPL. Both accounts need a Rheza wallet.'
         }
       />
-      {!canMoveMoney ? <Alert severity="warning">View-only access cannot send.</Alert> : null}
+      {!canTransfer ? <Alert severity="warning">{transferDenial ?? 'Wallet transfers are not available.'}</Alert> : null}
       {others.length === 0 ? (
         <Alert severity="info">You only have one account. Corporate access is granted by the integrator.</Alert>
       ) : step === 'send' ? (

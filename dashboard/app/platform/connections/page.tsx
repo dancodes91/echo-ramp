@@ -15,9 +15,15 @@ import { useToast } from '@/components/system/ToastProvider';
 import { useOpenConnection, usePlatformConnections } from '@/lib/query/hooks';
 import type { PlatformConnection } from '@/lib/platformApi';
 import { portalFeeLabel, portalGroup, portalOffering } from '@/lib/portal-language';
+import { firstDenialMessage } from '@/lib/account-capabilities';
 
 export default function ConnectionsPage() {
-  const { canMoveMoney } = usePlatform();
+  const { capabilities, can } = usePlatform();
+  const connectDecision = capabilities?.capabilities['setup.fiat_provider'] ?? {
+    allowed: false,
+    denial_codes: ['account_not_active'],
+  };
+  const canConnect = can('setup.fiat_provider');
   const toast = useToast();
   const [email, setEmail] = useState('');
   const connectionsQuery = usePlatformConnections();
@@ -59,7 +65,8 @@ export default function ConnectionsPage() {
             connections={connections.filter((row) => portalGroup(row.provider) === 'named')}
             email={email}
             setEmail={setEmail}
-            canMoveMoney={canMoveMoney}
+            canConnect={canConnect}
+            denial={firstDenialMessage(connectDecision)}
             pending={openConnection.isPending}
             onOpen={(connection) => void onOpen(connection)}
           />
@@ -68,7 +75,8 @@ export default function ConnectionsPage() {
             connections={connections.filter((row) => portalGroup(row.provider) === 'last_mile')}
             email={email}
             setEmail={setEmail}
-            canMoveMoney={canMoveMoney}
+            canConnect={canConnect}
+            denial={firstDenialMessage(connectDecision)}
             pending={openConnection.isPending}
             onOpen={(connection) => void onOpen(connection)}
           />
@@ -83,7 +91,8 @@ function ConnectionGroup({
   connections,
   email,
   setEmail,
-  canMoveMoney,
+  canConnect,
+  denial,
   pending,
   onOpen,
 }: {
@@ -91,7 +100,8 @@ function ConnectionGroup({
   connections: PlatformConnection[];
   email: string;
   setEmail: (value: string) => void;
-  canMoveMoney: boolean;
+  canConnect: boolean;
+  denial: string | null;
   pending: boolean;
   onOpen: (connection: PlatformConnection) => void;
 }) {
@@ -124,6 +134,7 @@ function ConnectionGroup({
                   {connection.outstanding_requirements.length > 0 ? (
                     <Callout tone="info">{connection.outstanding_requirements.join(' · ')}</Callout>
                   ) : null}
+                  {!canConnect && denial ? <Callout tone="warning">{denial}</Callout> : null}
                   {connection.provider === 'onmeta' && connection.capability === 'kyc' ? (
                     <TextField
                       label="Email for India"
@@ -139,7 +150,7 @@ function ConnectionGroup({
                 <Stack direction="row" spacing={1}>
                   <Button
                     variant="contained"
-                    disabled={pending || !canMoveMoney || connection.status === 'coming_soon'}
+                    disabled={pending || !canConnect || connection.status === 'coming_soon'}
                     onClick={() => onOpen(connection)}
                   >
                     Open

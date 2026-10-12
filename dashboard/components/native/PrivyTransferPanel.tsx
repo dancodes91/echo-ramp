@@ -19,6 +19,7 @@ import {
   synchronizePlatformPrivyWallet,
   type PlatformWalletAction,
 } from '@/lib/platformApi';
+import { capabilityDecision, firstDenialMessage } from '@/lib/account-capabilities';
 
 const SOURCE_CHAIN = 'eip155:8453';
 const CHAINS = [
@@ -29,7 +30,9 @@ const CHAINS = [
 
 export function PrivyTransferPanel() {
   const privy = useEchoPrivyWallet();
-  const { token, activeAccount, canMoveMoney } = usePlatform();
+  const { token, activeAccount, capabilities } = usePlatform();
+  const walletDecision = capabilityDecision(capabilities, 'wallet.transfer');
+  const canTransfer = walletDecision.allowed;
   const [amount, setAmount] = useState('10.00');
   const [toAddress, setToAddress] = useState('');
   const [destinationChain, setDestinationChain] = useState<(typeof CHAINS)[number]['id']>('eip155:1');
@@ -172,6 +175,11 @@ export function PrivyTransferPanel() {
         </Callout>
       ) : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
+      {!canTransfer ? (
+        <Alert severity="warning">
+          {firstDenialMessage(walletDecision) ?? 'Wallet transfers are not available.'}
+        </Alert>
+      ) : null}
       {done ? (
         <ReceiptCard
           title="Transfer submitted"
@@ -187,14 +195,14 @@ export function PrivyTransferPanel() {
         <Button
           variant="outlined"
           onClick={() => void onQuote()}
-          disabled={busy || !canMoveMoney || destinationChain === SOURCE_CHAIN}
+          disabled={busy || !canTransfer || destinationChain === SOURCE_CHAIN}
         >
           {busy ? <CircularProgress size={18} /> : 'Get quote'}
         </Button>
         <Button
           variant="contained"
           onClick={() => setConfirmOpen(true)}
-          disabled={busy || !canMoveMoney || (destinationChain !== SOURCE_CHAIN && !quote)}
+          disabled={busy || !canTransfer || (destinationChain !== SOURCE_CHAIN && !quote)}
         >
           Send
         </Button>

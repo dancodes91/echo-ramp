@@ -28,7 +28,7 @@ const COUNTRIES = [
 
 export default function ApplyForBusinessPage() {
   const router = useRouter();
-  const { token, session, refresh, switchAccount } = usePlatform();
+  const { token, capabilities, refresh, switchAccount } = usePlatform();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [legalName, setLegalName] = useState('');
@@ -42,7 +42,7 @@ export default function ApplyForBusinessPage() {
   const [currencies, setCurrencies] = useState('USD,GBP');
   const [regions, setRegions] = useState('UK,US');
 
-  const kycOk = session?.kyc.status === 'approved';
+  const kycOk = capabilities?.eligibility.personal_identity_capture.status === 'approved';
 
   const submit = async () => {
     if (!token) {
@@ -81,7 +81,7 @@ export default function ApplyForBusinessPage() {
     <Stack spacing={3}>
       <PageHeader
         title="Apply for Business"
-        subtitle="Short Rheza preflight. Company documents are collected by Sumsub. The account stays locked until both Sumsub and partner approval complete."
+        subtitle="Complete person verification, company verification, and the Rheza business pack. Payment providers approve their own fiat capabilities separately."
       />
       <Card>
         <CardContent>

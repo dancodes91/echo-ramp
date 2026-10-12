@@ -13,7 +13,6 @@ import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { QueryState } from '@/components/system/QueryState';
-import { isPendingBusinessAccount } from '@/lib/platformApi';
 import { usePlatformBankLinks } from '@/lib/query/hooks';
 
 const CORRIDORS = [
@@ -23,12 +22,14 @@ const CORRIDORS = [
 ];
 
 export default function CashPage() {
-  const { token, session, activeAccount, refresh, canMoveMoney } = usePlatform();
+  const { token, session, activeAccount, capabilities, refresh, can } = usePlatform();
   const { openAddMoney, openCashOut } = useNativeUi();
   const [wireOpen, setWireOpen] = useState(false);
   const named = session?.named_account ?? null;
   const kycOk = session?.kyc.status === 'approved';
-  const locked = isPendingBusinessAccount(activeAccount);
+  const canSetUpPayments = can('setup.fiat_provider');
+  const canAddMoney = capabilities?.providers.some((provider) => provider.actions.fiat_in?.allowed) ?? false;
+  const canCashOut = capabilities?.providers.some((provider) => provider.actions.fiat_out?.allowed) ?? false;
   const bankQuery = usePlatformBankLinks();
   const links = bankQuery.data?.bank_links ?? [];
 
@@ -39,10 +40,10 @@ export default function CashPage() {
         subtitle="Deposit details and payout banks for this business"
         actions={
           <>
-            <Button variant="contained" onClick={() => openAddMoney()} disabled={locked || !canMoveMoney}>
+            <Button variant="contained" onClick={() => openAddMoney()} disabled={!canAddMoney}>
               Add money
             </Button>
-            <Button variant="outlined" onClick={() => openCashOut()} disabled={locked || !kycOk}>
+            <Button variant="outlined" onClick={() => openCashOut()} disabled={!canCashOut}>
               Cash out
             </Button>
           </>
@@ -126,7 +127,7 @@ export default function CashPage() {
             {token ? (
               <ConnectBankButton
                 token={token}
-                disabled={!canMoveMoney}
+                disabled={!canSetUpPayments}
                 onLinked={() => void refresh()}
               />
             ) : null}

@@ -101,7 +101,7 @@ function LegacyRampFallback({ direction }: { direction: 'on_ramp' | 'off_ramp' }
 function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'off_ramp' }) {
   const privy = useEchoPrivyWallet();
   const { fund: fundCard } = useFiatOnramp();
-  const { token, session, activeAccount, canMoveMoney, refresh } = usePlatform();
+  const { token, session, activeAccount, can, refresh } = usePlatform();
   const [amount, setAmount] = useState('100.00');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -121,7 +121,7 @@ function ConfiguredPrivyFundingPanel({ direction }: { direction: 'on_ramp' | 'of
 
   const accountId = activeAccount?.account_id ?? session?.account_id ?? null;
   const cashOutAmountOk = isValidAmount(amount);
-  const locked = !canMoveMoney;
+  const locked = !can(direction === 'on_ramp' ? 'fiat.in' : 'fiat.out', 'privy');
 
   useEffect(() => {
     if (!accountId) {

@@ -45,7 +45,7 @@ export function AveniaCorridorPanel({
   fixedDirection?: 'onramp' | 'offramp';
   onOrder?: (order: PlatformRailOrder) => void;
 } = {}) {
-  const { token, activeAccount, canMoveMoney } = usePlatform();
+  const { token, activeAccount, can } = usePlatform();
   const privy = useEchoPrivyWallet();
   const [direction, setDirection] = useState<'onramp' | 'offramp'>(fixedDirection ?? 'onramp');
   const [amount, setAmount] = useState('');
@@ -61,7 +61,8 @@ export function AveniaCorridorPanel({
   const [hydrated, setHydrated] = useState(false);
 
   const accountId = activeAccount?.account_id ?? null;
-  const locked = !canMoveMoney;
+  const canSetUpProvider = can('setup.fiat_provider');
+  const locked = !can(direction === 'onramp' ? 'fiat.in' : 'fiat.out', 'avenia');
   const kycStatus = kyc?.status?.toLowerCase() ?? 'not_started';
   const kycApproved = kycStatus === 'approved';
   const expired = quoteExpired(quote);
@@ -242,7 +243,7 @@ export function AveniaCorridorPanel({
               Continue identity check
             </Button>
           ) : (
-            <Button variant="contained" onClick={() => void onStartKyc()} disabled={busy || locked}>
+            <Button variant="contained" onClick={() => void onStartKyc()} disabled={busy || !canSetUpProvider}>
               Start identity check
             </Button>
           )}
@@ -254,7 +255,7 @@ export function AveniaCorridorPanel({
           <Button
             variant="text"
             onClick={() => void onImportKyc()}
-            disabled={busy || locked || !importToken.trim()}
+            disabled={busy || !canSetUpProvider || !importToken.trim()}
             sx={{ alignSelf: 'flex-start' }}
           >
             Import identity details

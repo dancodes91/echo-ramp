@@ -9,6 +9,50 @@ export interface PlatformAccount {
   active?: boolean;
 }
 
+export interface PlatformCapabilityDecision {
+  allowed: boolean;
+  denial_codes: string[];
+}
+
+export interface PlatformAccountCapabilities {
+  account_id: string;
+  policy: string;
+  capabilities: Record<string, PlatformCapabilityDecision>;
+  eligibility: {
+    personal_verification: string;
+    kyb_pack_submitted: boolean;
+    sanctions: string;
+    personal_identity_capture: { status: string };
+    echo_kyb_pack: { status: string };
+    wallet: PlatformCapabilityDecision;
+    privy_business_quorum: {
+      status: string;
+      available_members: number;
+      required_members: number;
+      authorization_threshold: number;
+      denial_codes: string[];
+    };
+  };
+  providers: PlatformProviderCapabilitySummary[];
+}
+
+export interface PlatformProviderCapabilitySummary {
+  provider: string;
+  display_name: string;
+  status: string;
+  verification_status: string;
+  capabilities: Array<{
+    capability: string;
+    status: string;
+    verification_status: string;
+  }>;
+  actions: {
+    connect: PlatformCapabilityDecision;
+    fiat_in: PlatformCapabilityDecision | null;
+    fiat_out: PlatformCapabilityDecision | null;
+  };
+}
+
 export interface PlatformWallet {
   id: string;
   address: string;
@@ -157,6 +201,13 @@ async function clientApi<T>(token: string, path: string, options: RequestInit = 
 
 export function listPlatformAccounts(token: string) {
   return clientApi<{ accounts: PlatformAccount[] }>(token, '/v1/client/accounts');
+}
+
+export function getPlatformAccountCapabilities(token: string, accountId: string) {
+  return clientApi<PlatformAccountCapabilities>(
+    token,
+    `/v1/client/accounts/${accountId}/capabilities`,
+  );
 }
 
 export function getPlatformSession(token: string) {
@@ -622,24 +673,27 @@ export function quotePlatformRail(
 
 export function initiatePlatformTransfer(
   token: string,
+  accountId: string,
   input: { source_wallet_id: string; destination_wallet_id: string; amount: string },
 ) {
-  return clientApi<PlatformTransfer>(token, '/v1/client/transfers', {
+  return clientApi<PlatformTransfer>(token, `/v1/client/accounts/${accountId}/transfers`, {
     method: 'POST',
+    headers: { 'idempotency-key': crypto.randomUUID() },
     body: JSON.stringify(input),
   });
 }
 
-export function getTransferPaymentInstructions(token: string, transferId: string) {
+export function getTransferPaymentInstructions(token: string, accountId: string, transferId: string) {
   return clientApi<PaymentInstructions>(
     token,
-    `/v1/client/transfers/${transferId}/payment-instructions`,
+    `/v1/client/accounts/${accountId}/transfers/${transferId}/payment-instructions`,
   );
 }
 
-export function confirmPlatformTransfer(token: string, transferId: string, txHash: string) {
-  return clientApi<PlatformTransfer>(token, `/v1/client/transfers/${transferId}/confirm`, {
+export function confirmPlatformTransfer(token: string, accountId: string, transferId: string, txHash: string) {
+  return clientApi<PlatformTransfer>(token, `/v1/client/accounts/${accountId}/transfers/${transferId}/confirm`, {
     method: 'POST',
+    headers: { 'idempotency-key': crypto.randomUUID() },
     body: JSON.stringify({ tx_hash: txHash }),
   });
 }
@@ -703,13 +757,6 @@ export function startPlatformAccountVerification(
       body: JSON.stringify(input),
     },
   );
-}
-
-export function canMoveMoney(role: string | undefined | null, status?: string | null): boolean {
-  if (status && status !== 'active') {
-    return false;
-  }
-  return role === 'owner' || role === 'admin';
 }
 
 export function isPendingBusinessAccount(account: PlatformAccount | null | undefined): boolean {

@@ -20,9 +20,9 @@ import { MovementChart } from '@/components/system/MovementChart';
 import { CardSkeleton, QueryState } from '@/components/system/QueryState';
 import { decimalToChartNumber } from '@/lib/forms/amount';
 import {
-  isPendingBusinessAccount,
   type PlatformActivityItem,
 } from '@/lib/platformApi';
+import { capabilityDecision, firstDenialMessage } from '@/lib/account-capabilities';
 import {
   inProgressAccountAmount,
   portalActivityTitle,
@@ -41,7 +41,7 @@ const IN_PROGRESS_COLOR = '#F59E0B';
 const NAMED_COLOR = '#8FA3E8';
 
 export default function PlatformHomePage() {
-  const { activeAccount, session, canMoveMoney } = usePlatform();
+  const { activeAccount, session, capabilities } = usePlatform();
   const { openFunds, openCashOut, openAddMoney } = useNativeUi();
   const activityQuery = usePlatformActivity();
   const balancesQuery = usePlatformBalances();
@@ -52,9 +52,10 @@ export default function PlatformHomePage() {
   const named = session?.named_account ?? null;
   const wallet = preferAccountWallet(session?.wallets ?? []);
   const kycOk = session?.kyc.status === 'approved';
-  const locked = isPendingBusinessAccount(activeAccount);
-  const moneyDisabled = locked || !canMoveMoney;
-  const sendDisabled = !canMoveMoney || locked;
+  const walletDecision = capabilityDecision(capabilities, 'wallet.transfer');
+  const setupPaymentDecision = capabilityDecision(capabilities, 'setup.fiat_provider');
+  const moneyDisabled = !setupPaymentDecision.allowed;
+  const sendDisabled = !walletDecision.allowed;
 
   const holdings = balancesQuery.data?.balances ?? [];
   const available = stableAccountAmount(holdings);
@@ -87,17 +88,13 @@ export default function PlatformHomePage() {
   );
 
   let sendReason: string | undefined;
-  if (locked) {
-    sendReason = 'This business is locked until setup and partner approval finish.';
-  } else if (!canMoveMoney) {
-    sendReason = 'Sending requires an owner or admin role.';
-  }
+  sendReason = firstDenialMessage(walletDecision) ?? undefined;
 
-  const readiness = locked
+  const readiness = !walletDecision.allowed
     ? {
-        tone: 'error' as const,
-        label: 'Account locked',
-        detail: 'Finish business setup before you can move money.',
+        tone: 'warning' as const,
+        label: 'Wallet setup in progress',
+        detail: firstDenialMessage(walletDecision) ?? 'Finish wallet eligibility checks.',
         href: '/platform/verification',
         actionLabel: 'Open Business',
       }
@@ -201,7 +198,7 @@ export default function PlatformHomePage() {
       <QuickActions
         payDisabled={sendDisabled}
         moneyDisabled={moneyDisabled}
-        receiveDisabled={locked || !wallet}
+        receiveDisabled={!wallet}
         onAddMoney={() => openAddMoney()}
         onCashOut={() => openCashOut()}
         onReceive={() => openFunds('receive')}

@@ -56,7 +56,7 @@ export function HoneycoinCorridorPanel({
   fixedDirection?: 'onramp' | 'offramp';
   onOrder?: (order: PlatformRailOrder) => void;
 } = {}) {
-  const { token, activeAccount, canMoveMoney } = usePlatform();
+  const { token, activeAccount, can } = usePlatform();
   const [direction, setDirection] = useState<'onramp' | 'offramp'>(fixedDirection ?? 'onramp');
   const [currency, setCurrency] = useState<(typeof FIATS)[number]>('KES');
   const [method, setMethod] = useState('momo');
@@ -78,7 +78,7 @@ export function HoneycoinCorridorPanel({
   const [hydrated, setHydrated] = useState(false);
 
   const accountId = activeAccount?.account_id ?? null;
-  const locked = !canMoveMoney;
+  const locked = !can(direction === 'onramp' ? 'fiat.in' : 'fiat.out', 'honeycoin');
 
   useEffect(() => {
     if (!accountId) {

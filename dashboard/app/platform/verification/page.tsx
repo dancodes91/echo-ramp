@@ -372,7 +372,8 @@ function HoneycoinRow() {
 }
 
 function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  const { token, activeAccount, canMoveMoney } = usePlatform();
+  const { token, activeAccount, can } = usePlatform();
+  const canSetUpProvider = can('setup.fiat_provider');
   const toast = useToast();
   const queryClient = useQueryClient();
   const kyc = useAveniaKyc();
@@ -431,7 +432,7 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
       Continue
     </Button>
   ) : (
-    <Button variant="contained" disabled={busy || !canMoveMoney} onClick={() => void start()}>
+    <Button variant="contained" disabled={busy || !canSetUpProvider} onClick={() => void start()}>
       Start
     </Button>
   );
@@ -468,7 +469,7 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
               />
               <Button
                 variant="text"
-                disabled={busy || !canMoveMoney || !importToken.trim()}
+                disabled={busy || !canSetUpProvider || !importToken.trim()}
                 onClick={() => void importExisting()}
               >
                 Import
@@ -492,7 +493,8 @@ function OnMetaRow({
   onToggle: () => void;
   divider?: boolean;
 }) {
-  const { token, activeAccount, canMoveMoney } = usePlatform();
+  const { token, activeAccount, can } = usePlatform();
+  const canSetUpProvider = can('setup.fiat_provider');
   const toast = useToast();
   const queryClient = useQueryClient();
   const kyc = useOnmetaKyc();
@@ -549,7 +551,7 @@ function OnMetaRow({
       Continue
     </Button>
   ) : (
-    <Button variant="contained" disabled={busy || !canMoveMoney} onClick={() => void start()}>
+    <Button variant="contained" disabled={busy || !canSetUpProvider} onClick={() => void start()}>
       Start
     </Button>
   );
