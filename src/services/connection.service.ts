@@ -24,6 +24,8 @@ import { accountService } from './account.service.js';
 import { aveniaKycService } from './avenia-kyc.service.js';
 import { onmetaKycService } from './onmeta-kyc.service.js';
 import { auditService } from './audit.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
+import { AccountCapability } from '../domain/account-eligibility.js';
 
 export class ConnectionError extends AppError {
   constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
@@ -120,7 +122,11 @@ export class ConnectionService {
     email?: string;
     redirectUrl?: string;
   }): Promise<ConnectionView> {
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
+    await accountCapabilityService.assertAllowed({
+      userId: input.userId,
+      accountId: input.accountId,
+      capability: AccountCapability.SetupFiatProvider,
+    });
     const offering = HUB_OFFERINGS.find(
       (row) => row.provider === input.provider && row.capability === input.capability,
     );

@@ -19,6 +19,8 @@ import {
   VerificationSubjectType,
 } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
+import { AccountCapability } from '../domain/account-eligibility.js';
 import { auditService } from './audit.service.js';
 import { kybPackService } from './kyb-pack.service.js';
 import { AppError } from '../errors/app.error.js';
@@ -71,8 +73,11 @@ export class OnmetaKycService {
     redirectUrl?: string;
   }): Promise<OnmetaKycView> {
     assertReady();
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertAllowed({
+      userId: input.userId,
+      accountId: input.accountId,
+      capability: AccountCapability.SetupFiatProvider,
+    });
     const email = (
       input.email?.trim() ||
       (await kybPackService.contactEmail(input.accountId)) ||

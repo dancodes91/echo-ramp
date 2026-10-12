@@ -24,8 +24,11 @@ import {
   VerificationSubjectType,
 } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
+import { AccountCapability } from '../domain/account-eligibility.js';
 import { auditService } from './audit.service.js';
 import { kybPackService } from './kyb-pack.service.js';
+import { privyOrganizationService } from './privy-organization.service.js';
 import type { VerificationSnapshot } from '../adapters/contracts/kyc.provider.js';
 import type { VerificationEvent } from '../adapters/contracts/common.js';
 
@@ -327,12 +330,20 @@ export class VerificationService {
     input: { userId: string; accountId: string },
     role: AccountAccessRole = AccountAccessRole.Admin,
   ): Promise<{
-    account: Awaited<ReturnType<typeof accountService.requireActiveAccount>>;
+    account: Awaited<ReturnType<typeof accountService.requireAccount>>;
     subjectId: string;
     subjectType: VerificationSubjectType;
   }> {
-    await accountService.requireAccess(input.userId, input.accountId, role);
-    const account = await accountService.requireActiveAccount(input.accountId);
+    if (role === AccountAccessRole.Viewer) {
+      await accountService.requireAccess(input.userId, input.accountId, role);
+    } else {
+      await accountCapabilityService.assertAllowed({
+        userId: input.userId,
+        accountId: input.accountId,
+        capability: AccountCapability.SetupFiatProvider,
+      });
+    }
+    const account = await accountService.requireAccount(input.accountId);
     const identity = await privyIdentitiesRepo.findByUserId(input.userId);
     if (!identity) {
       throw new VerificationError('privy_identity_missing', 'Privy identity is not linked', 409);
@@ -359,9 +370,10 @@ export class VerificationService {
       };
     }
 
-    const organizationId = await getPrivyKycAdapter().ensureOrganization({
+    const organizationId = await privyOrganizationService.ensureOrganization({
+      accountId: input.accountId,
       displayName: account.displayName,
-      idempotencyKey: `org-${input.accountId}`,
+      actorUserId: input.userId,
     });
     await providerConnectionsRepo.upsert({
       accountId: input.accountId,

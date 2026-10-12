@@ -19,6 +19,8 @@ import {
   VerificationSubjectType,
 } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
+import { AccountCapability } from '../domain/account-eligibility.js';
 import { auditService } from './audit.service.js';
 import { AppError } from '../errors/app.error.js';
 import type { VerificationEvent } from '../adapters/contracts/common.js';
@@ -65,8 +67,12 @@ function assertReady(): void {
 export class AveniaKycService {
   async ensureSubaccount(input: { userId: string; accountId: string }): Promise<string> {
     assertReady();
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    const account = await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertAllowed({
+      userId: input.userId,
+      accountId: input.accountId,
+      capability: AccountCapability.SetupFiatProvider,
+    });
+    const account = await accountService.requireAccount(input.accountId);
     const existing = await providerConnectionsRepo.find(input.accountId, PROVIDER, ProviderCapability.Kyc);
     if (existing?.externalRef) {
       return existing.externalRef;

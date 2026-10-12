@@ -66,9 +66,13 @@ export function registerIdempotencyMiddleware(app: FastifyInstance): void {
       });
     }
 
+    const accountTransferMatch = /^\/v1\/client\/accounts\/([0-9a-f-]+)\/transfers$/i.exec(url);
+    const storageKey = accountTransferMatch
+      ? `${accountTransferMatch[1]}:${idempotencyKey}`
+      : idempotencyKey;
     const requestHash = computeRequestHash(request.method, url, request.body);
     const began = await idempotencyRepo.begin({
-      key: idempotencyKey,
+      key: storageKey,
       method: request.method,
       path: url,
       requestHash,
@@ -99,7 +103,7 @@ export function registerIdempotencyMiddleware(app: FastifyInstance): void {
       });
     }
 
-    request.idempotencyKey = idempotencyKey;
+    request.idempotencyKey = storageKey;
     request.idempotencyAcquired = true;
   });
 

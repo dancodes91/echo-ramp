@@ -7,9 +7,8 @@ import { isProviderEnabled } from '../adapters/registry.js';
 import { isStubMode } from '../lib/adapter-mode.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { privyIdentitiesRepo } from '../db/repositories/privy-identities.repo.js';
-import { AccountAccessRole, MovementCapability } from '../types/index.js';
-import { accountService } from './account.service.js';
-import { verificationService } from './verification.service.js';
+import { MovementCapability } from '../types/index.js';
+import { accountCapabilityService } from './account-capability.service.js';
 
 const PROVIDER = 'privy';
 
@@ -36,11 +35,10 @@ export async function requirePrivyMoneyContext(input: {
   };
 }> {
   assertPrivyReady();
-  await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-  await accountService.requireActiveAccount(input.accountId);
-  await verificationService.assertCapability({
+  await accountCapabilityService.assertProviderMovement({
     userId: input.userId,
     accountId: input.accountId,
+    provider: PROVIDER,
     capability: input.capability,
   });
   const wallet = await walletsRepo.findPrimaryEvmByAccountId(input.accountId);

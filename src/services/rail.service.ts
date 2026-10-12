@@ -69,6 +69,7 @@ import {
 } from '../types/index.js';
 import { resolveMovementAddresses } from '../domain/settlement.js';
 import { accountService } from './account.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
 import { aveniaKycService } from './avenia-kyc.service.js';
 import { OnmetaKycError, onmetaKycService } from './onmeta-kyc.service.js';
 import { requirePrivyMoneyContext } from './privy-account-context.js';
@@ -329,6 +330,15 @@ export class RailService {
     asset?: string;
   }): Promise<RailQuoteView> {
     assertHoneycoinReady();
+    await accountCapabilityService.assertProviderMovement({
+      userId: input.userId,
+      accountId: input.accountId,
+      provider: HONEYCOIN,
+      capability:
+        input.direction === MovementDirection.FiatToCrypto
+          ? MovementCapability.FiatIn
+          : MovementCapability.FiatOut,
+    });
     const capability =
       input.direction === MovementDirection.FiatToCrypto
         ? MovementCapability.CryptoIn
@@ -402,8 +412,15 @@ export class RailService {
     asset?: string;
   }): Promise<RailQuoteView> {
     assertAveniaReady();
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertProviderMovement({
+      userId: input.userId,
+      accountId: input.accountId,
+      provider: AVENIA,
+      capability:
+        input.direction === MovementDirection.FiatToCrypto
+          ? MovementCapability.FiatIn
+          : MovementCapability.FiatOut,
+    });
     const wallet = await this.requirePrivyWallet(input.accountId);
     const subAccountId = await aveniaKycService.requireApproved(input.accountId);
 
@@ -485,8 +502,15 @@ export class RailService {
     asset?: string;
   }): Promise<RailQuoteView> {
     assertOnmetaReady();
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertProviderMovement({
+      userId: input.userId,
+      accountId: input.accountId,
+      provider: ONMETA,
+      capability:
+        input.direction === MovementDirection.FiatToCrypto
+          ? MovementCapability.FiatIn
+          : MovementCapability.FiatOut,
+    });
     await this.requirePrivyWallet(input.accountId);
     const email = await onmetaKycService.requireApproved(input.accountId);
 
@@ -603,9 +627,19 @@ export class RailService {
 
     const wallet =
       provider === AVENIA
-        ? await this.requireAveniaWallet(input)
+        ? await this.requireAveniaWallet(
+            input,
+            quote.direction === MovementDirection.FiatToCrypto
+              ? MovementCapability.FiatIn
+              : MovementCapability.FiatOut,
+          )
         : provider === ONMETA
-          ? await this.requireOnmetaWallet(input)
+          ? await this.requireOnmetaWallet(
+              input,
+              quote.direction === MovementDirection.FiatToCrypto
+                ? MovementCapability.FiatIn
+                : MovementCapability.FiatOut,
+            )
           : (
               await requirePrivyMoneyContext({
                 userId: input.userId,
@@ -968,16 +1002,30 @@ export class RailService {
     return wallet;
   }
 
-  private async requireAveniaWallet(input: { userId: string; accountId: string }) {
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+  private async requireAveniaWallet(
+    input: { userId: string; accountId: string },
+    capability: MovementCapability,
+  ) {
+    await accountCapabilityService.assertProviderMovement({
+      userId: input.userId,
+      accountId: input.accountId,
+      provider: AVENIA,
+      capability,
+    });
     await aveniaKycService.requireApproved(input.accountId);
     return this.requirePrivyWallet(input.accountId);
   }
 
-  private async requireOnmetaWallet(input: { userId: string; accountId: string }) {
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+  private async requireOnmetaWallet(
+    input: { userId: string; accountId: string },
+    capability: MovementCapability,
+  ) {
+    await accountCapabilityService.assertProviderMovement({
+      userId: input.userId,
+      accountId: input.accountId,
+      provider: ONMETA,
+      capability,
+    });
     await onmetaKycService.requireApproved(input.accountId);
     return this.requirePrivyWallet(input.accountId);
   }
@@ -1088,6 +1136,15 @@ export class RailService {
     if (order.provider !== ONMETA) {
       throw new RailError('unsupported_provider', 'UTR and tx-hash attach are OnMeta-only', 422);
     }
+    await accountCapabilityService.assertProviderMovement({
+      userId: input.userId,
+      accountId: input.accountId,
+      provider: ONMETA,
+      capability:
+        order.direction === MovementDirection.FiatToCrypto
+          ? MovementCapability.FiatIn
+          : MovementCapability.FiatOut,
+    });
     if (!order.providerRef) {
       throw new RailError('order_not_ready', 'OnMeta has not issued an order id yet', 409);
     }
@@ -1167,8 +1224,12 @@ export class RailService {
   }
 
   async linkOnmetaBank(userId: string, accountId: string, details: OnmetaBankDetails) {
-    await accountService.requireAccess(userId, accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(accountId);
+    await accountCapabilityService.assertProviderMovement({
+      userId,
+      accountId,
+      provider: ONMETA,
+      capability: MovementCapability.FiatOut,
+    });
     assertOnmetaReady();
     const email = await onmetaKycService.requireApproved(accountId);
     return getOnmetaAdapter().linkBank(email, details);
@@ -1182,8 +1243,12 @@ export class RailService {
   }
 
   async linkOnmetaUpi(userId: string, accountId: string, details: OnmetaUpiDetails) {
-    await accountService.requireAccess(userId, accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(accountId);
+    await accountCapabilityService.assertProviderMovement({
+      userId,
+      accountId,
+      provider: ONMETA,
+      capability: MovementCapability.FiatIn,
+    });
     assertOnmetaReady();
     const email = await onmetaKycService.requireApproved(accountId);
     return getOnmetaAdapter().linkUpi(email, details);

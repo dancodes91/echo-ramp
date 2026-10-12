@@ -14,6 +14,16 @@ const TX_HASH = 'W2WTXHASH1234567890ABCDEF';
 
 let app: FastifyInstance;
 
+async function approveSessionUser(sessionId: string): Promise<void> {
+  const pool = getPool();
+  await pool.query(
+    `INSERT INTO privy_identities (user_id, privy_did, kyc_status)
+     SELECT user_id, 'did:privy:' || user_id::text, 'approved'
+     FROM sessions WHERE id = $1`,
+    [sessionId],
+  );
+}
+
 async function resetDatabase(): Promise<void> {
   const pool = getPool();
   await pool.query(`
@@ -72,6 +82,7 @@ describe('wallet-to-wallet corridor E2E', () => {
     });
     expect(createResponse.statusCode).toBe(201);
     const { client_token: clientToken, session_id: sessionId } = createResponse.json();
+    await approveSessionUser(sessionId);
 
     const sourceWalletResponse = await app.inject({
       method: 'POST',
@@ -188,7 +199,8 @@ describe('wallet-to-wallet corridor E2E', () => {
         corridor: 'US',
       },
     });
-    const { client_token: clientToken } = createResponse.json();
+    const { client_token: clientToken, session_id: sessionId } = createResponse.json();
+    await approveSessionUser(sessionId);
 
     const sourceWallet = await app.inject({
       method: 'POST',

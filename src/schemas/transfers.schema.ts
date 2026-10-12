@@ -13,6 +13,11 @@ export const transferIdParamsSchema = z.object({
   transferId: z.string().uuid(),
 });
 
+export const accountTransferParamsSchema = z.object({
+  accountId: z.string().uuid(),
+  transferId: z.string().uuid(),
+});
+
 export const confirmTransferSchema = z.object({
   tx_hash: z.string().min(8).max(255),
 });

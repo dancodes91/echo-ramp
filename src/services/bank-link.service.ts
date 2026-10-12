@@ -8,6 +8,8 @@ import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { AppError } from '../errors/app.error.js';
 import { auditService } from './audit.service.js';
 import { accountService } from './account.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
+import { AccountCapability } from '../domain/account-eligibility.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import {
   AccountAccessRole,
@@ -173,8 +175,11 @@ export class BankLinkService {
 
   /** A payout bank can receive the account's money, so linking needs a money-moving role. */
   private async requireAccountLinkAccess(userId: string, accountId: string): Promise<void> {
-    await accountService.requireAccess(userId, accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(accountId);
+    await accountCapabilityService.assertAllowed({
+      userId,
+      accountId,
+      capability: AccountCapability.SetupFiatProvider,
+    });
   }
 
   private async advanceSessionsAfterBankLink(userId: string): Promise<void> {

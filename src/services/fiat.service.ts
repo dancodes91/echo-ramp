@@ -51,9 +51,9 @@ import {
   WalletActionKind,
 } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
 import { auditService } from './audit.service.js';
 import { ledgerService } from './ledger.service.js';
-import { verificationService } from './verification.service.js';
 import { isQueueProcessingEnabled, publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
 
@@ -739,11 +739,10 @@ export class FiatService {
     subjectKind: 'user' | 'organization';
   }> {
     assertProviderReady();
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
-    await verificationService.assertCapability({
+    await accountCapabilityService.assertProviderMovement({
       userId: input.userId,
       accountId: input.accountId,
+      provider: PROVIDER,
       capability,
     });
     const wallet = await walletsRepo.findPrimaryEvmByAccountId(input.accountId);
@@ -754,7 +753,7 @@ export class FiatService {
         409,
       );
     }
-    const account = await accountService.requireActiveAccount(input.accountId);
+    const account = await accountService.requireAccount(input.accountId);
     const identity = await privyIdentitiesRepo.findByUserId(input.userId);
     if (!identity) {
       throw new FiatError('privy_identity_missing', 'Privy identity is not linked', 409);

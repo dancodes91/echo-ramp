@@ -14,6 +14,8 @@ import {
 } from '../domain/settlement.js';
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
+import { accountCapabilityService } from './account-capability.service.js';
+import { AccountCapability } from '../domain/account-eligibility.js';
 
 export class SettlementError extends AppError {
   constructor(code: string, message: string, statusCode: number, details?: Record<string, unknown>) {
@@ -63,8 +65,11 @@ export class SettlementService {
     accountId: string;
     body: SettlementInput;
   }): Promise<SettlementPublicView> {
-    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
-    await accountService.requireActiveAccount(input.accountId);
+    await accountCapabilityService.assertAllowed({
+      userId: input.userId,
+      accountId: input.accountId,
+      capability: AccountCapability.MoveMoney,
+    });
     const next = parseSettlementConfig(input.body);
     const account = await accountsRepo.findById(input.accountId);
     if (!account) {

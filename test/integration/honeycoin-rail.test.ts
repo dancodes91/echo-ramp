@@ -149,6 +149,19 @@ async function provisionVerifiedAccount(integratorUserId: string) {
     ],
   );
 
+  for (const capability of ['fiat_in', 'fiat_out']) {
+    const opened = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${accountId}/connections`,
+      headers: {
+        authorization: `Bearer ${platformToken}`,
+        'content-type': 'application/json',
+      },
+      payload: { provider: 'honeycoin', capability },
+    });
+    expect(opened.statusCode).toBe(201);
+  }
+
   return { accountId, platformToken, userId: user.id };
 }
 
@@ -172,6 +185,20 @@ afterAll(async () => {
 describe('Honeycoin Africa corridor', () => {
   it('creates a momo on-ramp and credits the ledger once after a re-fetched webhook', async () => {
     const { accountId, platformToken } = await provisionVerifiedAccount('cust_hc_onramp');
+    const capabilities = await app.inject({
+      method: 'GET',
+      url: `/v1/client/accounts/${accountId}/capabilities`,
+      headers: { authorization: `Bearer ${platformToken}` },
+    });
+    const honeycoin = (capabilities.json().providers as Array<{
+      provider: string;
+      verification_status: string;
+      actions: { fiat_in: { allowed: boolean } };
+    }>).find((provider) => provider.provider === 'honeycoin');
+    expect(honeycoin).toMatchObject({
+      verification_status: 'approved',
+      actions: { fiat_in: { allowed: true } },
+    });
 
     const quoted = await app.inject({
       method: 'POST',
