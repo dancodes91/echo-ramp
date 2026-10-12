@@ -6,6 +6,7 @@ import { buildApp } from '../../src/app.js';
 import { closePool, getPool } from '../../src/db/client.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
+import { signPlatformToken } from '../../src/lib/jwt.js';
 
 const SOURCE_WALLET = 'rHb9CJAWyB4rj91VRWn96DkukG4bwdtyTh';
 const DEST_WALLET = 'rPT1Sjq2YGrB5ok1vD4RjfHWzaf7Ue6cht';
@@ -142,12 +143,67 @@ describe('UBO accounts and access', () => {
     expect(listed.statusCode).toBe(200);
     expect(listed.json().accounts).toHaveLength(2);
 
+    const capabilities = await app.inject({
+      method: 'GET',
+      url: `/v1/client/accounts/${businessId}/capabilities`,
+      headers: { authorization: `Bearer ${ownerSession.client_token}` },
+    });
+    expect(capabilities.statusCode).toBe(200);
+    expect(capabilities.json()).toMatchObject({
+      account_id: businessId,
+      policy: 'current_eligibility',
+      capabilities: {
+        'account.read': { allowed: true, denial_codes: [] },
+        'setup.wallet': { allowed: true, denial_codes: [] },
+        'money.move': { allowed: true, denial_codes: [] },
+      },
+      eligibility: {
+        personal_verification: 'not_started',
+        kyb_pack_submitted: false,
+        sanctions: 'unknown',
+        personal_identity_capture: { status: 'not_started' },
+        echo_kyb_pack: { status: 'draft' },
+        wallet: {
+          allowed: false,
+          denial_codes: expect.arrayContaining([
+            'personal_verification_required',
+            'kyb_pack_submission_required',
+          ]),
+        },
+        privy_business_quorum: {
+          status: 'not_started',
+          available_members: 0,
+          required_members: 2,
+        },
+      },
+      providers: expect.arrayContaining([
+        expect.objectContaining({
+          provider: 'lydiam',
+          status: 'not_started',
+          actions: expect.objectContaining({
+            connect: { allowed: true, denial_codes: [] },
+          }),
+        }),
+        expect.objectContaining({
+          provider: 'privy',
+          status: 'not_started',
+        }),
+      ]),
+    });
+
     const denied = await app.inject({
       method: 'GET',
       url: `/v1/client/accounts/${businessId}/wallets`,
       headers: { authorization: `Bearer ${strangerSession.client_token}` },
     });
     expect(denied.statusCode).toBe(403);
+
+    const deniedCapabilities = await app.inject({
+      method: 'GET',
+      url: `/v1/client/accounts/${businessId}/capabilities`,
+      headers: { authorization: `Bearer ${strangerSession.client_token}` },
+    });
+    expect(deniedCapabilities.statusCode).toBe(403);
   });
 
   it('allows account switch before funding and rejects it after funding', async () => {
@@ -260,6 +316,18 @@ describe('UBO accounts and access', () => {
       payload: { address: SOURCE_WALLET, chain: 'XRPL', asset: 'RLUSD' },
     });
     expect(sourceWallet.statusCode).toBe(201);
+    const pool = getPool();
+    await pool.query(
+      `INSERT INTO privy_identities (user_id, privy_did, kyc_status)
+       VALUES ($1, $2, 'approved')`,
+      [owner.id, `did:privy:${owner.id}`],
+    );
+    const sourceAccountId = (
+      await pool.query<{ account_id: string }>(
+        'SELECT account_id FROM user_wallets WHERE id = $1',
+        [sourceWallet.json().id],
+      )
+    ).rows[0]!.account_id;
 
     const switched = await app.inject({
       method: 'POST',
@@ -282,6 +350,16 @@ describe('UBO accounts and access', () => {
       payload: { address: DEST_WALLET, chain: 'XRPL', asset: 'RLUSD' },
     });
     expect(destWallet.statusCode).toBe(201);
+    const switchedBack = await app.inject({
+      method: 'POST',
+      url: '/v1/client/session/account',
+      headers: {
+        authorization: `Bearer ${ownerSession.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: { account_id: sourceAccountId },
+    });
+    expect(switchedBack.statusCode).toBe(200);
 
     const ok = await app.inject({
       method: 'POST',
@@ -299,7 +377,6 @@ describe('UBO accounts and access', () => {
     expect(ok.statusCode).toBe(201);
     expect(ok.json().status).toBe('screening_passed');
 
-    const pool = getPool();
     const transferRow = await pool.query(
       `SELECT source_account_id, destination_account_id FROM transfers WHERE id = $1`,
       [ok.json().transfer_id],
@@ -307,6 +384,74 @@ describe('UBO accounts and access', () => {
     expect(transferRow.rows[0].source_account_id).toBeTruthy();
     expect(transferRow.rows[0].destination_account_id).toBe(businessId);
     expect(transferRow.rows[0].source_account_id).not.toBe(businessId);
+
+    expect(transferRow.rows[0].source_account_id).toBe(sourceAccountId);
+    const platformToken = await signPlatformToken({
+      userId: owner.id,
+      integratorId: (
+        await pool.query<{ integrator_id: string }>(
+          'SELECT integrator_id FROM accounts WHERE id = $1',
+          [sourceAccountId],
+        )
+      ).rows[0]!.integrator_id,
+      accountId: sourceAccountId,
+    });
+    const sessionCountBefore = await pool.query('SELECT COUNT(*)::int AS count FROM sessions');
+    const transferIdempotencyKey = randomUUID();
+    const platformTransfer = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${sourceAccountId}/transfers`,
+      headers: {
+        authorization: `Bearer ${platformToken}`,
+        'content-type': 'application/json',
+        'idempotency-key': transferIdempotencyKey,
+      },
+      payload: {
+        source_wallet_id: sourceWallet.json().id,
+        destination_wallet_id: destWallet.json().id,
+        amount: '7.25',
+      },
+    });
+    expect(platformTransfer.statusCode).toBe(201);
+    const platformRow = await pool.query(
+      `SELECT session_id, amount FROM transfers WHERE id = $1`,
+      [platformTransfer.json().transfer_id],
+    );
+    expect(platformRow.rows[0]).toMatchObject({ session_id: null, amount: '7.25000000' });
+    const replay = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${sourceAccountId}/transfers`,
+      headers: {
+        authorization: `Bearer ${platformToken}`,
+        'content-type': 'application/json',
+        'idempotency-key': transferIdempotencyKey,
+      },
+      payload: {
+        source_wallet_id: sourceWallet.json().id,
+        destination_wallet_id: destWallet.json().id,
+        amount: '7.25',
+      },
+    });
+    expect(replay.statusCode).toBe(201);
+    expect(replay.json().transfer_id).toBe(platformTransfer.json().transfer_id);
+
+    const mismatch = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${sourceAccountId}/transfers`,
+      headers: {
+        authorization: `Bearer ${platformToken}`,
+        'content-type': 'application/json',
+        'idempotency-key': transferIdempotencyKey,
+      },
+      payload: {
+        source_wallet_id: sourceWallet.json().id,
+        destination_wallet_id: destWallet.json().id,
+        amount: '8.00',
+      },
+    });
+    expect(mismatch.statusCode).toBe(409);
+    const sessionCountAfter = await pool.query('SELECT COUNT(*)::int AS count FROM sessions');
+    expect(sessionCountAfter.rows[0].count).toBe(sessionCountBefore.rows[0].count);
 
     const viewerSwitch = await app.inject({
       method: 'POST',
@@ -427,5 +572,26 @@ describe('UBO accounts and access', () => {
     });
     expect(submit.statusCode).toBe(200);
     expect(submit.json().status).toBe('submitted');
+
+    const attemptedOverwrite = await app.inject({
+      method: 'PUT',
+      url: `/v1/client/accounts/${accountId}/kyb-pack`,
+      headers: {
+        authorization: `Bearer ${created.client_token}`,
+        'content-type': 'application/json',
+      },
+      payload: {
+        pack: { legalBusinessName: 'Overwritten Ltd' },
+      },
+    });
+    expect(attemptedOverwrite.statusCode).toBe(409);
+    expect(attemptedOverwrite.json().error_code).toBe('kyb_pack_already_submitted');
+
+    const preserved = await app.inject({
+      method: 'GET',
+      url: `/v1/client/accounts/${accountId}/kyb-pack`,
+      headers: { authorization: `Bearer ${created.client_token}` },
+    });
+    expect(preserved.json().pack.legalBusinessName).toBe('Echo Draft Ltd');
   });
 });

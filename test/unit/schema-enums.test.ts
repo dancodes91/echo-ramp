@@ -47,7 +47,7 @@ function allMigrationSql(): string {
     .join('\n');
 }
 
-/** Values of a `CREATE TYPE <name> AS ENUM (...)` declaration. */
+/** Effective values after CREATE TYPE and later ALTER TYPE ... ADD VALUE migrations. */
 function sqlEnumValues(typeName: string): string[] {
   const sql = allMigrationSql();
   const declaration = new RegExp(`CREATE TYPE ${typeName} AS ENUM\\s*\\(([^)]*)\\)`, 'i');
@@ -55,7 +55,15 @@ function sqlEnumValues(typeName: string): string[] {
   if (!match) {
     throw new Error(`No CREATE TYPE found for ${typeName}`);
   }
-  return [...match[1].matchAll(/'([^']+)'/g)].map((entry) => entry[1]);
+  const values = [...match[1].matchAll(/'([^']+)'/g)].map((entry) => entry[1]);
+  const additions = new RegExp(
+    `ALTER TYPE ${typeName} ADD VALUE(?: IF NOT EXISTS)?\\s*'([^']+)'`,
+    'gi',
+  );
+  for (const addition of sql.matchAll(additions)) {
+    values.push(addition[1]);
+  }
+  return [...new Set(values)];
 }
 
 /** Values of a `CHECK (<column> IN (...))` constraint. Later migrations win. */

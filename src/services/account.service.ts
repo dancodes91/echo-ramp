@@ -147,11 +147,16 @@ export class AccountService {
     return accountsRepo.updateStatus(accountId, AccountStatus.Active);
   }
 
-  async requireActiveAccount(accountId: string): Promise<EchoAccount> {
+  async requireAccount(accountId: string): Promise<EchoAccount> {
     const account = await accountsRepo.findById(accountId);
     if (!account) {
       throw new AccountError('account_not_found', 'Account not found', 404);
     }
+    return account;
+  }
+
+  async requireActiveAccount(accountId: string): Promise<EchoAccount> {
+    const account = await this.requireAccount(accountId);
     if (account.status !== AccountStatus.Active) {
       throw new AccountError(
         'account_not_active',

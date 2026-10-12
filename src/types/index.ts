@@ -126,6 +126,7 @@ export enum AccountType {
 export enum AccountStatus {
   Active = 'active',
   Pending = 'pending',
+  Suspended = 'suspended',
   Closed = 'closed',
 }
 
@@ -330,7 +331,8 @@ export interface EchoOrder {
 
 export interface EchoTransfer {
   id: string;
-  sessionId: string;
+  /** Null for first-party account-scoped platform transfers. */
+  sessionId: string | null;
   sourceWalletId: string;
   destinationWalletId: string;
   sourceAccountId: string | null;
@@ -339,6 +341,8 @@ export interface EchoTransfer {
   amount: string;
   txHash: string | null;
   status: TransferStatus;
+  idempotencyKey: string | null;
+  requestFingerprint: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -538,6 +542,13 @@ export interface BusinessKybApplication {
   registrationNumber: string;
   country: BusinessKycCountry;
   applicantRelationship: BusinessKybRelationship;
+  identityProvider: string | null;
+  providerApplicantId: string | null;
+  providerExternalUserId: string;
+  providerReviewStatus: string | null;
+  providerReviewAnswer: string | null;
+  providerReviewRejectType: string | null;
+  /** @deprecated Compatibility aliases retained for existing clients. */
   sumsubApplicantId: string | null;
   sumsubExternalUserId: string;
   status: BusinessKybStatus;

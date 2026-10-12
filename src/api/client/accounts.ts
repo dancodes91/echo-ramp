@@ -1,6 +1,6 @@
 import { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 
-import { UnauthorizedError } from '../../errors/app.error.js';
+import { AppError, UnauthorizedError } from '../../errors/app.error.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
 import { toWalletClientPayload } from '../../lib/session-response.js';
 import { accountIdParamsSchema } from '../../schemas/accounts.schema.js';
@@ -15,6 +15,7 @@ import {
 } from '../../schemas/wallets.schema.js';
 import { AccountAccessRole } from '../../types/index.js';
 import { accountService } from '../../services/account.service.js';
+import { accountCapabilityService } from '../../services/account-capability.service.js';
 import { walletService } from '../../services/wallet.service.js';
 import { bankLinksRepo } from '../../db/repositories/bank-links.repo.js';
 import { BankLinkStatus } from '../../types/index.js';
@@ -43,6 +44,13 @@ import {
   quoteWalletTransferSchema,
 } from '../../schemas/defi.schema.js';
 import type { WalletActionView } from '../../services/wallet-action-lifecycle.js';
+import {
+  accountTransferParamsSchema,
+  confirmTransferSchema,
+  initiateTransferSchema,
+} from '../../schemas/transfers.schema.js';
+import { transferService } from '../../services/transfer.service.js';
+import { toTransferResponse } from '../../lib/transfer-response.js';
 
 function principal(request: FastifyRequest) {
   if (!request.principal) {
@@ -148,6 +156,16 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
     });
   });
 
+  app.get('/:accountId/capabilities', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const capabilities = await accountCapabilityService.getForActor({
+      userId: actor.userId,
+      accountId,
+    });
+    return reply.status(200).send(capabilities);
+  });
+
   app.get('/:accountId/settlement-destination', async (request, reply) => {
     const actor = principal(request);
     const { accountId } = parseParams(accountIdParamsSchema, request.params);
@@ -235,6 +253,104 @@ export const clientAccountRoutes: FastifyPluginAsync = async (app: FastifyInstan
       chain: body.chain,
     });
     return reply.status(200).send(toWalletClientPayload(wallet));
+  });
+
+  // First-party platform transfers are account-scoped. They deliberately do
+  // not create or advance a ramp session.
+  app.post('/:accountId/transfers', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(initiateTransferSchema, request.body ?? {});
+    const header = request.headers['idempotency-key'];
+    const idempotencyKey = Array.isArray(header) ? header[0] : header;
+    if (!idempotencyKey) {
+      throw new AppError('missing_idempotency_key', 'Idempotency-Key header is required', 400);
+    }
+    if (idempotencyKey.length > 255) {
+      throw new AppError('invalid_idempotency_key', 'Idempotency-Key is too long', 400);
+    }
+    if (body.idempotency_key && body.idempotency_key !== idempotencyKey) {
+      throw new AppError(
+        'idempotency_key_mismatch',
+        'Body idempotency_key must match Idempotency-Key header',
+        400,
+      );
+    }
+    const transfer = await transferService.initiateAccountTransfer({
+      userId: actor.userId,
+      accountId,
+      sourceWalletId: body.source_wallet_id,
+      destinationWalletId: body.destination_wallet_id,
+      amount: body.amount,
+      idempotencyKey,
+    });
+    return reply.status(201).send(toTransferResponse(transfer));
+  });
+
+  app.get('/:accountId/transfers/:transferId/payment-instructions', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, transferId } = parseParams(accountTransferParamsSchema, request.params);
+    const instructions = await transferService.getAccountPaymentInstructions({
+      userId: actor.userId,
+      accountId,
+      transferId,
+    });
+    return reply.status(200).send(
+      instructions.kind === 'evm_erc20'
+        ? {
+            kind: instructions.kind,
+            transfer_id: instructions.transferId,
+            chain_id: instructions.chainId,
+            token: instructions.token,
+            source_address: instructions.sourceAddress,
+            to: instructions.to,
+            amount: instructions.amount,
+            decimals: instructions.decimals,
+            asset: instructions.asset,
+            memo: instructions.memo,
+          }
+        : {
+            kind: instructions.kind,
+            transfer_id: instructions.transferId,
+            network: instructions.network,
+            ws_url: instructions.wsUrl,
+            source_address: instructions.sourceAddress,
+            destination: instructions.destination,
+            destination_tag: instructions.destinationTag,
+            memo: instructions.memo,
+            amount: instructions.amount,
+            currency: instructions.currency,
+            issuer: instructions.issuer,
+            asset: instructions.asset,
+            faucet_enabled: instructions.faucetEnabled,
+          },
+    );
+  });
+
+  app.get('/:accountId/transfers/:transferId', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, transferId } = parseParams(accountTransferParamsSchema, request.params);
+    const transfer = await transferService.getAccountTransfer(transferId, accountId, actor.userId);
+    if (!transfer) {
+      return reply.status(404).send({
+        error_code: 'transfer_not_found',
+        message: 'Transfer not found',
+      });
+    }
+    return reply.status(200).send(toTransferResponse(transfer));
+  });
+
+  app.post('/:accountId/transfers/:transferId/confirm', async (request, reply) => {
+    const actor = principal(request);
+    const { accountId, transferId } = parseParams(accountTransferParamsSchema, request.params);
+    const body = parseBody(confirmTransferSchema, request.body ?? {});
+    const transfer = await transferService.confirmAccountTransfer({
+      userId: actor.userId,
+      accountId,
+      transferId,
+      txHash: body.tx_hash,
+    });
+    return reply.status(200).send(toTransferResponse(transfer));
   });
 
   app.post('/:accountId/verification/tos', async (request, reply) => {
