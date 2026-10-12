@@ -30,20 +30,25 @@ export class WebhooksRepository {
     signatureVerified = false,
     externalEventId?: string | null,
   ): Promise<{ record: WebhookInboxRecord; duplicate: boolean }> {
-    if (externalEventId) {
-      const existing = await this.findBySourceAndEventId(source, externalEventId);
-      if (existing) {
-        return { record: existing, duplicate: true };
-      }
-    }
-
     const result = await query(
       `INSERT INTO webhook_inbox (source, payload, signature_verified, external_event_id)
        VALUES ($1, $2, $3, $4)
+       ON CONFLICT (source, external_event_id)
+         WHERE external_event_id IS NOT NULL
+       DO NOTHING
        RETURNING *`,
       [source, JSON.stringify(payload), signatureVerified, externalEventId ?? null],
     );
-    return { record: mapWebhookInbox(result.rows[0]), duplicate: false };
+    if ((result.rowCount ?? 0) > 0) {
+      return { record: mapWebhookInbox(result.rows[0]), duplicate: false };
+    }
+    const existing = externalEventId
+      ? await this.findBySourceAndEventId(source, externalEventId)
+      : null;
+    if (!existing) {
+      throw new Error('Webhook insert did not return a record');
+    }
+    return { record: existing, duplicate: true };
   }
 
   async markProcessed(id: string): Promise<void> {

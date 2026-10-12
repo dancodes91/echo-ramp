@@ -12,6 +12,8 @@ export const clientKycRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
     const result = await complianceService.initiateKyc(actor.userId, body.level);
 
     return reply.status(200).send({
+      identity_provider: result.provider,
+      provider_applicant_id: result.providerApplicantId,
       kyc_provider: result.kycProvider,
       external_token: result.externalToken,
       applicant_id: result.applicantId,
@@ -27,6 +29,8 @@ export const clientKycRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
     return reply.status(200).send({
       status: kyc?.status ?? 'pending',
       level: kyc?.level ?? 'basic',
+      identity_provider: kyc?.provider ?? null,
+      provider_applicant_id: kyc?.providerApplicantId ?? null,
       sumsub_applicant_id: kyc?.sumsubApplicantId ?? null,
       rejection_reason: null,
     });

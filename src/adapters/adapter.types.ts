@@ -26,6 +26,9 @@ export const NOT_IMPLEMENTED =
 export interface CompliancePack {
   kind?: 'individual';
   userId: string;
+  identityProvider?: string;
+  providerApplicantId?: string;
+  /** @deprecated Partner compatibility alias. */
   sumsubApplicantId: string;
   firstName: string;
   lastName: string;
@@ -42,6 +45,9 @@ export interface BusinessCompliancePack {
   kind: 'business';
   userId: string;
   accountId: string;
+  identityProvider?: string;
+  providerApplicantId?: string;
+  /** @deprecated Partner compatibility alias. */
   sumsubApplicantId: string;
   legalName: string;
   registrationNumber: string;

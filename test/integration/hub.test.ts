@@ -8,6 +8,7 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
 import { signPlatformToken } from '../../src/lib/jwt.js';
 import { CHAIN_BASE } from '../../src/lib/chains.js';
+import { approveTestIdentityCapture } from '../helpers/identity-capture.js';
 
 let app: FastifyInstance;
 
@@ -82,6 +83,7 @@ async function provisionAccount(integratorUserId: string) {
     user.json().id,
     `did:privy:${integratorUserId}`,
   ]);
+  await approveTestIdentityCapture(user.json().id);
   await getPool().query(
     `INSERT INTO user_wallets (
        user_id, account_id, address, chain, asset, provider, external_wallet_id, external_id

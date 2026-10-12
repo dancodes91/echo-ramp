@@ -57,6 +57,8 @@ export const clientBusinessApplicationRoutes: FastifyPluginAsync = async (app: F
     const result = await businessKybService.issueSdkToken(actor.userId, accountId);
     return reply.status(200).send({
       ...businessKybService.toView(result.application),
+      identity_provider: result.application.identityProvider ?? 'sumsub',
+      provider_applicant_id: result.application.providerApplicantId,
       kyc_provider: 'sumsub',
       external_token: result.accessToken,
       redirect_url: result.redirectUrl,
@@ -70,6 +72,8 @@ export const clientBusinessApplicationRoutes: FastifyPluginAsync = async (app: F
     const result = await businessKybService.retry(actor.userId, accountId);
     return reply.status(200).send({
       ...businessKybService.toView(result.application),
+      identity_provider: result.application.identityProvider ?? 'sumsub',
+      provider_applicant_id: result.application.providerApplicantId,
       kyc_provider: 'sumsub',
       external_token: result.accessToken,
       redirect_url: result.redirectUrl,

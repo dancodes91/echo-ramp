@@ -1,8 +1,9 @@
-import { getSumsubAdapter } from '../adapters/sumsub.adapter.js';
 import { webhooksRepo } from '../db/repositories/webhooks.repo.js';
 import { isQueueProcessingEnabled, publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
-import { ComplianceService, complianceService } from '../services/compliance.service.js';
+import { businessKybService } from './business-kyb.service.js';
+import { complianceService } from './compliance.service.js';
+import { identityCaptureService } from './identity-capture.service.js';
 
 export class SumsubWebhookError extends Error {
   constructor(
@@ -22,11 +23,12 @@ export async function processSumsubInbox(inboxId: string): Promise<boolean> {
   }
 
   try {
-    const result = await complianceService.handleKycWebhook(claimed.payload);
-    if (!result.processed) {
-      // Not an event we act on (yet) — leave it retryable, as before.
-      await webhooksRepo.releaseClaim(inboxId);
-    }
+    const event = identityCaptureService.parseNormalizedWebhook(claimed.payload);
+    const recorded = await identityCaptureService.recordWebhook(event);
+    const result =
+      recorded.subjectType === 'business'
+        ? await businessKybService.handleIdentityWebhook(recorded)
+        : await complianceService.handleIdentityWebhook(recorded);
     return result.processed;
   } catch (err) {
     await webhooksRepo.releaseClaim(inboxId);
@@ -39,20 +41,19 @@ export async function handleSumsubWebhook(
   payload: unknown,
   digest: string | undefined,
 ): Promise<{ inboxId: string; duplicate: boolean; processed: boolean; queued: boolean }> {
-  const sumsub = getSumsubAdapter();
-  const signatureVerified = sumsub.verifyWebhookSignature(rawBody, digest);
-  const externalEventId = ComplianceService.extractSumsubEventId(payload);
-
-  const { record, duplicate } = await webhooksRepo.storeInbound(
-    'sumsub',
-    payload,
-    signatureVerified,
-    externalEventId,
-  );
+  const signatureVerified = identityCaptureService.verifyWebhook('sumsub', rawBody, digest);
 
   if (!signatureVerified) {
     throw new SumsubWebhookError('invalid_signature', 'Invalid Sumsub webhook signature', 401);
   }
+
+  const event = identityCaptureService.normalizeWebhook('sumsub', payload);
+  const { record, duplicate } = await webhooksRepo.storeInbound(
+    'sumsub',
+    event,
+    true,
+    event.externalEventId,
+  );
 
   // Only swallow duplicates that were fully processed; redeliveries of an event
   // that previously failed mid-processing must be retried.

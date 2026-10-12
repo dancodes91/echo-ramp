@@ -1,9 +1,17 @@
 import { createHash } from 'node:crypto';
+import { z } from 'zod';
 
 import { config } from '../config/index.js';
 import { useSumsubLiveHttp, allowsDevBypass } from '../lib/adapter-mode.js';
 import { signSumsubRequest, verifySumsubWebhookDigest } from '../lib/sumsub-signature.js';
 import { BusinessKybRelationship, KycLevel, KycStatus } from '../types/index.js';
+import type {
+  IdentityCaptureInitiation,
+  IdentityCaptureInitiationInput,
+  IdentityCaptureProvider,
+  IdentityCaptureStatus,
+  IdentityCaptureWebhookResult,
+} from './contracts/identity-capture.provider.js';
 import { AdapterError, NOT_IMPLEMENTED } from './adapter.types.js';
 
 export interface SumsubApplicantResult {
@@ -36,6 +44,37 @@ export interface SumsubCompanyApplicantStatus {
 export const SUMSUB_UK_MOCK_COMPANIES = ['99999999', '88888888', '77777777'] as const;
 
 const SUMSUB_WEBSDK_BASE = 'https://in.sumsub.com/websdk/p';
+const sumsubWebhookSchema = z
+  .object({
+    type: z.string().min(1).max(128),
+    correlationId: z.string().min(1).max(255).optional(),
+    applicantId: z.string().min(1).max(255).optional(),
+    externalUserId: z.string().min(1).max(255).optional(),
+    applicantType: z.enum(['individual', 'company']).optional(),
+    reviewStatus: z.string().max(64).optional(),
+    reviewResult: z
+      .object({
+        reviewAnswer: z.enum(['GREEN', 'RED']).optional(),
+        reviewRejectType: z.string().max(32).optional(),
+      })
+      .optional(),
+    applicant: z
+      .object({
+        id: z.string().min(1).max(255).optional(),
+        externalUserId: z.string().min(1).max(255).optional(),
+        type: z.enum(['individual', 'company']).optional(),
+      })
+      .optional(),
+  })
+  .passthrough();
+
+const HANDLED_SUMSUB_EVENTS = new Set([
+  'applicantPending',
+  'applicantAwaitingUser',
+  'applicantOnHold',
+  'applicantReviewed',
+  'applicantWorkflowCompleted',
+]);
 
 export function businessExternalUserId(accountId: string): string {
   return `business:${accountId}`;
@@ -72,7 +111,7 @@ function relationshipToBeneficiaryTypes(relationship: BusinessKybRelationship): 
   }
 }
 
-export class SumsubAdapter {
+export class SumsubAdapter implements IdentityCaptureProvider {
   readonly provider = 'sumsub' as const;
 
   private get isLive(): boolean {
@@ -87,6 +126,106 @@ export class SumsubAdapter {
 
   kybLevelName(): string {
     return config.SUMSUB_LEVEL_KYB;
+  }
+
+  async initiate(input: IdentityCaptureInitiationInput): Promise<IdentityCaptureInitiation> {
+    if (input.subjectType === 'individual') {
+      const result = await this.createOrRefreshApplicant(input.internalSubjectId, input.level);
+      return {
+        provider: this.provider,
+        subjectType: input.subjectType,
+        internalSubjectId: input.internalSubjectId,
+        providerSubjectId: result.applicantId,
+        providerExternalUserId: input.internalSubjectId,
+        externalToken: result.accessToken,
+        redirectUrl: result.redirectUrl,
+        status: 'pending',
+      };
+    }
+
+    const result = await this.createOrRefreshCompanyApplicant({
+      accountId: input.internalSubjectId,
+      company: {
+        companyName: input.company.legalName,
+        registrationNumber: input.company.registrationNumber,
+        country: input.company.country,
+      },
+    });
+    return {
+      provider: this.provider,
+      subjectType: input.subjectType,
+      internalSubjectId: input.internalSubjectId,
+      providerSubjectId: result.applicantId,
+      providerExternalUserId: result.externalUserId,
+      externalToken: result.accessToken,
+      redirectUrl: result.redirectUrl,
+      status: 'pending',
+    };
+  }
+
+  verifyWebhook(rawBody: string, signature: string | undefined): boolean {
+    return this.verifyWebhookSignature(rawBody, signature);
+  }
+
+  normalizeWebhook(payload: unknown): IdentityCaptureWebhookResult {
+    const parsed = sumsubWebhookSchema.safeParse(payload);
+    if (!parsed.success) {
+      throw new AdapterError('Invalid Sumsub webhook payload', this.provider, 'invalid_webhook', 400);
+    }
+
+    const body = parsed.data;
+    const providerSubjectId = body.applicantId ?? body.applicant?.id ?? null;
+    const providerExternalUserId =
+      body.externalUserId ?? body.applicant?.externalUserId ?? null;
+    const accountId = parseBusinessAccountId(providerExternalUserId);
+    const subjectType =
+      body.applicantType === 'company' || body.applicant?.type === 'company' || accountId
+        ? 'business'
+        : 'individual';
+    const internalSubjectId =
+      subjectType === 'business' ? accountId : providerExternalUserId;
+    const reviewAnswer = body.reviewResult?.reviewAnswer ?? null;
+    const reviewRejectType = body.reviewResult?.reviewRejectType ?? null;
+    const status = this.mapWebhookStatus(body.type, reviewAnswer, reviewRejectType);
+    const eventIdentity = providerSubjectId ?? providerExternalUserId;
+
+    if (!eventIdentity) {
+      throw new AdapterError(
+        'Sumsub webhook is missing applicant identity',
+        this.provider,
+        'invalid_webhook',
+        400,
+      );
+    }
+
+    return {
+      provider: this.provider,
+      externalEventId:
+        body.correlationId ??
+        `${body.type}:${eventIdentity}:${reviewAnswer ?? body.reviewStatus ?? 'unknown'}`,
+      eventType: body.type,
+      actionable: HANDLED_SUMSUB_EVENTS.has(body.type) && status !== null,
+      subjectType,
+      internalSubjectId,
+      providerSubjectId,
+      providerExternalUserId,
+      status,
+      providerStatus: body.reviewStatus ?? body.type,
+      reviewAnswer,
+      reviewRejectType,
+    };
+  }
+
+  async linkRelatedSubjects(input: {
+    businessProviderSubjectId: string;
+    individualProviderSubjectId: string;
+    relationship: BusinessKybRelationship;
+  }): Promise<void> {
+    await this.linkPersonToCompany({
+      companyApplicantId: input.businessProviderSubjectId,
+      personApplicantId: input.individualProviderSubjectId,
+      relationship: input.relationship,
+    });
   }
 
   async createOrRefreshApplicant(userId: string, level: KycLevel): Promise<SumsubApplicantResult> {
@@ -256,6 +395,23 @@ export class SumsubAdapter {
     }
 
     return verifySumsubWebhookDigest(config.SUMSUB_SECRET_KEY, rawBody, digest);
+  }
+
+  private mapWebhookStatus(
+    eventType: string,
+    reviewAnswer: string | null,
+    reviewRejectType: string | null,
+  ): IdentityCaptureStatus | null {
+    if (eventType === 'applicantPending') return 'pending';
+    if (eventType === 'applicantAwaitingUser') return 'awaiting_user';
+    if (eventType === 'applicantOnHold') return 'on_hold';
+    if (eventType !== 'applicantReviewed' && eventType !== 'applicantWorkflowCompleted') {
+      return null;
+    }
+    if (reviewAnswer === 'GREEN') return 'approved';
+    if (reviewAnswer === 'RED' && reviewRejectType === 'RETRY') return 'retry_required';
+    if (reviewAnswer === 'RED') return 'rejected';
+    return null;
   }
 
   private stubApplicant(userId: string, level: KycLevel): SumsubApplicantResult {

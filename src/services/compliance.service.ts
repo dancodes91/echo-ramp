@@ -1,6 +1,6 @@
 import { CompliancePack } from '../adapters/adapter.types.js';
-import { getComplianceHandoffAdapter, getFiatRailsAdapter, getSumsubAdapter } from '../adapters/index.js';
-import { isCompanySumsubPayload } from '../adapters/sumsub.adapter.js';
+import type { IdentityCaptureWebhookResult } from '../adapters/contracts/identity-capture.provider.js';
+import { getComplianceHandoffAdapter, getFiatRailsAdapter } from '../adapters/index.js';
 import { config } from '../config/index.js';
 import { canProvisionNamedAccount } from '../lib/adapter-mode.js';
 import { complianceRepo } from '../db/repositories/compliance.repo.js';
@@ -13,6 +13,7 @@ import { businessKybService } from './business-kyb.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { auditService } from './audit.service.js';
+import { identityCaptureService } from './identity-capture.service.js';
 import pino from 'pino';
 import {
   ComplianceSubmissionStatus,
@@ -29,10 +30,16 @@ export interface KycRecord {
   userId: string;
   level: KycLevel;
   status: KycStatus;
+  provider: string;
+  providerApplicantId: string | null;
+  /** @deprecated Compatibility alias. */
   sumsubApplicantId: string | null;
 }
 
 export interface KycInitiateResult {
+  provider: string;
+  providerApplicantId: string;
+  /** @deprecated Compatibility alias. */
   kycProvider: 'sumsub';
   externalToken: string;
   applicantId: string;
@@ -42,12 +49,11 @@ export interface KycInitiateResult {
 
 export class ComplianceService {
   async initiateKyc(userId: string, level: KycLevel = KycLevel.Basic): Promise<KycInitiateResult> {
-    const adapter = getSumsubAdapter();
-    const result = await adapter.createOrRefreshApplicant(userId, level);
+    const result = await identityCaptureService.initiateIndividual(userId, level);
 
     await complianceRepo.upsertKycProfile({
       userId,
-      sumsubApplicantId: result.applicantId,
+      sumsubApplicantId: result.providerSubjectId,
       level,
       status: KycStatus.Pending,
       rawSnapshot: { initiatedAt: new Date().toISOString() },
@@ -61,29 +67,38 @@ export class ComplianceService {
       resourceId: userId,
       changes: {
         level,
-        applicant_id: result.applicantId,
+        applicant_id: result.providerSubjectId,
       },
     });
 
     return {
-      kycProvider: 'sumsub',
-      externalToken: result.accessToken,
-      applicantId: result.applicantId,
+      provider: result.provider,
+      providerApplicantId: result.providerSubjectId,
+      kycProvider: result.provider,
+      externalToken: result.externalToken,
+      applicantId: result.providerSubjectId,
       redirectUrl: result.redirectUrl,
       level,
     };
   }
 
   async getKycStatus(userId: string): Promise<KycRecord | null> {
-    const profile = await complianceRepo.findKycProfileByUserId(userId);
+    const profile = await identityCaptureService.findIndividual(userId);
     if (!profile) {
       return null;
     }
     return {
-      userId: profile.userId,
-      level: profile.level,
-      status: profile.status,
-      sumsubApplicantId: profile.sumsubApplicantId,
+      userId: profile.userId ?? userId,
+      level: (profile.level as KycLevel | null) ?? KycLevel.Basic,
+      status:
+        profile.status === 'approved'
+          ? KycStatus.Approved
+          : profile.status === 'rejected'
+            ? KycStatus.Rejected
+            : KycStatus.Pending,
+      provider: profile.provider,
+      providerApplicantId: profile.providerSubjectId,
+      sumsubApplicantId: profile.provider === 'sumsub' ? profile.providerSubjectId : null,
     };
   }
 
@@ -98,6 +113,8 @@ export class ComplianceService {
 
     return {
       userId,
+      identityProvider: 'sumsub',
+      providerApplicantId: profile.sumsubApplicantId,
       sumsubApplicantId: profile.sumsubApplicantId,
       firstName: fixedInfo.firstName ?? snapshot.firstName ?? 'Unknown',
       lastName: fixedInfo.lastName ?? snapshot.lastName ?? 'Unknown',
@@ -286,54 +303,48 @@ export class ComplianceService {
     );
   }
 
-  async handleKycWebhook(payload: unknown, options?: { skipProcessing?: boolean }): Promise<{
+  async handleIdentityWebhook(event: IdentityCaptureWebhookResult): Promise<{
     processed: boolean;
     skipped: boolean;
   }> {
-    if (options?.skipProcessing) {
+    if (
+      !event.actionable ||
+      event.subjectType !== 'individual' ||
+      !event.internalSubjectId ||
+      !event.providerSubjectId ||
+      !event.status
+    ) {
       return { processed: false, skipped: true };
     }
 
-    if (isCompanySumsubPayload(payload)) {
-      return businessKybService.handleSumsubWebhook(payload);
-    }
-
-    const body = payload as {
-      type?: string;
-      applicantId?: string;
-      externalUserId?: string;
-      correlationId?: string;
-      reviewResult?: { reviewAnswer?: string };
-      applicant?: { id?: string; externalUserId?: string };
-    };
-
-    if (body.type !== 'applicantReviewed' && body.type !== 'applicantWorkflowCompleted') {
-      return { processed: false, skipped: true };
-    }
-
-    const reviewAnswer = body.reviewResult?.reviewAnswer;
-    if (reviewAnswer !== 'GREEN') {
-      return { processed: false, skipped: true };
-    }
-
-    const userId = body.externalUserId ?? body.applicant?.externalUserId;
-    const applicantId = body.applicantId ?? body.applicant?.id;
-
-    if (!userId || !applicantId) {
-      throw new ComplianceError('invalid_webhook', 'Missing userId or applicantId in Sumsub webhook', 400);
-    }
-
+    const userId = event.internalSubjectId;
     const user = await usersRepo.findById(userId);
     if (!user) {
       return { processed: false, skipped: true };
     }
 
+    const previous = await complianceRepo.findKycProfileByUserId(userId);
+    const status =
+      event.status === 'approved'
+        ? KycStatus.Approved
+        : event.status === 'rejected'
+          ? KycStatus.Rejected
+          : KycStatus.Pending;
     await complianceRepo.upsertKycProfile({
       userId,
-      sumsubApplicantId: applicantId,
-      status: KycStatus.Approved,
-      rawSnapshot: body as Record<string, unknown>,
+      sumsubApplicantId: event.providerSubjectId,
+      status,
+      rawSnapshot: {
+        eventType: event.eventType,
+        providerStatus: event.providerStatus,
+        reviewAnswer: event.reviewAnswer,
+        reviewRejectType: event.reviewRejectType,
+      },
     });
+
+    if (event.status !== 'approved' || previous?.status === KycStatus.Approved) {
+      return { processed: true, skipped: false };
+    }
 
     await auditService.record({
       actorType: 'webhook',
@@ -341,8 +352,9 @@ export class ComplianceService {
       resourceType: 'user',
       resourceId: userId,
       changes: {
-        applicant_id: applicantId,
-        event_type: body.type,
+        applicant_id: event.providerSubjectId,
+        provider: event.provider,
+        event_type: event.eventType,
       },
     });
 
@@ -354,6 +366,19 @@ export class ComplianceService {
     );
     await this.submitToPartner(userId);
     return { processed: true, skipped: false };
+  }
+
+  async handleKycWebhook(payload: unknown, options?: { skipProcessing?: boolean }): Promise<{
+    processed: boolean;
+    skipped: boolean;
+  }> {
+    if (options?.skipProcessing) return { processed: false, skipped: true };
+    const normalized = identityCaptureService.normalizeWebhook('sumsub', payload);
+    const recorded = await identityCaptureService.recordWebhook(normalized);
+    if (recorded.subjectType === 'business') {
+      return businessKybService.handleIdentityWebhook(recorded);
+    }
+    return this.handleIdentityWebhook(recorded);
   }
 
   async handleLydiamComplianceWebhook(payload: {
@@ -474,25 +499,6 @@ export class ComplianceService {
     }
   }
 
-  static extractSumsubEventId(payload: unknown): string | null {
-    const body = payload as {
-      correlationId?: string;
-      type?: string;
-      applicantId?: string;
-      reviewResult?: { reviewAnswer?: string };
-    };
-
-    if (body.correlationId) {
-      return body.correlationId;
-    }
-
-    if (body.type && body.applicantId) {
-      const answer = body.reviewResult?.reviewAnswer ?? 'unknown';
-      return `${body.type}:${body.applicantId}:${answer}`;
-    }
-
-    return null;
-  }
 }
 
 export class ComplianceError extends AppError {

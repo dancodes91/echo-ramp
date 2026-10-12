@@ -10,6 +10,7 @@ import { resetOnmetaAdapter, stubSettleOnmeta } from '../../src/adapters/onmeta/
 import { signPlatformToken } from '../../src/lib/jwt.js';
 import { CHAIN_BASE } from '../../src/lib/chains.js';
 import { LedgerEventType } from '../../src/types/index.js';
+import { approveTestIdentityCapture } from '../helpers/identity-capture.js';
 
 let app: FastifyInstance;
 
@@ -92,6 +93,7 @@ async function provisionOnmetaAccount(integratorUserId: string) {
   const session = await createSession(integratorUserId);
   const accountId = await personalAccountId(session.client_token);
   const user = await lookupUser(integratorUserId);
+  await approveTestIdentityCapture(user.id);
   await getPool().query(`INSERT INTO privy_identities (user_id, privy_did) VALUES ($1, $2)`, [
     user.id,
     `did:privy:${integratorUserId}`,
