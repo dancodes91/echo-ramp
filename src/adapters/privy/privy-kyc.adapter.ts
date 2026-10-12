@@ -91,11 +91,6 @@ const statusListSchema = z
   })
   .passthrough();
 
-const organizationSchema = z.object({
-  id: z.string().min(1),
-  display_name: z.string().optional(),
-});
-
 const webhookBodySchema = z
   .object({
     type: z.string().min(1),
@@ -353,34 +348,6 @@ export class PrivyKycAdapter implements KycProvider {
       isUser ? VerificationSubjectType.Individual : VerificationSubjectType.Business,
       entry,
     );
-  }
-
-  async ensureOrganization(input: {
-    readonly displayName: string;
-    readonly idempotencyKey: string;
-  }): Promise<string> {
-    if (this.stubMode) {
-      return `stub_org_${input.displayName.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 40)}`;
-    }
-    if (!config.PRIVY_DEFAULT_KEY_QUORUM_ID) {
-      throw new AdapterError(
-        'Privy organization creation requires PRIVY_DEFAULT_KEY_QUORUM_ID',
-        PROVIDER,
-        'organization_setup_required',
-        409,
-      );
-    }
-    const created = await this.client.request({
-      method: 'POST',
-      path: '/organizations',
-      body: {
-        display_name: input.displayName,
-        default_key_quorum_id: config.PRIVY_DEFAULT_KEY_QUORUM_ID,
-      },
-      idempotencyKey: input.idempotencyKey,
-      schema: organizationSchema,
-    });
-    return created.id;
   }
 
   verifyWebhook(input: WebhookRequest): WebhookVerification {

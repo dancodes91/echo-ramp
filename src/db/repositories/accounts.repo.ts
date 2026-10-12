@@ -96,6 +96,30 @@ export class AccountsRepository {
 }
 
 export class AccountAccessRepository {
+  async listActivePrivyAdministrators(accountId: string): Promise<Array<{
+    userId: string;
+    role: AccountAccessRole;
+    privyUserId: string;
+  }>> {
+    const result = await query(
+      `SELECT aa.user_id, aa.role, COALESCE(pi.privy_user_id, pi.privy_did) AS privy_user_id
+       FROM account_access aa
+       INNER JOIN privy_identities pi ON pi.user_id = aa.user_id
+       WHERE aa.account_id = $1
+         AND aa.status = 'active'
+         AND aa.role IN ('owner', 'admin')
+       ORDER BY
+         CASE aa.role WHEN 'owner' THEN 0 ELSE 1 END,
+         aa.user_id ASC`,
+      [accountId],
+    );
+    return result.rows.map((row) => ({
+      userId: row.user_id,
+      role: row.role as AccountAccessRole,
+      privyUserId: row.privy_user_id,
+    }));
+  }
+
   async findActive(accountId: string, userId: string): Promise<AccountAccess | null> {
     const result = await query(
       `SELECT * FROM account_access
