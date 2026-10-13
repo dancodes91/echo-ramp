@@ -887,6 +887,7 @@ export function executePlatformWalletTransfer(
     quote_id?: string;
     amount?: string;
     asset?: string;
+    chain?: string;
     to_address?: string;
   },
 ) {

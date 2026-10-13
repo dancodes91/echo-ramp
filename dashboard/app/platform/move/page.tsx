@@ -31,17 +31,22 @@ import { isValidAmount } from '@/lib/forms/amount';
 import { isPalisadeConfigured, usePalisadeWallet } from '@/lib/palisade';
 import {
   confirmPlatformTransfer,
+  executePlatformWalletTransfer,
   getTransferPaymentInstructions,
   initiatePlatformTransfer,
   shortAddress,
+  synchronizePlatformPrivyWallet,
   type PlatformAccount,
   type PlatformActivityItem,
   type PlatformWallet,
+  type PlatformWalletAction,
 } from '@/lib/platformApi';
-import { isPalisadeXrplEnabled } from '@/lib/privy';
+import { isPalisadeXrplEnabled, isPrivyConfigured, useEchoPrivyWallet } from '@/lib/privy';
 import { usePlatformActivity, usePlatformWallets } from '@/lib/query/hooks';
+import { accountUsdcWallet, BASE_USDC_CHAIN } from '@/lib/wallets';
 import { buildRlusdPayment, prepareEncodedTransaction } from '@/lib/xrpl-payment';
 import { capabilityDecision, firstDenialMessage } from '@/lib/account-capabilities';
+import { explorerTxUrl } from '@/lib/explorer';
 
 type Step = 'choose' | 'send' | 'review';
 
@@ -55,6 +60,7 @@ export default function MovePage() {
   const palisade = usePalisadeWallet();
   const { openFunds, openAddMoney } = useNativeUi();
   const [step, setStep] = useState<Step>('choose');
+  const [usdcOpen, setUsdcOpen] = useState(false);
   const [destAccountId, setDestAccountId] = useState('');
   const [amount, setAmount] = useState('25.00');
   const [busy, setBusy] = useState(false);
@@ -156,6 +162,20 @@ export default function MovePage() {
     setBusy(false);
   };
 
+  if (usdcOpen && isPrivyConfigured()) {
+    return (
+      <AccountUsdcSend
+        token={token}
+        accounts={accounts}
+        activeAccount={activeAccount}
+        canTransfer={canTransfer}
+        transferDenial={transferDenial}
+        onClose={() => setUsdcOpen(false)}
+        onSent={() => refresh()}
+      />
+    );
+  }
+
   if (step === 'choose') {
     return (
       <Stack spacing={3}>
@@ -192,19 +212,43 @@ export default function MovePage() {
             onClick={() => openAddMoney()}
           />
         </Box>
-        {isPalisadeXrplEnabled() ? (
-          <ActionTile
-            icon={<NorthEastIcon />}
-            title="Send RLUSD"
-            body="Move RLUSD to another Rheza account on XRPL."
-            action="To another account"
-            disabled={!canTransfer}
-            onClick={() => {
-              setError(null);
-              setSuccess(null);
-              setStep('send');
+        {isPrivyConfigured() || isPalisadeXrplEnabled() ? (
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+              gap: 2,
             }}
-          />
+          >
+            {isPrivyConfigured() ? (
+              <ActionTile
+                icon={<NorthEastIcon />}
+                title="Send USDC"
+                body="Move USDC to another Rheza account on Base."
+                action="To another account"
+                disabled={!canTransfer}
+                onClick={() => {
+                  setError(null);
+                  setSuccess(null);
+                  setUsdcOpen(true);
+                }}
+              />
+            ) : null}
+            {isPalisadeXrplEnabled() ? (
+              <ActionTile
+                icon={<NorthEastIcon />}
+                title="Send RLUSD"
+                body="Move RLUSD to another Rheza account on XRPL."
+                action="To another account"
+                disabled={!canTransfer}
+                onClick={() => {
+                  setError(null);
+                  setSuccess(null);
+                  setStep('send');
+                }}
+              />
+            ) : null}
+          </Box>
         ) : null}
         {!canTransfer ? (
           <Alert severity="warning">{transferDenial ?? 'Wallet transfers are not available.'}</Alert>
@@ -406,6 +450,236 @@ export default function MovePage() {
   );
 }
 
+function AccountUsdcSend({
+  token,
+  accounts,
+  activeAccount,
+  canTransfer,
+  transferDenial,
+  onClose,
+  onSent,
+}: {
+  token: string | null;
+  accounts: PlatformAccount[];
+  activeAccount: PlatformAccount | null;
+  canTransfer: boolean;
+  transferDenial: string | null;
+  onClose: () => void;
+  onSent: () => void;
+}) {
+  const privy = useEchoPrivyWallet();
+  const [step, setStep] = useState<'send' | 'review'>('send');
+  const [destAccountId, setDestAccountId] = useState('');
+  const [amount, setAmount] = useState('25.00');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<PlatformWalletAction | null>(null);
+  const destQuery = usePlatformWallets(destAccountId || null);
+
+  const others = accounts.filter((account) => account.account_id !== activeAccount?.account_id);
+  const destAccount = others.find((account) => account.account_id === destAccountId) ?? others[0] ?? null;
+  const destWallet = accountUsdcWallet(destQuery.data?.wallets ?? []);
+  const amountOk = isValidAmount(amount);
+  const walletsReady = Boolean(destAccountId) && !destQuery.isPending;
+  const canContinue = Boolean(canTransfer && destAccount && destWallet && amountOk && walletsReady);
+
+  useEffect(() => {
+    if (!destAccountId && others[0]) {
+      setDestAccountId(others[0].account_id);
+    }
+  }, [destAccountId, others]);
+
+  const send = async () => {
+    if (!token || !activeAccount || !canTransfer || !destWallet) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const userToken = await privy.getAccessToken();
+      if (!userToken) {
+        privy.login();
+        throw new Error('Sign in to approve this payment.');
+      }
+      await synchronizePlatformPrivyWallet(token, activeAccount.account_id, BASE_USDC_CHAIN);
+      const action = await executePlatformWalletTransfer(token, activeAccount.account_id, {
+        user_token: userToken,
+        idempotency_key: crypto.randomUUID(),
+        amount: amount.trim(),
+        asset: 'USDC',
+        chain: BASE_USDC_CHAIN,
+        to_address: destWallet.address,
+      });
+      if (action.status === 'failed') {
+        throw new Error(action.failure_reason ?? 'Transfer failed');
+      }
+      setDone(action);
+      onSent();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Transfer failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <Stack spacing={3} sx={{ maxWidth: 560 }}>
+        <Button startIcon={<ArrowBackIcon />} onClick={onClose} sx={{ alignSelf: 'flex-start' }}>
+          Back to Move
+        </Button>
+        <ReceiptCard
+          title="Transfer submitted"
+          status={done.status}
+          explorerUrl={explorerTxUrl(done.target_chain ?? done.chain ?? BASE_USDC_CHAIN, done.tx_hash)}
+          rows={[
+            { label: 'You sent', value: `${amount.trim()} USDC` },
+            { label: 'From', value: activeAccount?.display_name ?? '—' },
+            { label: 'To', value: destAccount?.display_name ?? '—' },
+            { label: 'To wallet', value: destWallet ? shortAddress(destWallet.address, 8) : '—' },
+            { label: 'Network', value: 'Base · USDC' },
+            { label: 'Tx hash', value: done.tx_hash ?? '', copy: true },
+          ]}
+        />
+        <Button variant="outlined" component={NextLink} href="/platform/activity">
+          View activity
+        </Button>
+      </Stack>
+    );
+  }
+
+  return (
+    <Stack spacing={3} sx={{ maxWidth: 640 }}>
+      <Button
+        startIcon={<ArrowBackIcon />}
+        onClick={() => {
+          setError(null);
+          if (step === 'review') {
+            setStep('send');
+            return;
+          }
+          onClose();
+        }}
+        sx={{ alignSelf: 'flex-start' }}
+      >
+        Back
+      </Button>
+      <PageHeader
+        title={step === 'review' ? 'Review send' : 'Send to a Rheza account'}
+        subtitle={
+          step === 'review'
+            ? 'Confirm the route. You will approve with your Privy wallet.'
+            : 'USDC on Base. The other account needs an EVM wallet.'
+        }
+      />
+      {!canTransfer ? <Alert severity="warning">{transferDenial ?? 'Wallet transfers are not available.'}</Alert> : null}
+      {!privy.authenticated ? (
+        <Alert
+          severity="info"
+          action={
+            <Button color="inherit" size="small" onClick={() => privy.login()}>
+              Sign in
+            </Button>
+          }
+        >
+          Sign in with Privy to approve this payment.
+        </Alert>
+      ) : null}
+      {others.length === 0 ? (
+        <Alert severity="info">You only have one account. Corporate access is granted by the integrator.</Alert>
+      ) : step === 'send' ? (
+        <Stack spacing={2.5}>
+          <Box
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' },
+              gap: 2,
+            }}
+          >
+            <AccountPick label="From" account={activeAccount} locked />
+            <Stack spacing={1}>
+              {others.map((account) => (
+                <AccountPick
+                  key={account.account_id}
+                  label={account.account_id === destAccount?.account_id ? 'To' : 'Also available'}
+                  account={account}
+                  wallet={
+                    account.account_id === destAccountId && walletsReady ? destWallet : undefined
+                  }
+                  selected={account.account_id === destAccountId}
+                  onSelect={() => setDestAccountId(account.account_id)}
+                />
+              ))}
+            </Stack>
+          </Box>
+          {destQuery.isError ? (
+            <Alert severity="error">Could not load wallets for {destAccount?.display_name ?? 'that account'}.</Alert>
+          ) : null}
+          {destAccount && walletsReady && !destWallet ? (
+            <Alert severity="warning">
+              {destAccount.display_name} has no wallet to receive USDC. Register an EVM wallet on that
+              account first.
+            </Alert>
+          ) : null}
+          {destWallet && destWallet.chain.toLowerCase() !== BASE_USDC_CHAIN ? (
+            <Alert severity="info">
+              USDC will be sent on Base to {shortAddress(destWallet.address, 8)}.
+            </Alert>
+          ) : null}
+          <Card>
+            <CardContent>
+              <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mb: 1 }}>
+                Amount
+              </Typography>
+              <AmountField label="Amount (USDC)" value={amount} onChange={setAmount} />
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                {QUICK_AMOUNTS.map((value) => (
+                  <Chip
+                    key={value}
+                    label={`${value} USDC`}
+                    onClick={() => setAmount(value)}
+                    variant={amount === value ? 'filled' : 'outlined'}
+                    color={amount === value ? 'primary' : 'default'}
+                  />
+                ))}
+              </Stack>
+            </CardContent>
+          </Card>
+          <Button variant="contained" disabled={!canContinue} onClick={() => setStep('review')}>
+            Continue
+          </Button>
+        </Stack>
+      ) : (
+        <Stack spacing={2}>
+          <Card>
+            <CardContent>
+              <Stack spacing={1.5}>
+                <ReceiptRow label="You send" value={`${amount.trim()} USDC`} />
+                <ReceiptRow label="They receive" value={`${amount.trim()} USDC`} />
+                <ReceiptRow label="From" value={activeAccount?.display_name ?? '—'} />
+                <ReceiptRow label="To" value={destAccount?.display_name ?? '—'} />
+                <ReceiptRow
+                  label="To wallet"
+                  value={destWallet ? shortAddress(destWallet.address, 8) : 'None'}
+                />
+                <ReceiptRow label="Network" value="Base · USDC" />
+              </Stack>
+            </CardContent>
+          </Card>
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+            You will approve this payment with your Privy wallet. Rheza does not custody the key.
+          </Typography>
+          {error ? <Alert severity="error">{error}</Alert> : null}
+          <Button variant="contained" disabled={busy || !canContinue} onClick={() => void send()}>
+            {busy ? 'Sending…' : 'Approve payment'}
+          </Button>
+        </Stack>
+      )}
+      {step === 'send' && error ? <Alert severity="error">{error}</Alert> : null}
+    </Stack>
+  );
+}
+
 function ActionTile({
   icon,
   title,
@@ -453,7 +727,7 @@ function AccountPick({
 }: {
   label: string;
   account: PlatformAccount | null;
-  wallet: PlatformWallet | null;
+  wallet?: PlatformWallet | null;
   selected?: boolean;
   locked?: boolean;
   onSelect?: () => void;
@@ -475,9 +749,15 @@ function AccountPick({
         {label.toUpperCase()}
       </Typography>
       <Typography sx={{ fontWeight: 700, mt: 0.5 }}>{account?.display_name ?? '—'}</Typography>
-      <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
-        {account?.role} · {wallet ? shortAddress(wallet.address, 6) : 'No wallet'}
-      </Typography>
+      {wallet !== undefined ? (
+        <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+          {account?.role} · {wallet ? shortAddress(wallet.address, 6) : 'No wallet'}
+        </Typography>
+      ) : (
+        <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+          {account?.role}
+        </Typography>
+      )}
     </Box>
   );
 }
