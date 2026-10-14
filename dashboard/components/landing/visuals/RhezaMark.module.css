@@ -1,0 +1,33 @@
+.mark {
+  display: block;
+  width: min(440px, 100%);
+  height: auto;
+  overflow: visible;
+}
+
+.glow,
+.ribbon {
+  transform-box: view-box;
+  transform-origin: 61.5px 61.5px;
+}
+
+.glow {
+  opacity: 0.55;
+}
+
+.orbit {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ribbon {
+    opacity: 1;
+  }
+
+  .orbit {
+    display: none;
+  }
+}

@@ -10,8 +10,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { usePrivy } from '@privy-io/react-auth';
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+import { useModalStatus, usePrivy } from '@privy-io/react-auth';
+import { Alert, Box, Button, Stack } from '@mui/material';
+import { useRouter } from 'next/navigation';
 
 import { PageSkeleton } from '@/components/system/QueryState';
 import { NotConfiguredState } from '@/components/system/NotConfiguredState';
@@ -81,43 +82,10 @@ async function exchangePrivySession(privyAccessToken: string): Promise<string> {
   return body.token;
 }
 
-function PlatformLoginScreen({
-  onLogin,
-  error,
-}: {
-  onLogin: () => void;
-  error: string | null;
-}) {
-  return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        px: 2,
-        bgcolor: 'background.default',
-      }}
-    >
-      <Stack spacing={2} sx={{ maxWidth: 440, width: '100%' }}>
-        <Typography variant="h4" sx={{ fontWeight: 700 }}>
-          Sign in to Rheza
-        </Typography>
-        <Typography color="text.secondary">
-          Use email, Google, or a passkey. Rheza then creates your personal account and wallet
-          session.
-        </Typography>
-        {error ? <Alert severity="error">{error}</Alert> : null}
-        <Button variant="contained" size="large" onClick={onLogin}>
-          Continue
-        </Button>
-      </Stack>
-    </Box>
-  );
-}
-
 function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
+  const router = useRouter();
   const { ready, authenticated, getAccessToken, login, logout } = usePrivy();
+  const { isOpen: loginModalOpen } = useModalStatus();
   const [token, setToken] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<PlatformAccount[]>([]);
   const [capabilities, setCapabilities] = useState<PlatformAccountCapabilities | null>(null);
@@ -127,6 +95,9 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
   const inFlightRef = useRef(false);
   /** Stops retry storms after a failed exchange (e.g. rate limit). */
   const blockedRef = useRef(false);
+  const signingOutRef = useRef(false);
+  const loginStartedRef = useRef(false);
+  const sawLoginModalRef = useRef(false);
 
   const persistToken = useCallback((next: string) => {
     sessionStorage.setItem(STORAGE_TOKEN, next);
@@ -212,6 +183,35 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    if (loginModalOpen) {
+      sawLoginModalRef.current = true;
+    }
+  }, [loginModalOpen]);
+
+  useEffect(() => {
+    if (!ready || authenticated || signingOutRef.current || loginStartedRef.current) {
+      return;
+    }
+    loginStartedRef.current = true;
+    login();
+  }, [authenticated, login, ready]);
+
+  useEffect(() => {
+    if (!ready || authenticated || signingOutRef.current) {
+      return;
+    }
+    if (!sawLoginModalRef.current || loginModalOpen) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (!signingOutRef.current) {
+        router.replace('/');
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [authenticated, loginModalOpen, ready, router]);
+
   const switchAccount = useCallback(
     async (accountId: string) => {
       if (!token) {
@@ -224,10 +224,15 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    signingOutRef.current = true;
     blockedRef.current = false;
     clearToken();
-    await logout();
-  }, [clearToken, logout]);
+    try {
+      await logout();
+    } finally {
+      router.replace('/');
+    }
+  }, [clearToken, logout, router]);
 
   const retry = useCallback(() => {
     blockedRef.current = false;
@@ -244,7 +249,7 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
   }
 
   if (!authenticated) {
-    return <PlatformLoginScreen onLogin={() => void login()} error={error} />;
+    return <PageSkeleton />;
   }
 
   if (error && !token) {

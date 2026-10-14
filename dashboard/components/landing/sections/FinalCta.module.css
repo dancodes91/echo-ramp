@@ -1,0 +1,43 @@
+.band {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(80px, 10vw, 120px) 0;
+  background: linear-gradient(120deg, var(--gradient-from), var(--gradient-to) 70%);
+  color: var(--white);
+}
+
+.inner {
+  position: relative;
+  z-index: 1;
+  max-width: 720px;
+}
+
+.band h2 {
+  max-width: 14ch;
+  color: var(--white);
+}
+
+.body {
+  margin: 16px 0 0;
+  max-width: 36rem;
+  color: rgba(244, 245, 248, 0.86);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.mark {
+  position: absolute;
+  right: -40px;
+  top: 50%;
+  width: min(460px, 50vw);
+  transform: translateY(-50%);
+  opacity: 0.16;
+  pointer-events: none;
+}

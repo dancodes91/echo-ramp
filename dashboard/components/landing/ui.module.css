@@ -1,0 +1,41 @@
+.wrap {
+  width: min(1120px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+.section {
+  padding: clamp(72px, 9vw, 120px) 0;
+}
+
+.eyebrow {
+  margin: 0 0 14px;
+  color: var(--mist);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.h2 {
+  margin: 0;
+  max-width: 16ch;
+  font-family: var(--font-display), Inter, sans-serif;
+  font-size: clamp(2.05rem, 4.2vw, 3.5rem);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.04;
+}
+
+.lede {
+  margin: 18px 0 0;
+  max-width: 38rem;
+  color: var(--muted);
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+@media (max-width: 720px) {
+  .wrap {
+    width: min(1120px, calc(100% - 32px));
+  }
+}

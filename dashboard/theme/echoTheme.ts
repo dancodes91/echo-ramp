@@ -1,5 +1,7 @@
 import { alpha, createTheme, type PaletteMode, type Theme } from '@mui/material/styles';
 
+import { brand } from './brand';
+
 export type ThemeMode = PaletteMode;
 
 declare module '@mui/material/styles' {
@@ -30,27 +32,6 @@ declare module '@mui/material/styles' {
 
 const BUTTON_HEIGHT = 40;
 const RADIUS = 8;
-
-const brand = {
-  ground: '#100F26',
-  surface: '#1C1A42',
-  surfaceLift: '#27263B',
-  surfaceHigher: '#3E3D51',
-  accent: '#5D57E0',
-  mist: '#8FA3E8',
-  muted: '#C6C6D0',
-  tertiary: '#9998A6',
-  ink: '#F4F5F8',
-  white: '#FFFFFF',
-  error: '#E5596E',
-  warning: '#E5B259',
-  confirmed: '#4FD88C',
-  errorLight: '#C34C5E',
-  warningLight: '#907038',
-  confirmedLight: '#308455',
-  paperLight: '#F4F4FB',
-  inkSecondaryLight: '#4A4A5E',
-};
 
 const borderRadius = {
   default: '8px',

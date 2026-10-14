@@ -1,0 +1,26 @@
+.page {
+  background: var(--ground);
+  color: var(--ink);
+  min-height: 100vh;
+  overflow-x: clip;
+}
+
+.page :focus-visible {
+  outline: 2px solid var(--mist);
+  outline-offset: 3px;
+}
+
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -40px;
+  z-index: 80;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ground);
+}
+
+.skip:focus {
+  top: 12px;
+}

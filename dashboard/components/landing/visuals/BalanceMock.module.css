@@ -1,0 +1,90 @@
+.card {
+  width: min(320px, 100%);
+  padding: 18px 18px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(143, 163, 232, 0.22);
+  background: rgba(28, 26, 66, 0.78);
+  box-shadow: 0 24px 60px rgba(8, 7, 24, 0.45);
+  backdrop-filter: blur(16px);
+  transform-style: preserve-3d;
+}
+
+.kicker {
+  margin: 0;
+  color: var(--mist);
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.label {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.amount {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+  font-family: var(--font-display), Inter, sans-serif;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.whole {
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fraction {
+  font-size: 1.15rem;
+  color: var(--muted);
+}
+
+.currency {
+  margin-left: auto;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: var(--mist);
+}
+
+.list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(143, 163, 232, 0.14);
+  font-size: 0.84rem;
+}
+
+.title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.detail {
+  margin: 2px 0 0;
+  color: var(--sheet-muted);
+  font-size: 0.75rem;
+}
+
+.tone {
+  align-self: center;
+  color: var(--mist);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.in {
+  color: var(--confirmed);
+}

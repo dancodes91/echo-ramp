@@ -22,6 +22,7 @@ import {
   useEchoPrivyWallet,
 } from '@/lib/privy';
 import { registerPlatformAccountWallet, type PlatformWallet } from '@/lib/platformApi';
+import { usePlatform } from '@/components/platform/PlatformProvider';
 import { isEvmChain } from '@/lib/wallets';
 
 /** Live chain reads merged into the balance on the Account page. */
@@ -85,6 +86,7 @@ function ConfiguredEvmCryptoPanel({
   onLiveHoldings?: (holdings: LiveWalletHoldings | null) => void;
 }) {
   const privy = useEchoPrivyWallet();
+  const { signOut } = usePlatform();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [usdcRaw, setUsdcRaw] = useState<bigint | null>(null);
@@ -274,7 +276,7 @@ function ConfiguredEvmCryptoPanel({
               <Button variant="contained" disabled={busy} onClick={() => void onCreate()}>
                 {busy ? 'Creating…' : 'Open account'}
               </Button>
-              <Button variant="outlined" onClick={() => void privy.logout()}>
+              <Button variant="outlined" onClick={() => void signOut()}>
                 Sign out
               </Button>
             </Stack>

@@ -1,0 +1,63 @@
+.link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.primary {
+  background: var(--accent);
+  color: var(--white);
+}
+
+.primary:hover {
+  background: #6d67ea;
+}
+
+.ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: transparent;
+}
+
+.ghost:hover {
+  color: var(--mist);
+}
+
+.line {
+  background: transparent;
+  color: var(--ink);
+  border-color: rgba(143, 163, 232, 0.35);
+}
+
+.line:hover {
+  border-color: var(--mist);
+  color: var(--white);
+}
+
+.onGradient {
+  background: var(--white);
+  color: var(--ground);
+}
+
+.onGradient:hover {
+  background: #eceefe;
+}
+
+.ghostOnGradient {
+  color: var(--white);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.ghostOnGradient:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
