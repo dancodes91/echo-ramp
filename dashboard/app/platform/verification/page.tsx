@@ -1,5 +1,6 @@
 'use client';
 
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import {
   Alert,
   Box,
@@ -8,20 +9,25 @@ import {
   CardContent,
   Chip,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from '@mui/material';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState, type ReactNode } from 'react';
+import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 import { EchoKybPackCard } from '@/components/native/EchoKybPackCard';
 import { Callout } from '@/components/native/Callout';
 import { PageHeader } from '@/components/native/PageHeader';
-import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { LiveStatusChip } from '@/components/system/LiveStatusChip';
 import { PageSkeleton, QueryState } from '@/components/system/QueryState';
 import { useToast } from '@/components/system/ToastProvider';
+import { firstDenialMessage } from '@/lib/account-capabilities';
 import {
   acceptPlatformVerificationTos,
   importAveniaKyc,
@@ -41,6 +47,23 @@ import { queryKeys } from '@/lib/query/keys';
 import { useQueryClient } from '@tanstack/react-query';
 
 type RowId = 'pack' | 'privy' | 'avenia' | 'onmeta' | 'person';
+type Section = 'company' | 'account' | 'payments';
+
+const SECTION_FOR: Record<RowId, Section> = {
+  pack: 'company',
+  person: 'company',
+  privy: 'account',
+  avenia: 'payments',
+  onmeta: 'payments',
+};
+
+const SECTION_NOTE: Record<Section, string> = {
+  company: 'Collected once. Each payment method still accepts you on its own.',
+  account: 'The account in this business’s name.',
+  payments: 'Local ways to collect and pay out. A pending country does not block another.',
+};
+
+const DetailHostContext = createContext<HTMLElement | null>(null);
 
 function focusToRow(focus: string | null): RowId | null {
   if (focus === 'avenia') {
@@ -67,70 +90,170 @@ export default function VerificationPage() {
 }
 
 function VerificationBody() {
+  const theme = useTheme();
+  const narrow = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
   const searchParams = useSearchParams();
   const focus = searchParams.get('provider');
-  const [open, setOpen] = useState<RowId | null>(focusToRow(focus));
+  const focused = focusToRow(focus);
+  const [section, setSection] = useState<Section>(focused ? SECTION_FOR[focused] : 'company');
+  const [selected, setSelected] = useState<RowId | null>(focused);
+  const [detailHost, setDetailHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    setOpen(focusToRow(focus));
+    const next = focusToRow(focus);
+    setSelected(next);
+    if (next) {
+      setSection(SECTION_FOR[next]);
+    }
   }, [focus]);
 
-  const toggle = (id: RowId) => {
-    setOpen((current) => (current === id ? null : id));
-  };
+  const showList = !narrow || !selected;
+  const showDetail = !narrow || Boolean(selected);
 
   return (
-    <Stack spacing={3}>
-      <PageHeader
-        title="Business"
-        subtitle="Business details, your named account, and last-mile tools. A pending row does not block the others."
-      />
-      <PendingBusinessPanel />
-      <Card>
-        <CardContent sx={{ py: 1, '&:last-child': { pb: 1 } }}>
-          <SectionHeading
-            title="Business details"
-            note="Collected once. Each payment method still accepts you on its own."
-          />
-          <PackRow open={open === 'pack'} onToggle={() => toggle('pack')} />
-          <PersonRow open={open === 'person'} onToggle={() => toggle('person')} />
-          <SectionHeading
-            title="Named account"
-            note="The account in this business’s name."
-          />
-          <PrivyRow
-            open={open === 'privy'}
-            onOpen={() => setOpen('privy')}
-            onToggle={() => toggle('privy')}
-            divider={false}
-          />
-          <SectionHeading
-            title="Last-mile tools"
-            note="Local ways to collect and pay out. A pending country does not block another."
-          />
-          <HoneycoinRow />
-          <AveniaRow open={open === 'avenia'} onToggle={() => toggle('avenia')} />
-          <OnMetaRow
-            open={open === 'onmeta'}
-            onOpen={() => setOpen('onmeta')}
-            onToggle={() => toggle('onmeta')}
-            divider={false}
-          />
-        </CardContent>
-      </Card>
+    <DetailHostContext.Provider value={detailHost}>
+      <Stack spacing={3}>
+        <PageHeader
+          title="Business"
+          subtitle="Company details, the named account, and payment countries. Open a step to work on it."
+        />
+        <UnlocksSummary />
+        <Box>
+          <Tabs
+            value={section}
+            onChange={(_event, value: Section) => {
+              setSection(value);
+              setSelected(null);
+            }}
+            variant="scrollable"
+            scrollButtons="auto"
+          >
+            <Tab value="company" label="Company" />
+            <Tab value="account" label="Account" />
+            <Tab value="payments" label="Payments" />
+          </Tabs>
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 1.5 }}>
+            {SECTION_NOTE[section]}
+          </Typography>
+        </Box>
+        <Box
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: { xs: '1fr', md: 'minmax(280px, 380px) minmax(0, 1fr)' },
+            gap: 2,
+            alignItems: 'start',
+          }}
+        >
+          <Card sx={{ display: showList ? 'block' : 'none' }}>
+            <CardContent sx={{ py: 0.5, '&:last-child': { pb: 0.5 } }}>
+              {section === 'company' ? (
+                <>
+                  <PackRow selected={selected === 'pack'} onSelect={() => setSelected('pack')} />
+                  <PersonRow
+                    selected={selected === 'person'}
+                    onSelect={() => setSelected('person')}
+                    divider={false}
+                  />
+                </>
+              ) : null}
+              {section === 'account' ? (
+                <PrivyRow
+                  selected={selected === 'privy'}
+                  onSelect={() => setSelected('privy')}
+                  divider={false}
+                />
+              ) : null}
+              {section === 'payments' ? (
+                <>
+                  <HoneycoinRow />
+                  <AveniaRow
+                    selected={selected === 'avenia'}
+                    onSelect={() => setSelected('avenia')}
+                  />
+                  <OnMetaRow
+                    selected={selected === 'onmeta'}
+                    onSelect={() => setSelected('onmeta')}
+                    divider={false}
+                  />
+                </>
+              ) : null}
+            </CardContent>
+          </Card>
+          <Card sx={{ display: showDetail ? 'block' : 'none', minHeight: 280 }}>
+            <CardContent>
+              {narrow && selected ? (
+                <Button
+                  startIcon={<ArrowBackIcon />}
+                  onClick={() => setSelected(null)}
+                  sx={{ mb: 2, ml: -1 }}
+                >
+                  Back
+                </Button>
+              ) : null}
+              <Box ref={setDetailHost} />
+              {selected ? null : (
+                <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
+                  Select a step.
+                </Typography>
+              )}
+            </CardContent>
+          </Card>
+        </Box>
+      </Stack>
+    </DetailHostContext.Provider>
+  );
+}
+
+function UnlocksSummary() {
+  const { capabilities } = usePlatform();
+  const eligibility = capabilities?.eligibility;
+  const wallet = eligibility?.wallet;
+  const quorum = eligibility?.privy_business_quorum;
+  const walletHint = wallet && !wallet.allowed ? firstDenialMessage(wallet) : null;
+  const quorumHint =
+    quorum && quorum.status !== 'active'
+      ? `${quorum.available_members} of ${quorum.required_members} linked administrators`
+      : null;
+  const hint = [walletHint, quorumHint].filter(Boolean).join(' · ');
+
+  return (
+    <Stack spacing={1}>
+      <Typography sx={{ fontWeight: 700 }}>What this unlocks</Typography>
+      <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap alignItems="center">
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+            Wallet
+          </Typography>
+          <LiveStatusChip status={wallet?.allowed ? 'active' : 'pending'} />
+        </Stack>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+            Sanctions
+          </Typography>
+          <LiveStatusChip status={eligibility?.sanctions ?? 'unknown'} />
+        </Stack>
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+            Signing quorum
+          </Typography>
+          <LiveStatusChip status={quorum?.status ?? 'not_started'} />
+        </Stack>
+      </Stack>
+      {hint ? (
+        <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+          {hint}
+        </Typography>
+      ) : null}
     </Stack>
   );
 }
 
-function SectionHeading({ title, note }: { title: string; note: string }) {
-  return (
-    <Box sx={{ px: 0.5, pt: 2.5, pb: 0.5 }}>
-      <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
-      <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mt: 0.25 }}>
-        {note}
-      </Typography>
-    </Box>
-  );
+function TaskDetail({ active, children }: { active: boolean; children: ReactNode }) {
+  const host = useContext(DetailHostContext);
+  if (!active || !host) {
+    return null;
+  }
+  return createPortal(children, host);
 }
 
 function ChecklistRow({
@@ -138,8 +261,8 @@ function ChecklistRow({
   note,
   status,
   action,
-  open,
-  onToggle,
+  selected = false,
+  onSelect,
   children,
   divider = true,
 }: {
@@ -147,17 +270,25 @@ function ChecklistRow({
   note: string;
   status: ReactNode;
   action?: ReactNode;
-  open?: boolean;
-  onToggle?: () => void;
+  selected?: boolean;
+  onSelect?: () => void;
   children?: ReactNode;
   divider?: boolean;
 }) {
+  const theme = useTheme();
+  const narrow = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
+  const listHidden = narrow && selected;
+
   return (
     <Box
       sx={{
         py: 1.75,
         borderBottom: divider ? '1px solid' : 'none',
         borderColor: 'divider',
+        borderLeft: '3px solid',
+        borderLeftColor: selected ? 'primary.main' : 'transparent',
+        bgcolor: selected ? 'action.selected' : 'transparent',
+        px: 1,
       }}
     >
       <Stack
@@ -167,20 +298,21 @@ function ChecklistRow({
         justifyContent="space-between"
       >
         <Box
-          sx={{ minWidth: 0, flex: 1, cursor: onToggle ? 'pointer' : 'default' }}
-          onClick={onToggle}
+          sx={{ minWidth: 0, flex: 1, cursor: onSelect ? 'pointer' : 'default' }}
+          onClick={onSelect}
           onKeyDown={
-            onToggle
+            onSelect
               ? (event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
-                    onToggle();
+                    onSelect();
                   }
                 }
               : undefined
           }
-          role={onToggle ? 'button' : undefined}
-          tabIndex={onToggle ? 0 : undefined}
+          role={onSelect ? 'button' : undefined}
+          tabIndex={onSelect ? 0 : undefined}
+          aria-pressed={onSelect ? selected : undefined}
         >
           <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
           <Typography color="text.secondary" sx={{ mt: 0.35, fontSize: '0.85rem', lineHeight: 1.45 }}>
@@ -196,15 +328,24 @@ function ChecklistRow({
           onKeyDown={(event) => event.stopPropagation()}
         >
           {status}
-          {action}
+          {listHidden ? null : action}
         </Stack>
       </Stack>
-      {open && children ? <Box sx={{ mt: 2 }}>{children}</Box> : null}
+      <TaskDetail active={Boolean(selected && children)}>
+        <Stack spacing={2}>
+          <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between">
+            <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
+            {listHidden ? status : null}
+          </Stack>
+          {children}
+          {listHidden ? action : null}
+        </Stack>
+      </TaskDetail>
     </Box>
   );
 }
 
-function PackRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function PackRow({ selected, onSelect }: { selected: boolean; onSelect: () => void }) {
   const pack = useKybPack();
   const status = pack.data?.status ?? 'draft';
 
@@ -213,10 +354,10 @@ function PackRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
       title="Rheza pack"
       note="Company, directors, and owners, entered once. This does not approve a payment method."
       status={<LiveStatusChip status={status} />}
-      onToggle={onToggle}
-      open={open}
+      selected={selected}
+      onSelect={onSelect}
       action={
-        <Button variant={status === 'submitted' ? 'outlined' : 'contained'} onClick={onToggle}>
+        <Button variant={status === 'submitted' ? 'outlined' : 'contained'} onClick={onSelect}>
           {status === 'submitted' ? 'View pack' : 'Continue pack'}
         </Button>
       }
@@ -234,14 +375,12 @@ function PackRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
 }
 
 function PrivyRow({
-  open,
-  onOpen,
-  onToggle,
+  selected,
+  onSelect,
   divider = true,
 }: {
-  open: boolean;
-  onOpen: () => void;
-  onToggle: () => void;
+  selected: boolean;
+  onSelect: () => void;
   divider?: boolean;
 }) {
   const { token, activeAccount } = usePlatform();
@@ -268,7 +407,7 @@ function PrivyRow({
       return;
     }
     if (isBusiness && !kycEmail.trim()) {
-      onOpen();
+      onSelect();
       toast.error('Business setup needs an email so information requests have somewhere to go.');
       return;
     }
@@ -324,8 +463,8 @@ function PrivyRow({
       divider={divider}
       note="Card and bank on this account."
       status={data?.status ? <LiveStatusChip status={data.status} /> : <LiveStatusChip status="not_started" />}
-      onToggle={onToggle}
-      open={open}
+      selected={selected}
+      onSelect={onSelect}
       action={button}
     >
       <QueryState
@@ -371,7 +510,7 @@ function HoneycoinRow() {
   );
 }
 
-function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function AveniaRow({ selected, onSelect }: { selected: boolean; onSelect: () => void }) {
   const { token, activeAccount, can } = usePlatform();
   const canSetUpProvider = can('setup.fiat_provider');
   const toast = useToast();
@@ -442,8 +581,8 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
       title="Brazil"
       note="PIX. A local identity check still has to finish."
       status={<LiveStatusChip status={data?.status ?? 'not_started'} />}
-      onToggle={onToggle}
-      open={open}
+      selected={selected}
+      onSelect={onSelect}
       action={button}
     >
       <QueryState
@@ -483,14 +622,12 @@ function AveniaRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
 }
 
 function OnMetaRow({
-  open,
-  onOpen,
-  onToggle,
+  selected,
+  onSelect,
   divider = true,
 }: {
-  open: boolean;
-  onOpen: () => void;
-  onToggle: () => void;
+  selected: boolean;
+  onSelect: () => void;
   divider?: boolean;
 }) {
   const { token, activeAccount, can } = usePlatform();
@@ -517,7 +654,7 @@ function OnMetaRow({
 
   const start = async () => {
     if (!email.trim()) {
-      onOpen();
+      onSelect();
       return;
     }
     if (!token || !activeAccount) {
@@ -562,8 +699,8 @@ function OnMetaRow({
       divider={divider}
       note="UPI and bank transfer. A local identity check still has to finish. Email is filled from the Rheza pack when it is saved."
       status={<LiveStatusChip status={data?.status ?? 'not_started'} />}
-      onToggle={onToggle}
-      open={open}
+      selected={selected}
+      onSelect={onSelect}
       action={button}
     >
       <QueryState
@@ -594,7 +731,15 @@ function OnMetaRow({
   );
 }
 
-function PersonRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+function PersonRow({
+  selected,
+  onSelect,
+  divider = true,
+}: {
+  selected: boolean;
+  onSelect: () => void;
+  divider?: boolean;
+}) {
   const { token, session } = usePlatform();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -625,11 +770,11 @@ function PersonRow({ open, onToggle }: { open: boolean; onToggle: () => void }) 
   return (
     <ChecklistRow
       title="Identity check"
-      note="Optional. A payment method does not wait on this."
+      note="Required before wallet payments. Payment providers still approve their own fiat access."
       status={<LiveStatusChip status={status} />}
-      onToggle={onToggle}
-      open={open}
-      divider={false}
+      selected={selected}
+      onSelect={onSelect}
+      divider={divider}
       action={
         approved ? null : (
           <Button variant="outlined" disabled={busy} onClick={() => void start()}>
