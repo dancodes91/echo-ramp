@@ -24,19 +24,18 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { QRCodeSVG } from 'qrcode.react';
 
 import { ActivityList } from '@/components/native/ActivityList';
-import { CopyField } from '@/components/native/CopyField';
 import { TokenWithChainIcon } from '@/components/native/CryptoIcons';
 import { DetailCopyRow, DetailLinkRow, DetailSheet } from '@/components/native/DetailSheet';
 import { MoneyHero } from '@/components/native/MoneyHero';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { PageHeader } from '@/components/native/PageHeader';
-import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { StatusDrawer } from '@/components/native/StatusDrawer';
 import {
   EvmCryptoPanel,
   type LiveWalletHoldings,
 } from '@/components/platform/crypto/EvmCryptoPanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { firstDenialMessage } from '@/lib/account-capabilities';
 import { chainNetworkLabel } from '@/lib/explorer';
 import { formatDecimalDisplay } from '@/lib/forms/amount';
 import { SETTLEMENT_SENTENCE, stableAccountAmount } from '@/lib/portal-language';
@@ -47,6 +46,7 @@ import {
   walletStepHint,
 } from '@/lib/palisade';
 import {
+  copyText,
   registerPlatformWallet,
   shortAddress,
   type PlatformActivityItem,
@@ -55,12 +55,14 @@ import {
 } from '@/lib/platformApi';
 import { usePlatformActivity, usePlatformBalances } from '@/lib/query/hooks';
 import {
+  echoExplorerAddressUrl,
+  echoNetworkLabel,
   echoUsdcAddress,
   isPalisadeXrplEnabled,
   isPrivyConfigured,
   USDC_DECIMALS,
 } from '@/lib/privy';
-import { isEvmChain, preferAccountWallet } from '@/lib/wallets';
+import { isEvmChain } from '@/lib/wallets';
 import { isValidXrplAddress } from '@/lib/xrpl';
 import {
   checkAccountReadiness,
@@ -108,8 +110,8 @@ function readinessColor(status: AccountReadiness['status'] | undefined): 'succes
 }
 
 export default function CryptoPage() {
-  const { token, session, refresh, canMoveMoney, activeAccount } = usePlatform();
-  const { openAddMoney, openCashOut, openFunds } = useNativeUi();
+  const { token, session, refresh, canMoveMoney, activeAccount, capabilities } = usePlatform();
+  const { openAddMoney, openCashOut } = useNativeUi();
   const palisade = usePalisadeWallet();
   const xrpl = useMemo(() => {
     try {
@@ -124,7 +126,7 @@ export default function CryptoPage() {
   const [copied, setCopied] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [readiness, setReadiness] = useState<AccountReadiness | null>(null);
-  const [receiveOpen, setReceiveOpen] = useState(false);
+  const [sheetAddress, setSheetAddress] = useState<string | null>(null);
   const [selectedActivity, setSelectedActivity] = useState<PlatformActivityItem | null>(null);
   const [liveHoldings, setLiveHoldings] = useState<LiveWalletHoldings | null>(null);
   const onLiveHoldings = useCallback((holdings: LiveWalletHoldings | null) => {
@@ -138,11 +140,13 @@ export default function CryptoPage() {
   const available = stableAccountAmount(holdings);
   const activityQuery = usePlatformActivity();
   const activity = (activityQuery.data?.items ?? []).slice(0, 6);
-  const namedAccount = session?.named_account ?? null;
 
   const wallets = session?.wallets ?? [];
-  const selected = wallets.find((wallet) => wallet.id === selectedId) ?? preferAccountWallet(wallets);
-  const selectedIsEvm = selected ? isEvmChain(selected.chain) : false;
+  const xrplWallets = wallets.filter((wallet) => !isEvmChain(wallet.chain));
+  const xrplWallet = xrplWallets.find((wallet) => wallet.id === selectedId) ?? xrplWallets[0] ?? null;
+  const evmWallet = wallets.find((wallet) => isEvmChain(wallet.chain)) ?? null;
+  const receiveAddress = liveHoldings?.address ?? evmWallet?.address ?? null;
+  const walletReady = Boolean(receiveAddress);
   const connected = palisade.wallet?.Address ?? null;
   const alreadyRegistered = connected
     ? wallets.some((wallet) => wallet.address === connected)
@@ -155,7 +159,7 @@ export default function CryptoPage() {
   const connecting = palisade.status === 'connecting';
 
   useEffect(() => {
-    if (!selected || isEvmChain(selected.chain)) {
+    if (!isPalisadeXrplEnabled() || !xrplWallet) {
       setReadiness(null);
       return;
     }
@@ -163,7 +167,7 @@ export default function CryptoPage() {
     setReadiness(null);
     void checkAccountReadiness({
       wsUrl: xrpl.wsUrl,
-      address: selected.address,
+      address: xrplWallet.address,
       currency: xrpl.currency,
       issuer: xrpl.issuer,
     }).then((result) => {
@@ -174,7 +178,7 @@ export default function CryptoPage() {
     return () => {
       cancelled = true;
     };
-  }, [selected, xrpl.currency, xrpl.issuer, xrpl.wsUrl]);
+  }, [xrplWallet?.address, xrpl.currency, xrpl.issuer, xrpl.wsUrl]);
 
   const register = async (address: string) => {
     if (!token) {
@@ -199,12 +203,33 @@ export default function CryptoPage() {
   const rlusdRaw = readiness && readiness.status === 'ready' ? readiness.iouBalance : null;
   const xrp = readiness && 'balanceXrp' in readiness ? formatBalance(readiness.balanceXrp) : '—';
 
+  const walletDecision = capabilities?.eligibility.wallet;
+  const sheetIsXrpl = sheetAddress?.startsWith('r') ?? false;
+
   return (
     <Stack spacing={3}>
-      <PendingBusinessPanel />
+      {walletDecision && !walletDecision.allowed ? (
+        <Alert
+          severity="info"
+          action={
+            <Button component={NextLink} href="/platform/verification" color="inherit" size="small">
+              Business
+            </Button>
+          }
+        >
+          {firstDenialMessage(walletDecision) ?? 'Finish business setup to use this account.'}
+        </Alert>
+      ) : null}
       <PageHeader
         title="Account"
         subtitle={activeAccount?.display_name ?? 'This business'}
+        actions={
+          <Chip
+            size="small"
+            color={walletReady ? 'success' : 'default'}
+            label={walletReady ? 'Ready' : 'Not set up'}
+          />
+        }
       />
 
       {error ? <Alert severity="error">{error}</Alert> : null}
@@ -213,7 +238,6 @@ export default function CryptoPage() {
         label="Available"
         amount={available}
         currency="USD"
-        subtitle={namedAccount?.status ? `Status · ${namedAccount.status}` : undefined}
         actions={
           <>
             <Button variant="contained" onClick={() => openAddMoney()} disabled={!canMoveMoney}>
@@ -222,38 +246,81 @@ export default function CryptoPage() {
             <Button variant="outlined" onClick={() => openCashOut()} disabled={!canMoveMoney}>
               Cash out
             </Button>
-            <Button variant="outlined" onClick={() => openFunds('send')} disabled={!canMoveMoney}>
+            <Button
+              variant="outlined"
+              component={NextLink}
+              href="/platform/move"
+              disabled={!canMoveMoney}
+            >
               Send
-            </Button>
-            <Button variant="text" onClick={() => openFunds('receive')} disabled={!selected}>
-              Receive
             </Button>
           </>
         }
       />
 
-      <Card>
-        <CardContent>
-          <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Account details</Typography>
-          <Stack spacing={1.25}>
-            <Detail label="Business" value={activeAccount?.display_name ?? 'This account'} />
-            <Detail label="Currency" value="USD" />
-            <Detail label="Status" value={namedAccount?.status ?? (selected ? 'Open' : 'Not set up')} />
-            {selected ? (
-              <CopyField
-                label="Settlement reference"
-                value={selected.address}
-                onCopied={() => setCopied(true)}
-              />
-            ) : (
-              <Detail label="Settlement reference" value="Available after account setup" />
-            )}
-          </Stack>
-          <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 2 }}>
-            {SETTLEMENT_SENTENCE}
-          </Typography>
-        </CardContent>
-      </Card>
+      <EvmCryptoPanel
+        token={token}
+        accountId={activeAccount?.account_id ?? session?.account_id ?? null}
+        wallets={wallets}
+        canMoveMoney={canMoveMoney}
+        onRegistered={refresh}
+        onLiveHoldings={onLiveHoldings}
+      />
+
+      {receiveAddress ? (
+        <Card>
+          <CardContent>
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={1.5}
+              alignItems={{ sm: 'center' }}
+              justifyContent="space-between"
+            >
+              <Box sx={{ minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 700 }}>Receive</Typography>
+                <Typography
+                  color="text.secondary"
+                  sx={{
+                    mt: 0.5,
+                    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  {shortAddress(receiveAddress, 8)}
+                </Typography>
+              </Box>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                <Button
+                  variant="outlined"
+                  size="small"
+                  onClick={() => {
+                    void copyText(receiveAddress).then(() => setCopied(true));
+                  }}
+                >
+                  Copy
+                </Button>
+                <Button variant="outlined" size="small" onClick={() => setSheetAddress(receiveAddress)}>
+                  Show QR
+                </Button>
+                <Button
+                  component={MuiLink}
+                  href={echoExplorerAddressUrl(receiveAddress)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  variant="text"
+                  size="small"
+                  startIcon={<OpenInNewIcon />}
+                >
+                  Explorer
+                </Button>
+              </Stack>
+            </Stack>
+            <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 2 }}>
+              {SETTLEMENT_SENTENCE}
+            </Typography>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardContent>
@@ -267,175 +334,98 @@ export default function CryptoPage() {
         </CardContent>
       </Card>
 
-      <EvmCryptoPanel
-        token={token}
-        accountId={activeAccount?.account_id ?? session?.account_id ?? null}
-        wallets={wallets}
-        canMoveMoney={canMoveMoney}
-        onRegistered={refresh}
-        onLiveHoldings={onLiveHoldings}
-      />
-
-      {selected && !selectedIsEvm && isPalisadeXrplEnabled() ? (
-        <Box
-          sx={{
-            display: 'grid',
-            gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.15fr) minmax(320px, 0.85fr)' },
-            gap: 2.5,
-          }}
-        >
-          <Stack spacing={2.5}>
-            <MoneyHero
-              label={`${selected.asset} · ${selected.chain}`}
-              amount={rlusdRaw}
-              currency="RLUSD"
-              icon={<TokenWithChainIcon asset={selected.asset} chain={selected.chain} size={28} chainSize={14} />}
-              subtitle={`XRP reserve ${xrp} · XRPL ${xrpl.network} · ${readinessLabel(readiness)}`}
-              actions={
+      {xrplWallet && isPalisadeXrplEnabled() ? (
+        <Card>
+          <CardContent>
+            <Stack spacing={1.5}>
+              <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+                <Typography sx={{ fontWeight: 700 }}>XRPL</Typography>
                 <Chip
                   size="small"
                   color={readinessColor(readiness?.status)}
                   label={readinessLabel(readiness)}
                 />
-              }
-            />
-
-            {readiness?.status === 'needs_activation' ? (
-              <Alert
-                severity="info"
-                action={
-                  <Button color="inherit" size="small" onClick={() => setReceiveOpen(true)}>
-                    Show address
-                  </Button>
-                }
+              </Stack>
+              <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
+                {rlusdRaw ? `${formatBalance(rlusdRaw)} RLUSD · ` : ''}
+                XRP reserve {xrp} · {xrpl.network}
+              </Typography>
+              {readiness?.status === 'needs_activation' ? (
+                <Alert severity="info">
+                  This address is not funded on XRPL yet. Receive a small amount of XRP to activate
+                  it, then RLUSD.
+                </Alert>
+              ) : null}
+              {readiness?.status === 'needs_funding' ? (
+                <Alert severity="info">
+                  Needs about {readiness.minReserveXrp} XRP reserved on-ledger before RLUSD can settle.
+                </Alert>
+              ) : null}
+              {readiness?.status === 'needs_trustline' ? (
+                <Alert
+                  severity="info"
+                  action={
+                    <Button color="inherit" size="small" component={NextLink} href="/platform/move">
+                      Continue on Move
+                    </Button>
+                  }
+                >
+                  Set an RLUSD trustline before the issued balance can show.
+                </Alert>
+              ) : null}
+              <Stack
+                direction={{ xs: 'column', sm: 'row' }}
+                spacing={1}
+                alignItems={{ sm: 'center' }}
+                justifyContent="space-between"
               >
-                This address is not funded on XRPL yet. Receive a small amount of XRP to activate
-                it, then RLUSD.
-              </Alert>
-            ) : null}
-            {readiness?.status === 'needs_funding' ? (
-              <Alert severity="info">
-                Needs about {readiness.minReserveXrp} XRP reserved on-ledger before RLUSD can settle.
-                Receive XRP first, then return here.
-              </Alert>
-            ) : null}
-            {readiness?.status === 'needs_trustline' ? (
-              <Alert
-                severity="info"
-                action={
-                  <Button color="inherit" size="small" component={NextLink} href="/platform/move">
-                    Continue on Move
-                  </Button>
-                }
-              >
-                Wallet is active. Set an RLUSD trustline (via Palisade on Move / off-ramp) before
-                issued balance can show.
-              </Alert>
-            ) : null}
-
-            {wallets.length > 1 ? (
-              <Card>
-                <CardContent>
-                  <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Wallets on this account</Typography>
-                  <Stack spacing={1}>
-                    {wallets.map((wallet) => (
-                      <WalletRow
-                        key={wallet.id}
-                        wallet={wallet}
-                        selected={wallet.id === selected.id}
-                        onSelect={() => setSelectedId(wallet.id)}
-                      />
-                    ))}
-                  </Stack>
-                </CardContent>
-              </Card>
-            ) : null}
-
-            <Card>
-              <CardContent>
-                <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Recent wallet activity</Typography>
-                <ActivityList
-                  items={activity}
-                  emptyTitle="No wallet activity yet"
-                  emptyDescription="Transfers and wallet registrations for this account appear here."
-                  onSelect={setSelectedActivity}
-                />
-              </CardContent>
-            </Card>
-          </Stack>
-
-          <Stack spacing={2.5}>
-            <Card>
-              <CardContent>
-                <Typography sx={{ fontWeight: 700 }}>Receive</Typography>
-                <Typography color="text.secondary" sx={{ fontSize: '0.85rem', mt: 0.5, mb: 2 }}>
-                  Send only {selected.asset} on {selected.chain} to this address.
+                <Typography
+                  sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '0.85rem' }}
+                >
+                  {shortAddress(xrplWallet.address, 8)}
                 </Typography>
-                <Stack alignItems="center" spacing={2}>
-                  <Box
-                    sx={{
-                      p: 1.5,
-                      bgcolor: '#FFFFFF',
-                      borderRadius: 2,
-                      border: '1px solid',
-                      borderColor: 'divider',
-                    }}
-                  >
-                    <QRCodeSVG value={selected.address} size={168} />
-                  </Box>
-                  <CopyField label="Address" value={selected.address} onCopied={() => setCopied(true)} />
-                </Stack>
-                <Stack direction="row" spacing={1} sx={{ mt: 1.5 }} flexWrap="wrap" useFlexGap>
-                  <Button variant="outlined" size="small" onClick={() => setReceiveOpen(true)}>
-                    Open receive sheet
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Button variant="outlined" size="small" onClick={() => setSheetAddress(xrplWallet.address)}>
+                    Show QR
                   </Button>
                   <Button
                     component={MuiLink}
-                    href={explorerUrl(xrpl.network, selected.address)}
+                    href={explorerUrl(xrpl.network, xrplWallet.address)}
                     target="_blank"
                     rel="noopener noreferrer"
                     variant="text"
+                    size="small"
                     startIcon={<OpenInNewIcon />}
                   >
                     Explorer
                   </Button>
+                  {!connected && isPalisadeConfigured() ? (
+                    <Button
+                      variant="text"
+                      size="small"
+                      disabled={connecting}
+                      onClick={() => palisade.connect('connect')}
+                    >
+                      {connecting ? 'Opening passkey…' : 'Sign in with passkey'}
+                    </Button>
+                  ) : null}
                 </Stack>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent>
-                <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Passkey</Typography>
-                <Stack spacing={1.25}>
-                  <Detail
-                    label="Connected device"
-                    value={connected ? shortAddress(connected, 8) : 'Not signed in'}
-                  />
-                  <Detail
-                    label="Matches this wallet"
-                    value={connected && connected === selected.address ? 'Yes' : 'No'}
-                  />
+              </Stack>
+              {xrplWallets.length > 1 ? (
+                <Stack spacing={1}>
+                  {xrplWallets.map((wallet) => (
+                    <WalletRow
+                      key={wallet.id}
+                      wallet={wallet}
+                      selected={wallet.id === xrplWallet.id}
+                      onSelect={() => setSelectedId(wallet.id)}
+                    />
+                  ))}
                 </Stack>
-                {connected && connected !== selected.address ? (
-                  <Alert severity="info" sx={{ mt: 1.5 }}>
-                    A different passkey is connected. Sign in with the wallet that owns this
-                    address before sending.
-                  </Alert>
-                ) : null}
-                {!connected && isPalisadeConfigured() ? (
-                  <Button
-                    sx={{ mt: 2 }}
-                    variant="outlined"
-                    disabled={connecting}
-                    onClick={() => palisade.connect('connect')}
-                  >
-                    {connecting ? 'Opening passkey…' : 'Sign in with passkey'}
-                  </Button>
-                ) : null}
-              </CardContent>
-            </Card>
-          </Stack>
-        </Box>
+              ) : null}
+            </Stack>
+          </CardContent>
+        </Card>
       ) : isPalisadeXrplEnabled() && !isPrivyConfigured() ? (
         <EmptyWallet
           palisadeConfigured={palisade.configured}
@@ -455,17 +445,23 @@ export default function CryptoPage() {
       ) : null}
 
       <DetailSheet
-        open={receiveOpen && Boolean(selected)}
-        onClose={() => setReceiveOpen(false)}
-        title="Receive RLUSD"
-        subtitle="Only send RLUSD on XRPL to this address"
+        open={Boolean(sheetAddress)}
+        onClose={() => setSheetAddress(null)}
+        title={sheetIsXrpl ? 'Receive RLUSD' : 'Receive USDC'}
+        subtitle={
+          sheetIsXrpl
+            ? 'Only send RLUSD on XRPL to this address'
+            : `Only send USDC on ${echoNetworkLabel()} to this address`
+        }
         footer={
           <Alert severity="warning">
-            Wrong network or asset can permanently lose funds. Double-check XRPL + RLUSD.
+            {sheetIsXrpl
+              ? 'Wrong network or asset can permanently lose funds. Double-check XRPL and RLUSD.'
+              : `Wrong network or asset can permanently lose funds. Double-check ${echoNetworkLabel()} and USDC.`}
           </Alert>
         }
       >
-        {selected ? (
+        {sheetAddress ? (
           <Stack spacing={2} alignItems="center">
             <Box
               sx={{
@@ -476,16 +472,23 @@ export default function CryptoPage() {
                 borderColor: 'divider',
               }}
             >
-              <QRCodeSVG value={selected.address} size={180} />
+              <QRCodeSVG value={sheetAddress} size={180} />
             </Box>
             <Box sx={{ width: '100%' }}>
-              <DetailCopyRow label="Address" value={selected.address} mono />
-              <DetailCopyRow label="Asset" value={selected.asset} />
-              <DetailCopyRow label="Network" value={`XRPL ${xrpl.network}`} />
+              <DetailCopyRow label="Address" value={sheetAddress} mono />
+              <DetailCopyRow label="Asset" value={sheetIsXrpl ? 'RLUSD' : 'USDC'} />
+              <DetailCopyRow
+                label="Network"
+                value={sheetIsXrpl ? `XRPL ${xrpl.network}` : echoNetworkLabel()}
+              />
               <DetailLinkRow
                 label="Explorer"
-                href={explorerUrl(xrpl.network, selected.address)}
-                text="Open account on XRPL explorer"
+                href={
+                  sheetIsXrpl
+                    ? explorerUrl(xrpl.network, sheetAddress)
+                    : echoExplorerAddressUrl(sheetAddress)
+                }
+                text="Open account on explorer"
               />
             </Box>
           </Stack>
@@ -556,17 +559,6 @@ function mergeLiveHoldings(
     return 3;
   };
   return next.sort((a, b) => rank(a.asset) - rank(b.asset) || a.asset.localeCompare(b.asset));
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <Stack direction="row" justifyContent="space-between" spacing={2}>
-      <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-        {label}
-      </Typography>
-      <Typography sx={{ fontSize: '0.85rem', fontWeight: 650 }}>{value}</Typography>
-    </Stack>
-  );
 }
 
 function WalletRow({
