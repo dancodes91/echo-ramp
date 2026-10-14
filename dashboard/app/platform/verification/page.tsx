@@ -17,7 +17,16 @@ import {
   useTheme,
 } from '@mui/material';
 import { useSearchParams } from 'next/navigation';
-import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
+import {
+  cloneElement,
+  createContext,
+  isValidElement,
+  Suspense,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { EchoKybPackCard } from '@/components/native/EchoKybPackCard';
@@ -46,7 +55,7 @@ import {
 import { queryKeys } from '@/lib/query/keys';
 import { useQueryClient } from '@tanstack/react-query';
 
-type RowId = 'pack' | 'privy' | 'avenia' | 'onmeta' | 'person';
+type RowId = 'pack' | 'privy' | 'avenia' | 'onmeta' | 'person' | 'africa';
 type Section = 'company' | 'account' | 'payments';
 
 const SECTION_FOR: Record<RowId, Section> = {
@@ -55,6 +64,7 @@ const SECTION_FOR: Record<RowId, Section> = {
   privy: 'account',
   avenia: 'payments',
   onmeta: 'payments',
+  africa: 'payments',
 };
 
 const SECTION_NOTE: Record<Section, string> = {
@@ -96,15 +106,16 @@ function VerificationBody() {
   const focus = searchParams.get('provider');
   const focused = focusToRow(focus);
   const [section, setSection] = useState<Section>(focused ? SECTION_FOR[focused] : 'company');
-  const [selected, setSelected] = useState<RowId | null>(focused);
+  const [selected, setSelected] = useState<RowId | null>(focused ?? 'pack');
   const [detailHost, setDetailHost] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const next = focusToRow(focus);
-    setSelected(next);
-    if (next) {
-      setSection(SECTION_FOR[next]);
+    if (!next) {
+      return;
     }
+    setSelected(next);
+    setSection(SECTION_FOR[next]);
   }, [focus]);
 
   const showList = !narrow || !selected;
@@ -123,7 +134,7 @@ function VerificationBody() {
             value={section}
             onChange={(_event, value: Section) => {
               setSection(value);
-              setSelected(null);
+              setSelected(value === 'company' ? 'pack' : value === 'account' ? 'privy' : null);
             }}
             variant="scrollable"
             scrollButtons="auto"
@@ -139,42 +150,30 @@ function VerificationBody() {
         <Box
           sx={{
             display: 'grid',
-            gridTemplateColumns: { xs: '1fr', md: 'minmax(280px, 380px) minmax(0, 1fr)' },
+            gridTemplateColumns: { xs: '1fr', md: '248px minmax(0, 1fr)' },
             gap: 2,
             alignItems: 'start',
           }}
         >
           <Card sx={{ display: showList ? 'block' : 'none' }}>
-            <CardContent sx={{ py: 0.5, '&:last-child': { pb: 0.5 } }}>
+            <CardContent sx={{ p: 1, '&:last-child': { pb: 1 } }}>
               {section === 'company' ? (
                 <>
                   <PackRow selected={selected === 'pack'} onSelect={() => setSelected('pack')} />
-                  <PersonRow
-                    selected={selected === 'person'}
-                    onSelect={() => setSelected('person')}
-                    divider={false}
-                  />
+                  <PersonRow selected={selected === 'person'} onSelect={() => setSelected('person')} />
                 </>
               ) : null}
               {section === 'account' ? (
-                <PrivyRow
-                  selected={selected === 'privy'}
-                  onSelect={() => setSelected('privy')}
-                  divider={false}
-                />
+                <PrivyRow selected={selected === 'privy'} onSelect={() => setSelected('privy')} />
               ) : null}
               {section === 'payments' ? (
                 <>
-                  <HoneycoinRow />
-                  <AveniaRow
-                    selected={selected === 'avenia'}
-                    onSelect={() => setSelected('avenia')}
+                  <HoneycoinRow
+                    selected={selected === 'africa'}
+                    onSelect={() => setSelected('africa')}
                   />
-                  <OnMetaRow
-                    selected={selected === 'onmeta'}
-                    onSelect={() => setSelected('onmeta')}
-                    divider={false}
-                  />
+                  <AveniaRow selected={selected === 'avenia'} onSelect={() => setSelected('avenia')} />
+                  <OnMetaRow selected={selected === 'onmeta'} onSelect={() => setSelected('onmeta')} />
                 </>
               ) : null}
             </CardContent>
@@ -192,9 +191,12 @@ function VerificationBody() {
               ) : null}
               <Box ref={setDetailHost} />
               {selected ? null : (
-                <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-                  Select a step.
-                </Typography>
+                <Stack spacing={0.75} sx={{ py: 2, px: 1 }}>
+                  <Typography sx={{ fontWeight: 700 }}>Choose a step</Typography>
+                  <Typography color="text.secondary" sx={{ fontSize: '0.9rem', maxWidth: 420 }}>
+                    Pick a country on the left. Its setup stays in this panel.
+                  </Typography>
+                </Stack>
               )}
             </CardContent>
           </Card>
@@ -217,8 +219,10 @@ function UnlocksSummary() {
   const hint = [walletHint, quorumHint].filter(Boolean).join(' · ');
 
   return (
-    <Stack spacing={1}>
-      <Typography sx={{ fontWeight: 700 }}>What this unlocks</Typography>
+    <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap alignItems="center">
+      <Typography color="text.secondary" sx={{ fontSize: '0.8rem', fontWeight: 650 }}>
+        Unlocks
+      </Typography>
       <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap alignItems="center">
         <Stack direction="row" spacing={1} alignItems="center">
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
@@ -264,7 +268,6 @@ function ChecklistRow({
   selected = false,
   onSelect,
   children,
-  divider = true,
 }: {
   title: string;
   note: string;
@@ -273,72 +276,62 @@ function ChecklistRow({
   selected?: boolean;
   onSelect?: () => void;
   children?: ReactNode;
-  divider?: boolean;
 }) {
-  const theme = useTheme();
-  const narrow = useMediaQuery(theme.breakpoints.down('md'), { noSsr: true });
-  const listHidden = narrow && selected;
-
+  const listStatus = isValidElement(status) ? cloneElement(status) : status;
+  const detailStatus = isValidElement(status) ? cloneElement(status) : status;
   return (
     <Box
+      onClick={onSelect}
+      onKeyDown={
+        onSelect
+          ? (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onSelect();
+              }
+            }
+          : undefined
+      }
+      role={onSelect ? 'button' : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      aria-pressed={onSelect ? selected : undefined}
       sx={{
-        py: 1.75,
-        borderBottom: divider ? '1px solid' : 'none',
-        borderColor: 'divider',
-        borderLeft: '3px solid',
-        borderLeftColor: selected ? 'primary.main' : 'transparent',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 1,
+        minHeight: 40,
+        px: 1.25,
+        py: 0.75,
+        borderRadius: 1.5,
+        cursor: onSelect ? 'pointer' : 'default',
         bgcolor: selected ? 'action.selected' : 'transparent',
-        px: 1,
+        '&:hover': onSelect && !selected ? { bgcolor: 'action.hover' } : undefined,
       }}
     >
-      <Stack
-        direction={{ xs: 'column', sm: 'row' }}
-        spacing={1.5}
-        alignItems={{ sm: 'center' }}
-        justifyContent="space-between"
-      >
-        <Box
-          sx={{ minWidth: 0, flex: 1, cursor: onSelect ? 'pointer' : 'default' }}
-          onClick={onSelect}
-          onKeyDown={
-            onSelect
-              ? (event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    onSelect();
-                  }
-                }
-              : undefined
-          }
-          role={onSelect ? 'button' : undefined}
-          tabIndex={onSelect ? 0 : undefined}
-          aria-pressed={onSelect ? selected : undefined}
-        >
-          <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
-          <Typography color="text.secondary" sx={{ mt: 0.35, fontSize: '0.85rem', lineHeight: 1.45 }}>
-            {note}
-          </Typography>
-        </Box>
-        <Stack
-          direction="row"
-          spacing={1.25}
-          alignItems="center"
-          flexShrink={0}
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => event.stopPropagation()}
-        >
-          {status}
-          {listHidden ? null : action}
-        </Stack>
-      </Stack>
-      <TaskDetail active={Boolean(selected && children)}>
-        <Stack spacing={2}>
-          <Stack direction="row" spacing={1.5} alignItems="center" justifyContent="space-between">
-            <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
-            {listHidden ? status : null}
+      <Typography noWrap sx={{ flex: 1, minWidth: 0, fontWeight: 650, fontSize: '0.9rem' }}>
+        {title}
+      </Typography>
+      <Box sx={{ flexShrink: 0 }}>{listStatus}</Box>
+      <TaskDetail active={selected}>
+        <Stack spacing={2.5}>
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={1.5}
+            alignItems={{ sm: 'flex-start' }}
+            justifyContent="space-between"
+          >
+            <Box sx={{ minWidth: 0, maxWidth: 640 }}>
+              <Typography sx={{ fontWeight: 700, fontSize: '1.15rem' }}>{title}</Typography>
+              <Typography color="text.secondary" sx={{ mt: 0.75, fontSize: '0.9rem', lineHeight: 1.5 }}>
+                {note}
+              </Typography>
+            </Box>
+            <Stack direction="row" spacing={1} alignItems="center" flexShrink={0}>
+              {detailStatus}
+              {action}
+            </Stack>
           </Stack>
           {children}
-          {listHidden ? action : null}
         </Stack>
       </TaskDetail>
     </Box>
@@ -356,11 +349,6 @@ function PackRow({ selected, onSelect }: { selected: boolean; onSelect: () => vo
       status={<LiveStatusChip status={status} />}
       selected={selected}
       onSelect={onSelect}
-      action={
-        <Button variant={status === 'submitted' ? 'outlined' : 'contained'} onClick={onSelect}>
-          {status === 'submitted' ? 'View pack' : 'Continue pack'}
-        </Button>
-      }
     >
       <QueryState
         isPending={pack.isPending}
@@ -377,11 +365,9 @@ function PackRow({ selected, onSelect }: { selected: boolean; onSelect: () => vo
 function PrivyRow({
   selected,
   onSelect,
-  divider = true,
 }: {
   selected: boolean;
   onSelect: () => void;
-  divider?: boolean;
 }) {
   const { token, activeAccount } = usePlatform();
   const toast = useToast();
@@ -460,7 +446,6 @@ function PrivyRow({
   return (
     <ChecklistRow
       title="US account"
-      divider={divider}
       note="Card and bank on this account."
       status={data?.status ? <LiveStatusChip status={data.status} /> : <LiveStatusChip status="not_started" />}
       selected={selected}
@@ -500,12 +485,14 @@ function PrivyRow({
   );
 }
 
-function HoneycoinRow() {
+function HoneycoinRow({ selected, onSelect }: { selected: boolean; onSelect: () => void }) {
   return (
     <ChecklistRow
       title="Africa"
       note="Mobile money and bank. Customers are not asked for a local identity check."
-      status={<Chip size="small" variant="outlined" label="No extra identity check" />}
+      status={<Chip size="small" variant="outlined" label="Open" />}
+      selected={selected}
+      onSelect={onSelect}
     />
   );
 }
@@ -624,11 +611,9 @@ function AveniaRow({ selected, onSelect }: { selected: boolean; onSelect: () => 
 function OnMetaRow({
   selected,
   onSelect,
-  divider = true,
 }: {
   selected: boolean;
   onSelect: () => void;
-  divider?: boolean;
 }) {
   const { token, activeAccount, can } = usePlatform();
   const canSetUpProvider = can('setup.fiat_provider');
@@ -696,7 +681,6 @@ function OnMetaRow({
   return (
     <ChecklistRow
       title="India"
-      divider={divider}
       note="UPI and bank transfer. A local identity check still has to finish. Email is filled from the Rheza pack when it is saved."
       status={<LiveStatusChip status={data?.status ?? 'not_started'} />}
       selected={selected}
@@ -734,11 +718,9 @@ function OnMetaRow({
 function PersonRow({
   selected,
   onSelect,
-  divider = true,
 }: {
   selected: boolean;
   onSelect: () => void;
-  divider?: boolean;
 }) {
   const { token, session } = usePlatform();
   const toast = useToast();
@@ -769,12 +751,11 @@ function PersonRow({
 
   return (
     <ChecklistRow
-      title="Identity check"
+      title="Identity"
       note="Required before wallet payments. Payment providers still approve their own fiat access."
       status={<LiveStatusChip status={status} />}
       selected={selected}
       onSelect={onSelect}
-      divider={divider}
       action={
         approved ? null : (
           <Button variant="outlined" disabled={busy} onClick={() => void start()}>
