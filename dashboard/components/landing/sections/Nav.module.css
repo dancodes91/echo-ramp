@@ -52,15 +52,24 @@
   gap: 6px;
 }
 
-.menuButton {
+.menuButton,
+.close {
   display: none;
+  align-items: center;
+  justify-content: center;
   width: 44px;
   height: 44px;
+  padding: 0;
   border: 1px solid rgba(143, 163, 232, 0.28);
   border-radius: 999px;
   background: transparent;
   color: var(--ink);
   cursor: pointer;
+}
+
+.menuButton svg,
+.close svg {
+  display: block;
 }
 
 .sheet {
@@ -71,10 +80,16 @@
   flex-direction: column;
   gap: 8px;
   padding: 96px 28px 32px;
-  background: rgba(16, 15, 38, 0.96);
+  background: var(--ground);
 }
 
-.sheet a {
+.sheet nav {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet nav a {
+  display: block;
   padding: 14px 0;
   border-bottom: 1px solid rgba(143, 163, 232, 0.14);
   color: var(--ink);
@@ -95,16 +110,14 @@
   position: absolute;
   top: 18px;
   right: 18px;
-  width: 44px;
-  height: 44px;
-  border: 1px solid rgba(143, 163, 232, 0.28);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
+  display: inline-flex;
 }
 
-@media (max-width: 860px) {
+.links a[aria-current='page'] {
+  color: var(--ink);
+}
+
+@media (max-width: 1180px) {
   .links,
   .actions {
     display: none;
@@ -112,7 +125,5 @@
 
   .menuButton {
     display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 }

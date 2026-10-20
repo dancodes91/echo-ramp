@@ -41,17 +41,29 @@
 }
 
 .panel {
-  height: 0;
-  overflow: hidden;
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms ease;
 }
 
-.item:first-child .panel {
-  height: auto;
+.panel[data-open='true'] {
+  grid-template-rows: 1fr;
 }
 
 .panel p {
-  margin: 0 0 18px;
+  overflow: hidden;
+  margin: 0;
   max-width: 62ch;
   color: var(--muted);
   line-height: 1.6;
+}
+
+.panel[data-open='true'] p {
+  margin-bottom: 18px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    transition: none;
+  }
 }

@@ -1,0 +1,264 @@
+.hero {
+  padding: 132px 0 28px;
+}
+
+.hero h1 {
+  margin: 0;
+  max-width: 20ch;
+  font-family: var(--font-display), Inter, sans-serif;
+  font-size: clamp(2.4rem, 5vw, 4.2rem);
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 0.98;
+}
+
+.sub {
+  margin: 18px 0 0;
+  max-width: 40rem;
+  color: var(--muted);
+  font-size: 1.08rem;
+  line-height: 1.6;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.block {
+  margin-top: 56px;
+}
+
+.block h2,
+.wide {
+  max-width: 20ch;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 28px;
+}
+
+.facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.card,
+.plain {
+  padding: 22px;
+  border-radius: 18px;
+  border: 1px solid rgba(143, 163, 232, 0.16);
+  background: rgba(28, 26, 66, 0.55);
+}
+
+.card h2,
+.card h3,
+.plain h3,
+.step h3 {
+  margin: 0;
+  font-family: var(--font-display), Inter, sans-serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.card a {
+  color: var(--mist);
+}
+
+.card p,
+.plain p,
+.step p,
+.prose p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.step > p {
+  margin-top: 0;
+}
+
+.steps {
+  display: grid;
+  gap: 18px;
+  margin: 28px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 14px;
+  align-items: baseline;
+}
+
+.num {
+  color: var(--mist);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.tableWrap {
+  margin-top: 28px;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 640px;
+}
+
+.table th,
+.table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid rgba(143, 163, 232, 0.16);
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.45;
+}
+
+.table th {
+  color: var(--mist);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.table td:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.rate {
+  color: var(--ink);
+  font-family: var(--font-display), Inter, sans-serif;
+  font-size: 1.35rem;
+}
+
+.list {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+
+.list li {
+  padding-left: 16px;
+  border-left: 2px solid var(--accent);
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.note {
+  margin: 16px 0 0;
+  color: var(--sheet-muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  margin-top: 22px;
+  max-width: 560px;
+}
+
+.form label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.form input,
+.form select,
+.form textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(143, 163, 232, 0.28);
+  background: rgba(16, 15, 38, 0.4);
+  color: var(--ink);
+  font: inherit;
+}
+
+.form textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.form button {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--white);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gate {
+  min-height: 70vh;
+  display: grid;
+  align-content: center;
+  padding: 140px 0 80px;
+}
+
+.gate button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--white);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gate h1 {
+  margin: 0 0 12px;
+  font-family: var(--font-display), Inter, sans-serif;
+  font-size: clamp(2rem, 4vw, 3rem);
+  letter-spacing: -0.04em;
+}
+
+.gate p {
+  max-width: 36rem;
+  color: var(--muted);
+  font-size: 1.15rem;
+  line-height: 1.5;
+}
+
+.coming {
+  color: var(--mist);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 800px) {
+  .grid,
+  .facts {
+    grid-template-columns: 1fr;
+  }
+}

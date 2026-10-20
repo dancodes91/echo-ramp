@@ -5,7 +5,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: 1.3fr repeat(3, minmax(0, 1fr));
+  grid-template-columns: 1.1fr repeat(4, minmax(0, 1fr));
   gap: 28px;
 }
 
@@ -45,12 +45,19 @@
   color: var(--ink);
 }
 
+.tagline {
+  margin: 28px 0 0;
+  color: var(--ink);
+  font-family: var(--font-display), Inter, sans-serif;
+  letter-spacing: -0.03em;
+}
+
 .legal {
   margin: 36px 0 0;
-  max-width: 68ch;
+  max-width: none;
   color: var(--sheet-muted);
   font-size: 0.82rem;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .copy {

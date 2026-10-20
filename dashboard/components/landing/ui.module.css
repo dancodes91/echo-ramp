@@ -18,7 +18,7 @@
 
 .h2 {
   margin: 0;
-  max-width: 16ch;
+  max-width: 18ch;
   font-family: var(--font-display), Inter, sans-serif;
   font-size: clamp(2.05rem, 4.2vw, 3.5rem);
   font-weight: 600;

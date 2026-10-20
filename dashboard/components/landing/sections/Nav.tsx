@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { animate, stagger } from 'animejs';
 
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+
 import { cta, navLinks } from '../content';
 import { MagneticLink } from '../MagneticLink';
 import { allowsMotion, ScrollTrigger, useGSAP } from '../motion/useLandingMotion';
@@ -14,6 +17,7 @@ export function Nav() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
 
   useGSAP(() => {
     ScrollTrigger.create({
@@ -81,22 +85,22 @@ export function Nav() {
   return (
     <>
       <header ref={bar} className={styles.bar}>
-        <a className={styles.logo} href="#top" aria-label="Rheza, home">
+        <Link className={styles.logo} href="/" aria-label="Rheza, home">
           <img src="/branding/rheza_lockup_colour_dark.svg" alt="" width={132} height={28} />
-        </a>
+        </Link>
         <nav className={styles.links} aria-label="Page">
           {navLinks.map((link) => (
-            <a key={link.href} href={link.href}>
+            <Link key={link.href} href={link.href} aria-current={pathname === link.href ? 'page' : undefined}>
               {link.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className={styles.actions}>
           <MagneticLink href={cta.signIn.href} variant="ghost">
             {cta.signIn.label}
           </MagneticLink>
-          <MagneticLink href={cta.openAccount.href} variant="primary">
-            {cta.openAccount.label}
+          <MagneticLink href={cta.invitation.href} variant="primary">
+            {cta.invitation.label}
           </MagneticLink>
         </div>
         <button
@@ -105,29 +109,34 @@ export function Nav() {
           className={styles.menuButton}
           aria-expanded={open}
           aria-controls="landing-menu"
+          aria-label="Menu"
           onClick={() => setOpen(true)}
         >
-          Menu
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M3 4.5h12M3 9h12M3 13.5h12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
         </button>
       </header>
       {open ? (
         <div ref={sheet} id="landing-menu" className={styles.sheet} role="dialog" aria-modal="true" aria-label="Menu">
-          <button type="button" className={styles.close} onClick={() => close(true)}>
-            Close
+          <button type="button" className={styles.close} aria-label="Close" onClick={() => close(true)}>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M4.5 4.5l9 9M13.5 4.5l-9 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
           </button>
           <nav aria-label="Page">
             {navLinks.map((link) => (
-              <a key={link.href} href={link.href} data-sheet-link onClick={() => close()}>
+              <Link key={link.href} href={link.href} data-sheet-link onClick={() => close()}>
                 {link.label}
-              </a>
+              </Link>
             ))}
           </nav>
           <div className={styles.sheetActions}>
             <MagneticLink href={cta.signIn.href} variant="line" onClick={() => close()}>
               {cta.signIn.label}
             </MagneticLink>
-            <MagneticLink href={cta.openAccount.href} variant="primary" onClick={() => close()}>
-              {cta.openAccount.label}
+            <MagneticLink href={cta.invitation.href} variant="primary" onClick={() => close()}>
+              {cta.invitation.label}
             </MagneticLink>
           </div>
         </div>
