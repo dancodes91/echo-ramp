@@ -92,6 +92,10 @@ export function useOnmetaLiveHttp(): boolean {
   return useProviderLiveHttp('onmeta');
 }
 
+export function useN3xtLiveHttp(): boolean {
+  return useProviderLiveHttp('n3xt');
+}
+
 export function useXrplLiveMonitor(): boolean {
   if (isStubMode()) {
     return false;

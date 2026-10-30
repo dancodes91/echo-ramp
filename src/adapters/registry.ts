@@ -146,6 +146,17 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     ownsEndUserKyc: true,
     requiredCredentials: ['SUMSUB_APP_TOKEN', 'SUMSUB_SECRET_KEY'],
   },
+  {
+    id: 'n3xt',
+    displayName: 'N3XT',
+    capabilities: [ProviderCapability.BusinessPayments],
+    assets: [],
+    fiatCurrencies: ['USD'],
+    catalogSource: 'static',
+    // N3XT's own login is their KYB. Rheza records the link; it does not decide.
+    ownsEndUserKyc: true,
+    requiredCredentials: ['N3XT_CREDENTIAL_SETS'],
+  },
 ];
 
 const BY_ID: ReadonlyMap<ProviderId, ProviderDescriptor> = new Map(
@@ -200,10 +211,18 @@ export function providerHasCapability(id: string, capability: ProviderCapability
 /** Names of the credentials a provider is missing. Never their values. */
 export function missingCredentials(id: string): readonly string[] {
   const descriptor = requireProviderDescriptor(id);
-  return descriptor.requiredCredentials.filter((key) => {
-    const value = config[key as keyof typeof config];
-    return typeof value !== 'string' || value.length === 0;
-  });
+  return descriptor.requiredCredentials.filter((key) => credentialMissing(key));
+}
+
+function credentialMissing(key: string): boolean {
+  const value = config[key as keyof typeof config];
+  if (typeof value === 'string') {
+    return value.length === 0;
+  }
+  if (value && typeof value === 'object') {
+    return Object.keys(value as Record<string, unknown>).length === 0;
+  }
+  return true;
 }
 
 /**

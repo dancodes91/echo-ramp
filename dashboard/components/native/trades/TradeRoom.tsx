@@ -9,7 +9,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Drawer,
   InputAdornment,
   Menu,
   MenuItem,
@@ -21,84 +20,47 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { PageSkeleton } from '@/components/system/QueryState';
-import { useFinanceStore } from '@/lib/finance/use-finance';
-import {
-  ESCROW_STATUS_LABEL,
-  formatUsdFromCents,
-  otherRole,
-  parseUsdToCents,
-  projectTradeView,
-  remainingCents,
-  sumCents,
-  type FundingSource,
-  type RulingKind,
-  type TradeDocument,
-  type TradeView,
-} from '@/lib/trades/model';
+import { ESCROW_STATUS_LABEL, formatUsdFromCents, otherRole, parseUsdToCents, projectTradeView, remainingCents, type FundingSource, type RulingKind, type TradeDocument } from '@/lib/trades/model';
+import { tradePathway, viewerRoleTitle } from '@/lib/trades/pathway';
 import { useTradeStore } from '@/lib/trades/use-trades';
 
 import { DocumentPreviewDialog } from './DocumentPreviewDialog';
 import { FileKindDialog } from './FileKindDialog';
-import { FinanceDrawer } from './FinanceDrawer';
 import { MilestoneRail } from './MilestoneRail';
 import { TradeChat } from './TradeChat';
 import { TradeDetails } from './TradeDetails';
 
 type DialogKind = 'pay' | 'dispute' | 'ruling' | 'extension' | 'split' | null;
 
-function primaryFor(view: TradeView, milestoneId: string | null): { id: string; label: string } | null {
-  const youSigned = view.viewingAs === 'importer' ? view.debtorSignedTermsAt : view.supplierSignedTermsAt;
-  if (view.escrowStatus === 'agreed') {
-    return youSigned ? null : { id: 'sign-terms', label: 'Sign the terms' };
+function statusColor(status: string): 'default' | 'warning' | 'success' | 'error' {
+  if (status === 'awaiting_funds' || status === 'agreed' || status === 'disputed') {
+    return 'warning';
   }
-  if (view.pendingAgreement) {
-    const signed = view.viewingAs === 'importer' ? view.pendingAgreement.debtorSignedAt : view.pendingAgreement.supplierSignedAt;
-    if (!signed) {
-      return { id: 'sign-agreement', label: 'Agree' };
-    }
+  if (status === 'released' || status === 'funded' || status === 'in_progress' || status === 'closed') {
+    return 'success';
   }
-  if (view.escrowStatus === 'awaiting_funds' && view.viewingAs === 'importer') {
-    return { id: 'pay', label: 'Record a payment' };
+  if (status === 'lapsed' || status === 'refunded') {
+    return 'error';
   }
-  if (view.escrowStatus !== 'funded') {
-    return null;
-  }
-  const milestone =
-    view.milestones.find((item) => item.id === milestoneId) ??
-    view.milestones.find((item) => item.taskStatus !== 'released' && item.taskStatus !== 'refunded' && item.taskStatus !== 'ruled');
-  if (!milestone) {
-    return null;
-  }
-  if (milestone.taskStatus === 'disputed' && milestone.dispute) {
-    const feeAt = view.viewingAs === 'importer' ? milestone.dispute.debtorFeeAt : milestone.dispute.supplierFeeAt;
-    if (!feeAt) {
-      return { id: 'fee', label: 'Record the reviewer fee' };
-    }
-    if (milestone.dispute.debtorFeeAt && milestone.dispute.supplierFeeAt && !milestone.dispute.ruling) {
-      return { id: 'ruling', label: 'Record the ruling' };
-    }
-    return null;
-  }
-  if (milestone.taskStatus === 'window' && milestone.windowPassed && !milestone.dispute) {
-    return { id: 'release', label: 'Release this milestone' };
-  }
-  if (milestone.taskStatus === 'open') {
-    return { id: 'evidence', label: 'Record evidence' };
-  }
-  return null;
+  return 'default';
 }
+
+const cardSx = {
+  p: { xs: 2, md: 2.5 },
+  borderRadius: '8px',
+  border: '1px solid',
+  borderColor: 'divider',
+  bgcolor: 'background.paper',
+} as const;
 
 export function TradeRoom({ tradeId }: { tradeId: string }) {
   const store = useTradeStore();
-  const finance = useFinanceStore();
   const record = store.trades?.find((trade) => trade.id === tradeId) ?? null;
   const [seeingOther, setSeeingOther] = useState(false);
-  const [financeOpen, setFinanceOpen] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
   const [filing, setFiling] = useState(false);
   const [preview, setPreview] = useState<TradeDocument | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [inspectedId, setInspectedId] = useState<string | null>(null);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [dateAnchor, setDateAnchor] = useState<HTMLElement | null>(null);
   const [dialog, setDialog] = useState<DialogKind>(null);
@@ -108,12 +70,11 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
   const [ruling, setRuling] = useState<RulingKind>('release');
   const [share, setShare] = useState('50');
   const [nextDate, setNextDate] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     setSeeingOther(false);
-    setFinanceOpen(false);
-    setDetailsOpen(false);
-    setSelectedId(null);
+    setInspectedId(null);
     setDialog(null);
   }, [tradeId]);
 
@@ -134,8 +95,13 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
 
   const viewingAs = seeingOther ? otherRole(record.yourRole) : record.yourRole;
   const view = projectTradeView(record, viewingAs);
-  const selected = view.milestones.find((milestone) => milestone.id === selectedId) ?? view.milestones[0] ?? null;
-  const primary = primaryFor(view, selected?.id ?? null);
+  const pathway = tradePathway(view);
+  const inspected =
+    pathway.steps.find((step) => step.id === inspectedId) ??
+    pathway.steps.find((step) => step.id === pathway.currentId) ??
+    pathway.steps[0];
+  const currentMilestone = view.milestones.find((milestone) => milestone.id === pathway.currentId) ?? null;
+  const inspectingCurrent = inspected?.id === pathway.currentId;
 
   const openDocument = (documentId: string) => {
     setPreview(view.documents.find((item) => item.id === documentId) ?? null);
@@ -155,140 +121,161 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
   };
 
   const runPrimary = () => {
-    if (!primary || !selected) {
-      if (primary?.id === 'sign-terms') {
-        store.signTerms(record.id, viewingAs);
-      }
+    if (!inspected?.action || !inspectingCurrent) {
       return;
     }
-    if (primary.id === 'sign-terms') {
+    if (inspected.action === 'sign-terms') {
       store.signTerms(record.id, viewingAs);
+      setInspectedId(null);
       return;
     }
-    if (primary.id === 'sign-agreement') {
+    if (inspected.action === 'sign-agreement') {
       store.signAgreement(record.id, viewingAs);
+      setInspectedId(null);
       return;
     }
-    if (primary.id === 'pay') {
+    if (inspected.action === 'pay') {
       setAmount('');
       setSource('balance');
+      setActionError(null);
       setDialog('pay');
       return;
     }
-    if (primary.id === 'evidence') {
-      store.recordEvidence(record.id, selected.id);
+    if (inspected.action === 'evidence') {
+      store.recordEvidence(record.id, inspected.id);
+      setInspectedId(null);
       return;
     }
-    if (primary.id === 'release') {
-      store.releaseMilestone(record.id, selected.id);
+    if (inspected.action === 'release') {
+      store.releaseMilestone(record.id, inspected.id);
+      setInspectedId(null);
       return;
     }
-    if (primary.id === 'fee') {
-      store.recordReviewerFee(record.id, viewingAs, selected.id);
+    if (inspected.action === 'fee') {
+      store.recordReviewerFee(record.id, viewingAs, inspected.id);
       return;
     }
-    if (primary.id === 'ruling') {
+    if (inspected.action === 'ruling') {
       setRuling('release');
       setShare('50');
+      setActionError(null);
       setDialog('ruling');
     }
   };
 
-  const details = () => (
-    <TradeDetails
-      view={view}
-      counterpartyName={record.counterpartyName}
-      seeingOther={seeingOther}
-      onSeeingOther={setSeeingOther}
-      primaryLabel={primary?.label ?? null}
-      onPrimary={runPrimary}
-      onOpenDates={setDateAnchor}
-      onOpenMenu={setMenuAnchor}
-      onAddFiles={(files) => {
-        store.clearError();
-        setPendingFiles(files);
-      }}
-      onOpenDocument={setPreview}
-      onDownload={(document) => {
-        void download(document);
-      }}
-      onRemove={(documentId) => {
-        void store.removeFile(record.id, viewingAs, documentId);
-      }}
-    />
-  );
+  const completedCount = pathway.steps.filter((step) => step.tone === 'completed').length;
+  const needsAction = inspectingCurrent && Boolean(inspected?.actionLabel);
 
   return (
-    <Box
-      sx={{
-        height: { xs: 'calc(100dvh - 188px)', md: 'calc(100dvh - 128px)' },
-        minHeight: 480,
-        display: 'flex',
-        flexDirection: { xs: 'column', md: 'row' },
-        minWidth: 0,
-        border: '1px solid',
-        borderColor: 'divider',
-        borderRadius: '8px',
-        overflow: 'hidden',
-        bgcolor: 'background.paper',
-      }}
-    >
-      <Box
-        sx={{
-          width: { xs: '100%', md: 280 },
-          flexShrink: 0,
-          maxHeight: { xs: 220, md: 'none' },
-          overflowY: 'auto',
-          borderBottom: { xs: '1px solid', md: 'none' },
-          borderRight: { md: '1px solid' },
-          borderColor: 'divider',
-          bgcolor: 'background.default',
-        }}
-      >
-        <MilestoneRail view={view} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
-      </Box>
-      <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <Stack
-          direction="row"
-          alignItems="flex-start"
-          justifyContent="space-between"
-          gap={2}
-          sx={{ px: { xs: 2, md: 3 }, py: 2, borderBottom: '1px solid', borderColor: 'divider' }}
-        >
+    <Stack spacing={2} sx={{ minWidth: 0, pb: 2 }}>
+      {store.error ? (
+        <Alert severity="error" onClose={store.clearError}>
+          {store.error}
+        </Alert>
+      ) : null}
+      {actionError && dialog == null ? (
+        <Alert severity="error" onClose={() => setActionError(null)}>
+          {actionError}
+        </Alert>
+      ) : null}
+
+      <Box sx={cardSx}>
+        <Button component={Link} href="/platform/trades" variant="text" size="small" sx={{ minHeight: 32, px: 0, mb: 1 }}>
+          Trades
+        </Button>
+        <Stack direction="row" justifyContent="space-between" alignItems="flex-start" gap={2}>
           <Box sx={{ minWidth: 0 }}>
-            <Button component={Link} href="/platform/trades" variant="text" size="small" sx={{ minHeight: 32, px: 0, mb: 0.5 }}>
-              Trades
-            </Button>
-            <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-              <Typography variant="h4" sx={{ fontSize: { xs: '1.35rem', sm: '1.75rem' } }}>
-                {view.reference}
-              </Typography>
-              <Chip size="small" label={ESCROW_STATUS_LABEL[view.memberStatus]} />
-            </Stack>
-            <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="h4" sx={{ fontSize: { xs: '1.35rem', sm: '1.6rem' } }}>
               {view.goods}
             </Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.5, fontSize: '0.9rem' }}>
+              {viewerRoleTitle(viewingAs)} ↔ {viewerRoleTitle(otherRole(viewingAs))} · {record.counterpartyName}
+            </Typography>
+            <Stack direction="row" alignItems="center" gap={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
+              <Chip size="small" variant="outlined" label="Demonstration" />
+              <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+                {view.reference}
+              </Typography>
+            </Stack>
           </Box>
-          <Stack direction="row" spacing={1} sx={{ flexShrink: 0, pt: 3 }}>
-            <Button size="small" variant="outlined" sx={{ display: { xs: 'inline-flex', md: 'none' } }} onClick={() => setDetailsOpen(true)}>
-              Details
+          <Chip size="small" color={statusColor(view.memberStatus)} label={ESCROW_STATUS_LABEL[view.memberStatus]} sx={{ flexShrink: 0 }} />
+        </Stack>
+        <Button variant="text" size="small" onClick={() => setSeeingOther((value) => !value)} sx={{ px: 0, mt: 1 }}>
+          {seeingOther ? 'Back to your view' : `View as the ${viewerRoleTitle(otherRole(record.yourRole)).toLowerCase()}`}
+        </Button>
+
+        <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={2} sx={{ mt: 2.5 }}>
+          <Typography sx={{ fontWeight: 700 }}>Trade progress</Typography>
+          <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+            {completedCount} completed
+          </Typography>
+        </Stack>
+        <Typography color="text.secondary" sx={{ mt: 0.5, fontSize: '0.9rem' }}>
+          {pathway.placeLine}
+        </Typography>
+        <MilestoneRail pathway={pathway} selectedId={inspected?.id ?? pathway.steps[0].id} onSelect={setInspectedId} />
+        <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={2} sx={{ mt: 1 }}>
+          <Typography sx={{ fontWeight: 700 }}>
+            {inspectingCurrent ? 'Current step' : 'Selected step'}: {inspected?.title}
+          </Typography>
+          {needsAction ? (
+            <Typography color="primary" sx={{ fontSize: '0.85rem', fontWeight: 700, flexShrink: 0 }}>
+              Action required
+            </Typography>
+          ) : null}
+        </Stack>
+        <Typography sx={{ mt: 1 }}>{inspected?.detail}</Typography>
+        {inspected?.amountLabel ? (
+          <Stack direction="row" justifyContent="space-between" alignItems="baseline" gap={2} sx={{ mt: 2 }}>
+            <Typography color="text.secondary">{inspected.id === 'funds' ? 'Expected amount' : 'Amount'}</Typography>
+            <Typography sx={{ fontWeight: 700, fontSize: { xs: '1.15rem', sm: '1.45rem' }, fontVariantNumeric: 'tabular-nums' }}>
+              {inspected.amountLabel}
+            </Typography>
+          </Stack>
+        ) : null}
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 2 }}>
+          <Stack direction="row" spacing={2}>
+            <Button variant="text" size="small" onClick={(event) => setDateAnchor(event.currentTarget)} sx={{ px: 0 }}>
+              Move the date
             </Button>
-            <Button size="small" variant="contained" onClick={() => setFinanceOpen(true)}>
-              Your finance
+            <Button variant="text" size="small" onClick={(event) => setMenuAnchor(event.currentTarget)} sx={{ px: 0 }}>
+              More
             </Button>
           </Stack>
+          {needsAction ? (
+            <Button variant="contained" onClick={runPrimary}>
+              {inspected?.actionLabel}
+            </Button>
+          ) : null}
         </Stack>
-        {store.error ? (
-          <Alert severity="error" onClose={store.clearError} sx={{ m: 2 }}>
-            {store.error}
-          </Alert>
-        ) : null}
-        {finance.error ? (
-          <Alert severity="error" onClose={finance.clearError} sx={{ m: 2 }}>
-            {finance.error}
-          </Alert>
-        ) : null}
-        <Box sx={{ flex: 1, minHeight: 0 }}>
+      </Box>
+
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' },
+          gap: 2,
+          alignItems: 'start',
+        }}
+      >
+        <TradeDetails
+          view={view}
+          counterpartyName={record.counterpartyName}
+          onAddFiles={(files) => {
+            store.clearError();
+            setPendingFiles(files);
+          }}
+          onOpenDocument={setPreview}
+          onDownload={(document) => {
+            void download(document);
+          }}
+          onRemove={(documentId) => {
+            void store.removeFile(record.id, viewingAs, documentId);
+          }}
+        />
+        <Box sx={{ ...cardSx, minHeight: 360, display: 'flex', flexDirection: 'column' }}>
+          <Typography sx={{ fontWeight: 700, mb: 1 }}>Activity</Typography>
+          <Box sx={{ height: { xs: 420, md: 460 } }}>
           <TradeChat
             view={view}
             onSend={(body) => store.send(record.id, viewingAs, body)}
@@ -298,38 +285,9 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
             }}
             onOpenDocument={openDocument}
           />
+          </Box>
         </Box>
       </Box>
-
-      <Box
-        sx={{
-          display: { xs: 'none', md: 'flex' },
-          width: 320,
-          flexShrink: 0,
-          flexDirection: 'column',
-          minHeight: 0,
-          borderLeft: '1px solid',
-          borderColor: 'divider',
-          bgcolor: 'background.default',
-          overflowY: 'auto',
-        }}
-      >
-        {details()}
-      </Box>
-
-      <Drawer
-        anchor="right"
-        open={detailsOpen}
-        onClose={() => setDetailsOpen(false)}
-        slotProps={{ paper: { sx: { width: { xs: '100%', sm: 380 }, bgcolor: 'background.default' } } }}
-      >
-        <Stack direction="row" justifyContent="flex-end" sx={{ px: 1, pt: 1 }}>
-          <Button variant="text" size="small" onClick={() => setDetailsOpen(false)}>
-            Close
-          </Button>
-        </Stack>
-        {details()}
-      </Drawer>
 
       <Menu anchorEl={dateAnchor} open={dateAnchor != null} onClose={() => setDateAnchor(null)}>
         {view.escrowStatus === 'awaiting_funds' ? (
@@ -337,6 +295,7 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
             onClick={() => {
               setDateAnchor(null);
               store.passFundingDate(record.id);
+              setInspectedId(null);
             }}
           >
             Funding date passed
@@ -352,32 +311,31 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
             Performance date passed
           </MenuItem>
         ) : null}
-        {selected?.taskStatus === 'window' && !selected.windowPassed ? (
+        {inspectingCurrent && currentMilestone?.taskStatus === 'window' && !currentMilestone.windowPassed ? (
           <MenuItem
             onClick={() => {
               setDateAnchor(null);
-              store.passWindow(record.id, selected.id);
+              store.passWindow(record.id, currentMilestone.id);
             }}
           >
             Dispute window passed
           </MenuItem>
         ) : null}
-        {selected?.taskStatus === 'disputed' ? (
+        {inspectingCurrent && currentMilestone?.taskStatus === 'disputed' ? (
           <MenuItem
             onClick={() => {
               setDateAnchor(null);
-              store.passDisputeCap(record.id, selected.id);
+              store.passDisputeCap(record.id, currentMilestone.id);
+              setInspectedId(null);
             }}
           >
             Dispute cap passed
           </MenuItem>
         ) : null}
-        {view.escrowStatus !== 'awaiting_funds' && view.escrowStatus !== 'funded' ? (
-          <MenuItem disabled>Nothing to move yet</MenuItem>
-        ) : null}
+        {view.escrowStatus !== 'awaiting_funds' && view.escrowStatus !== 'funded' ? <MenuItem disabled>Nothing to move yet</MenuItem> : null}
       </Menu>
       <Menu anchorEl={menuAnchor} open={menuAnchor != null} onClose={() => setMenuAnchor(null)}>
-        {selected?.taskStatus === 'window' && !selected.windowPassed ? (
+        {inspectingCurrent && currentMilestone?.taskStatus === 'window' && !currentMilestone.windowPassed ? (
           <MenuItem
             onClick={() => {
               setMenuAnchor(null);
@@ -422,46 +380,6 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
         ) : null}
       </Menu>
 
-      <FinanceDrawer
-        open={financeOpen}
-        view={view}
-        onClose={() => setFinanceOpen(false)}
-        onRequestBridge={(amountCents, tenorDays) => store.requestImporterBridge(record.id, viewingAs, amountCents, tenorDays)}
-        onRequestFactoring={(invoiceAmountCents, advanceAmountCents) =>
-          store.requestExporterFactoring(record.id, viewingAs, invoiceAmountCents, advanceAmountCents)
-        }
-        onFundFromBook={() => {
-          const left = remainingCents(record);
-          if (left !== '0') {
-            const paid = store.recordPayment(record.id, viewingAs, left, 'finance');
-            if (!paid) {
-              return;
-            }
-          } else if (!store.noteBookFunding(record.id, viewingAs)) {
-            return;
-          }
-          finance.openLinked({
-            phase: 'debtor_early',
-            counterpartyName: record.counterpartyName,
-            amountCents: left === '0' ? record.amountCents : left,
-            tradeId: record.id,
-            dueOn: record.performanceDeadline,
-          });
-        }}
-        onTakeEarlyPayment={(milestoneIds) => {
-          if (!store.assignEarlyPayment(record.id, viewingAs, milestoneIds)) {
-            return;
-          }
-          const chosen = record.milestones.filter((milestone) => milestoneIds.includes(milestone.id));
-          finance.openLinked({
-            phase: 'escrow_early',
-            counterpartyName: record.counterpartyName,
-            amountCents: sumCents(chosen.map((milestone) => milestone.amountCents)),
-            tradeId: record.id,
-            dueOn: record.performanceDeadline,
-          });
-        }}
-      />
       <FileKindDialog
         files={pendingFiles}
         busy={filing}
@@ -487,6 +405,9 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
         <DialogTitle>Record a payment</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
+            <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
+              This updates the trade record. It does not send or lock funds.
+            </Typography>
             <TextField
               label="Amount"
               value={amount}
@@ -494,11 +415,11 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
               slotProps={{ input: { startAdornment: <InputAdornment position="start">USD</InputAdornment> } }}
               helperText={`Still to record USD ${formatUsdFromCents(remainingCents(record))}.`}
             />
-            <TextField select label="From" value={source} onChange={(event) => setSource(event.target.value as FundingSource)}>
-              <MenuItem value="balance">Own balance</MenuItem>
-              <MenuItem value="bank">Bank transfer</MenuItem>
-              <MenuItem value="finance">Finance</MenuItem>
+            <TextField select label="How it was paid" value={source} onChange={(event) => setSource(event.target.value as FundingSource)}>
+              <MenuItem value="balance">Recorded on the account</MenuItem>
+              <MenuItem value="bank">Recorded as a bank transfer</MenuItem>
             </TextField>
+            {actionError && dialog === 'pay' ? <Alert severity="error">{actionError}</Alert> : null}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -508,22 +429,17 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
             onClick={() => {
               const cents = parseUsdToCents(amount);
               if (!cents) {
+                setActionError('Enter an amount in USD, with up to 2 decimal places.');
                 return;
               }
               const paid = store.recordPayment(record.id, viewingAs, cents, source);
-              if (paid && source === 'finance') {
-                finance.openLinked({
-                  phase: 'debtor_early',
-                  counterpartyName: record.counterpartyName,
-                  amountCents: cents,
-                  tradeId: record.id,
-                  dueOn: record.performanceDeadline,
-                });
+              if (paid) {
+                setDialog(null);
+                setInspectedId(null);
               }
-              setDialog(null);
             }}
           >
-            Record
+            Record payment
           </Button>
         </DialogActions>
       </Dialog>
@@ -531,15 +447,18 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
       <Dialog open={dialog === 'dispute'} onClose={() => setDialog(null)} maxWidth="xs" fullWidth>
         <DialogTitle>Raise a dispute</DialogTitle>
         <DialogContent>
-          <TextField label="Reason" value={reason} onChange={(event) => setReason(event.target.value)} fullWidth multiline minRows={3} sx={{ mt: 1 }} />
+          <Typography color="text.secondary" sx={{ fontSize: '0.9rem', mb: 1 }}>
+            This updates the trade record. It does not move funds.
+          </Typography>
+          <TextField label="Reason" value={reason} onChange={(event) => setReason(event.target.value)} fullWidth multiline minRows={3} />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDialog(null)}>Cancel</Button>
           <Button
             variant="contained"
             onClick={() => {
-              if (selected) {
-                store.raiseDispute(record.id, viewingAs, selected.id, reason);
+              if (currentMilestone) {
+                store.raiseDispute(record.id, viewingAs, currentMilestone.id, reason);
               }
               setDialog(null);
             }}
@@ -550,9 +469,12 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
       </Dialog>
 
       <Dialog open={dialog === 'ruling'} onClose={() => setDialog(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>Record the ruling</DialogTitle>
+        <DialogTitle>Record demo decision</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
+            <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
+              This is a demonstration record, not an independent ruling and not an arbitrator. It updates this trade and does not move funds.
+            </Typography>
             <TextField select label="Outcome" value={ruling} onChange={(event) => setRuling(event.target.value as RulingKind)}>
               <MenuItem value="release">Release</MenuItem>
               <MenuItem value="refund">Refund</MenuItem>
@@ -566,6 +488,7 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
                 helperText="Whole percent of this milestone, from 1 to 99."
               />
             ) : null}
+            {actionError && dialog === 'ruling' ? <Alert severity="error">{actionError}</Alert> : null}
           </Stack>
         </DialogContent>
         <DialogActions>
@@ -573,15 +496,18 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
           <Button
             variant="contained"
             onClick={() => {
-              if (!selected) {
+              if (!currentMilestone) {
                 return;
               }
               const bps = ruling === 'split' ? Number(share) * 100 : null;
-              store.recordRuling(record.id, selected.id, ruling, bps);
-              setDialog(null);
+              const recorded = store.recordRuling(record.id, currentMilestone.id, ruling, bps);
+              if (recorded) {
+                setDialog(null);
+                setInspectedId(null);
+              }
             }}
           >
-            Record
+            Record demo decision
           </Button>
         </DialogActions>
       </Dialog>
@@ -637,6 +563,6 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
           </Button>
         </DialogActions>
       </Dialog>
-    </Box>
+    </Stack>
   );
 }

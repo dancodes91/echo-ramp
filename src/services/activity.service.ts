@@ -1,17 +1,21 @@
+import { centsToUsd } from '../adapters/n3xt/n3xt-map.js';
 import { config } from '../config/index.js';
 import { AccountAccessRole } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { businessPaymentsService } from './business-payments.service.js';
 import { bankLinksRepo } from '../db/repositories/bank-links.repo.js';
 import { ordersRepo } from '../db/repositories/orders.repo.js';
 import { transfersRepo } from '../db/repositories/transfers.repo.js';
 import { walletsRepo } from '../db/repositories/wallets.repo.js';
 import { accountsRepo } from '../db/repositories/accounts.repo.js';
+import { businessPaymentsRepo, type BusinessPaymentRow } from '../db/repositories/business-payments.repo.js';
 import { railOrdersRepo } from '../db/repositories/rail-orders.repo.js';
 import { walletActionsRepo } from '../db/repositories/wallet-actions.repo.js';
 import { formatMoney } from '../domain/money.js';
 import { railActivityLabel } from '../domain/hub-catalog.js';
 import { getProviderDescriptor } from '../adapters/registry.js';
 import { chainByEvmChainId, getChain } from '../lib/chains.js';
+import { logger } from '../lib/logger.js';
 import {
   MovementDirection,
   WalletActionKind,
@@ -24,7 +28,8 @@ export type ActivityKind =
   | 'bank_link'
   | 'wallet'
   | 'rail_order'
-  | 'wallet_action';
+  | 'wallet_action'
+  | 'business_payment';
 export type ActivityDirection = 'in' | 'out' | 'neutral';
 
 export interface ActivityItem {
@@ -49,17 +54,23 @@ function xrplExplorerTx(hash: string | null | undefined): string | null {
   return `${host}/transactions/${hash}`;
 }
 
+const log = logger.child({ name: 'activity' });
+
 export class ActivityService {
   async listForAccount(userId: string, accountId: string, limit = 50): Promise<ActivityItem[]> {
     await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);
+    await businessPaymentsService.syncAccount(accountId).catch((error: unknown) => {
+      log.warn({ err: error, accountId }, 'business_payment_sync_failed');
+    });
 
-    const [transfers, orders, bankLinks, wallets, railOrders, walletActions] = await Promise.all([
+    const [transfers, orders, bankLinks, wallets, railOrders, walletActions, businessPayments] = await Promise.all([
       transfersRepo.findByAccountId(accountId, limit),
       ordersRepo.findByAccountId(accountId, limit),
       bankLinksRepo.findByAccountId(accountId),
       walletsRepo.findByAccountId(accountId),
       railOrdersRepo.listByAccountId(accountId),
       walletActionsRepo.listByAccountId(accountId),
+      businessPaymentsRepo.listByAccount(accountId, limit),
     ]);
 
     const counterpartAccountIds = new Set<string>();
@@ -165,6 +176,10 @@ export class ActivityService {
       items.push(toWalletActionActivityItem(action));
     }
 
+    for (const payment of businessPayments) {
+      items.push(toBusinessPaymentActivityItem(payment));
+    }
+
     for (const wallet of wallets) {
       items.push({
         id: `wallet:${wallet.id}`,
@@ -185,6 +200,35 @@ export class ActivityService {
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
       .slice(0, limit);
   }
+}
+
+export function toBusinessPaymentActivityItem(payment: BusinessPaymentRow): ActivityItem {
+  const name = payment.counterpartyName;
+  let title = name ? `Paid ${name}` : 'Paid a business';
+  if (payment.kind === 'fee') {
+    title = 'N3XT fee';
+  } else if (payment.kind === 'deposit') {
+    title = 'Deposit';
+  } else if (payment.kind === 'internal') {
+    title = 'Transfer inside the business';
+  } else if (payment.kind === 'escrow') {
+    title = payment.direction === 'in' ? `Escrow from ${name ?? 'a business'}` : `Escrow to ${name ?? 'a business'}`;
+  } else if (payment.direction === 'in') {
+    title = name ? `Received from ${name}` : 'Received from a business';
+  }
+  return {
+    id: `business_payment:${payment.id}`,
+    kind: 'business_payment',
+    title,
+    amount: centsToUsd(payment.amountBase),
+    asset: 'USD',
+    direction: payment.direction === 'internal' ? 'neutral' : payment.direction,
+    status: payment.status,
+    created_at: payment.createdAt.toISOString(),
+    reference: payment.providerPaymentId,
+    counterparty_label: payment.kind === 'fee' ? 'N3XT fee' : name,
+    explorer_url: null,
+  };
 }
 
 export function toWalletActionActivityItem(action: WalletAction): ActivityItem {

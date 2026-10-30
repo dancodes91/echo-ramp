@@ -85,7 +85,11 @@ export default function MovePage() {
   const amountOk = isValidAmount(amount);
   const canContinue = Boolean(canTransfer && destAccount && sourceWallet && destWallet && amountOk);
   const activity = (activityQuery.data?.items ?? []).filter(
-    (item) => item.kind === 'transfer' || item.kind === 'order' || item.kind === 'rail_order',
+    (item) =>
+      item.kind === 'transfer' ||
+      item.kind === 'order' ||
+      item.kind === 'rail_order' ||
+      item.kind === 'business_payment',
   ).slice(0, 6);
 
   useEffect(() => {

@@ -45,7 +45,7 @@ function matchesKind(item: PlatformActivityItem, kind: KindChip): boolean {
     return true;
   }
   if (kind === 'payment') {
-    return item.kind === 'transfer' || item.kind === 'rail_order' || item.kind === 'order';
+    return item.kind === 'transfer' || item.kind === 'rail_order' || item.kind === 'order' || item.kind === 'business_payment';
   }
   if (kind === 'account') {
     return item.kind === 'wallet' || item.kind === 'wallet_action';

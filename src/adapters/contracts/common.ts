@@ -24,7 +24,8 @@ export type ProviderId =
   | 'lydiam'
   | 'bcb'
   | 'plaid_us'
-  | 'sumsub';
+  | 'sumsub'
+  | 'n3xt';
 
 /** Mirrors `ADAPTER_MODE`. */
 export type ProviderEnvironment = 'stub' | 'sandbox' | 'live';

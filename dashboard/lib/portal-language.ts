@@ -209,6 +209,9 @@ export function portalActivityKind(kind: string): string {
   if (kind === 'bank_link') {
     return 'Bank';
   }
+  if (kind === 'business_payment') {
+    return 'Payment';
+  }
   return 'Payment';
 }
 

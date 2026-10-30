@@ -9,11 +9,12 @@ import { ConnectBankButton } from '@/components/native/ConnectBankButton';
 import { DetailCopyRow, DetailSheet } from '@/components/native/DetailSheet';
 import { EmptyState, MoneyHero } from '@/components/native/MoneyHero';
 import { PageHeader } from '@/components/native/PageHeader';
+import { PayBusinessDialog } from '@/components/native/PayBusinessDialog';
 import { PendingBusinessPanel } from '@/components/native/PendingBusinessPanel';
 import { useNativeUi } from '@/components/native/NativeUiContext';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { QueryState } from '@/components/system/QueryState';
-import { usePlatformBankLinks } from '@/lib/query/hooks';
+import { useBusinessCounterparties, useBusinessWallets, usePlatformBankLinks, useSendBusinessPayment } from '@/lib/query/hooks';
 
 const CORRIDORS = [
   { href: '/platform/corridors?region=africa', title: 'Africa', body: 'Mobile money and bank' },
@@ -25,6 +26,7 @@ export default function CashPage() {
   const { token, session, activeAccount, capabilities, refresh, can } = usePlatform();
   const { openAddMoney, openCashOut } = useNativeUi();
   const [wireOpen, setWireOpen] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
   const named = session?.named_account ?? null;
   const kycOk = session?.kyc.status === 'approved';
   const canSetUpPayments = can('setup.fiat_provider');
@@ -32,6 +34,12 @@ export default function CashPage() {
   const canCashOut = capabilities?.providers.some((provider) => provider.actions.fiat_out?.allowed) ?? false;
   const bankQuery = usePlatformBankLinks();
   const links = bankQuery.data?.bank_links ?? [];
+  const businessWallets = useBusinessWallets();
+  const counterparties = useBusinessCounterparties(Boolean(businessWallets.data?.linked));
+  const sendPayment = useSendBusinessPayment();
+  const business = businessWallets.data;
+  const sandbox =
+    business?.environment === 'beta' ? 'Beta sandbox' : business?.environment === 'omega' ? 'Omega sandbox' : null;
 
   return (
     <Stack spacing={3}>
@@ -68,7 +76,38 @@ export default function CashPage() {
             </Button>
           }
         />
-      ) : (
+      ) : null}
+
+      {business?.linked
+        ? business.wallets.map((wallet) => (
+            <MoneyHero
+              key={wallet.ref}
+              label={wallet.nickname ?? 'USD available'}
+              amount={wallet.available}
+              currency="USD"
+              badge={sandbox ? <Chip size="small" label={sandbox} /> : undefined}
+              subtitle={business.business_name ?? 'Business account'}
+              actions={
+                <Button
+                  variant="contained"
+                  disabled={!business.money_movement_enabled}
+                  onClick={() => {
+                    sendPayment.reset();
+                    setPayOpen(true);
+                  }}
+                >
+                  Pay a business
+                </Button>
+              }
+            />
+          ))
+        : null}
+
+      {business?.linked && business.wallets.length === 0 ? (
+        <EmptyState title="No USD wallet yet" description="The linked business has no spendable USD wallet." />
+      ) : null}
+
+      {!named && !business?.linked && !businessWallets.isPending && !businessWallets.isError ? (
         <EmptyState
           title="No named account yet"
           description={
@@ -80,7 +119,15 @@ export default function CashPage() {
           onAction={kycOk ? () => openAddMoney() : undefined}
           actionHref={kycOk ? undefined : '/platform/verification'}
         />
-      )}
+      ) : null}
+
+      {businessWallets.isError ? (
+        <Callout tone="warning">Business balances are unavailable right now.</Callout>
+      ) : null}
+
+      {business?.linked && !business.money_movement_enabled ? (
+        <Callout tone="info">Payments between businesses are turned off in this environment.</Callout>
+      ) : null}
 
       <Box>
         <Typography sx={{ fontWeight: 700, mb: 1.25 }}>Last-mile tools</Typography>
@@ -197,6 +244,20 @@ export default function CashPage() {
           </Stack>
         ) : null}
       </DetailSheet>
+
+      <PayBusinessDialog
+        open={payOpen}
+        onClose={() => {
+          setPayOpen(false);
+          sendPayment.reset();
+        }}
+        wallets={business?.wallets ?? []}
+        counterparties={counterparties.data?.counterparties ?? []}
+        busy={sendPayment.isPending}
+        error={sendPayment.error instanceof Error ? sendPayment.error.message : null}
+        result={sendPayment.data?.payment ?? null}
+        onSubmit={(input) => sendPayment.mutate(input)}
+      />
     </Stack>
   );
 }

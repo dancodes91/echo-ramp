@@ -35,6 +35,7 @@ const PROVIDER_IDS = [
   'bcb',
   'plaid_us',
   'sumsub',
+  'n3xt',
 ] as const;
 
 const providerList = z.string().transform((value, ctx) => {
@@ -49,6 +50,36 @@ const providerList = z.string().transform((value, ctx) => {
   }
   return entries as (typeof PROVIDER_IDS)[number][];
 });
+
+const n3xtCredentialSetSchema = z.object({
+  clientId: z.string().min(1),
+  clientSecret: z.string().min(1),
+});
+
+function parseN3xtCredentialSets(
+  value: string | undefined,
+  ctx: z.RefinementCtx,
+): Record<string, { clientId: string; clientSecret: string }> {
+  if (!value) {
+    return {};
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value) as unknown;
+  } catch {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'N3XT_CREDENTIAL_SETS must be JSON' });
+    return {};
+  }
+  const record = z.record(z.string().regex(/^[a-z][a-z0-9_]{0,31}$/), n3xtCredentialSetSchema).safeParse(parsed);
+  if (!record.success) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'N3XT_CREDENTIAL_SETS must map an alias to clientId and clientSecret',
+    });
+    return {};
+  }
+  return record.data;
+}
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -293,6 +324,27 @@ const envSchema = z.object({
   ONMETA_WEBHOOK_SECRET: z.string().min(1).optional(),
   /** Standalone KYC widget origin. Defaults from the API host (stg vs prod). */
   ONMETA_KYC_WIDGET_BASE_URL: z.string().url().optional(),
+
+  // ─── N3XT (US business payments) ───────────────────────────────────────────
+
+  /**
+   * Which N3XT host to call. Unset until an operator chooses one. Production
+   * is refused unless ADAPTER_MODE is live, and money movement is refused there.
+   */
+  N3XT_ENVIRONMENT: z.enum(['beta', 'omega', 'production']).optional(),
+  /**
+   * Alias → client credentials. The secret stays in the environment. Postgres
+   * stores the alias only.
+   */
+  N3XT_CREDENTIAL_SETS: z
+    .string()
+    .optional()
+    .transform((value, ctx) => parseN3xtCredentialSets(value, ctx)),
+  /** Beta and omega only. Startup refuses this when N3XT_ENVIRONMENT is production. */
+  N3XT_MONEY_MOVEMENT_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 });
 
 export type Config = z.infer<typeof envSchema> & { JWT_SECRET: string };

@@ -1,12 +1,16 @@
 # Echo Ramp v1.2
 
+**As of:** 12 Oct 2026
+
 Non-custodial on/off-ramp orchestration API for the Echo Ramp embeddable widget.
 
 Echo coordinates licensed third-party providers (Lydiam programme, BCB fiat rails, Plaid, Sumsub) but never holds user funds. All outbound bank and crypto movements are user-authenticated.
 
 **Product direction (7 Sep 2026):** evolve this Ramp slice into a provider-neutral hub. **Thin core to build:** Echo account + Privy EVM + USDC/USDT ERC-20, with Stripe/Bridge as interim funding. Then client-chosen rails: Lydiam/BCB (majors), Honeycoin first exotic (Africa on/off-ramp to Privy), later Avenia (LATAM) and OnMeta (INR). Palisade/XRPL is demo/RWA, not a production blocker. Onramper and Rain/Visa are parked. Each perimeter provider retains KYC/KYB, custody and settlement.
 
-**Current-code boundary:** `/platform` and the embeddable widget both use the rail picker (Privy Bridge/card, Honeycoin, Avenia, OnMeta) against `/v1/client/:accountId/rails*`. Palisade XRPL remains a gated demo (`VITE_ENABLE_PALISADE_XRPL` + RLUSD session). Live money still requires Privy Dashboard allowlisting of the **widget origin** plus provider credentials.
+**Current-code boundary:** `/platform` and the widget use an explicit rail picker. Generic identity capture defaults to Sumsub; business wallet eligibility requires approved personal capture, a submitted Echo pack and current sanctions clearance. Fiat remains provider-specific. Privy business wallets also require Bridge verification and a client-owned 2-of-N organization quorum. Lydiam is optional.
+
+Sanctions/address screening is an abstraction with a deterministic stub only; sandbox/live fail closed pending a vendor. There is no Sumsub AML adapter, transaction monitoring or Travel Rule implementation, and no live-money/compliance proof or credentials in this repository.
 
 ## Stack
 
@@ -81,6 +85,9 @@ npm run dashboard                # Next.js :3001 — native app `/platform`, con
 
 | Adapter | Role |
 |---------|------|
+| `IdentityCaptureProvider` / `SumsubAdapter` | Generic personal/business capture; Sumsub default |
+| `ComplianceScreeningProvider` | Sanctions/PEP and wallet-address boundary; deterministic stub only |
+| `PrivyOrganizationAdapter` | Per-business client-owned 2-of-N quorum and organization |
 | `LydiamComplianceAdapter` | Compliance handoff — KYC/KYB pack to Lydiam programme |
 | `BcbAdapter` | Fiat rails — named virtual accounts, deposit webhooks |
 | `LydiamRoutingAdapter` | Ramp/FX — quotes and orders via Lydiam |
@@ -88,7 +95,7 @@ npm run dashboard                # Next.js :3001 — native app `/platform`, con
 
 Palisade Embedded Wallets live in the widget (`@palisadeinc/identity-sdk`). Set `VITE_PALISADE_CLIENT_ID` in `widget/.env` for the **widget** origin (`http://127.0.0.1:5173` in dev). Without a clientId the wallet step falls back to manual XRPL address entry.
 
-Privy is the **selected production EVM wallet** under the same Echo account (not in code). Honeycoin is the first exotic to add after core (on/off-ramp to Privy `receiverAddress` only — skip their WaaS). Do not describe Privy, Honey, multi-provider selection, or external-account linking as shipped.
+Privy EVM, Honeycoin/Avenia/OnMeta adapters and multi-provider selection are in code but credential-gated and not production-proven. Linking arbitrary pre-existing external accounts remains provider-dependent.
 
 Configure via `ROUTING_PROVIDER=lydiam` (default) and `FIAT_PROVIDER=bcb`.
 
@@ -130,6 +137,9 @@ npm test
 | `BcbAdapter` | `BCB_CLIENT_ID`, `BCB_ACCOUNT_ID` | Auto-provisions test IBANs |
 | `PlaidAdapter` | `PLAID_CLIENT_ID`, `PLAID_SECRET` | Stub bank / link tokens |
 | `SumsubAdapter` | `SUMSUB_APP_TOKEN`, `SUMSUB_SECRET_KEY` | Mock SDK tokens |
+| `ComplianceScreeningProvider` | `SCREENING_TIMEOUT_MS`, `SCREENING_CURRENT_TTL_MS` | Deterministic clear fixtures; no live adapter |
 | `XrplMonitorAdapter` | `XRPL_RPC_URL`, `XRPL_NETWORK`, `RLUSD_*` | Stub or live verify |
 
 Set `ADAPTER_MODE=sandbox` (or `live`) and partner credentials to call real sandbox APIs.
+
+Integration details: [identity capture](docs/integrations/identity-capture.md), [sanctions screening](docs/integrations/compliance-screening.md), [KYB orchestration](docs/integrations/kyb-orchestration.md), and [sandbox runbook](docs/integrations/sandbox-runbook.md).

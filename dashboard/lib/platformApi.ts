@@ -110,7 +110,7 @@ export interface PlatformSession {
 
 export interface PlatformActivityItem {
   id: string;
-  kind: 'transfer' | 'order' | 'bank_link' | 'wallet' | 'rail_order' | 'wallet_action';
+  kind: 'transfer' | 'order' | 'bank_link' | 'wallet' | 'rail_order' | 'wallet_action' | 'business_payment';
   title: string;
   amount: string | null;
   asset: string | null;
@@ -1348,6 +1348,136 @@ export function shortAddress(value: string, size = 6): string {
     return value;
   }
   return `${value.slice(0, size)}…${value.slice(-size)}`;
+}
+
+export interface BusinessWallet {
+  ref: string;
+  nickname: string | null;
+  currency: string;
+  available: string;
+  available_cents: string;
+  status: string | null;
+}
+
+export interface BusinessWalletsResponse {
+  linked: boolean;
+  environment: 'beta' | 'omega' | 'production' | null;
+  money_movement_enabled: boolean;
+  business_name: string | null;
+  wallets: BusinessWallet[];
+}
+
+export interface BusinessCounterparty {
+  account_id: string;
+  display_name: string;
+  business_name: string | null;
+}
+
+export interface BusinessPaymentRecord {
+  id: string;
+  kind: 'instant' | 'escrow' | 'fee' | 'deposit' | 'internal';
+  direction: 'in' | 'out' | 'internal';
+  counterparty_name: string | null;
+  sender_wallet_ref: string | null;
+  amount: string;
+  amount_cents: string;
+  currency: string;
+  status: string;
+  provider_status: string | null;
+  description: string | null;
+  provider_payment_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EscrowAgreementRecord {
+  id: string;
+  role: 'payer' | 'recipient';
+  counterparty_name: string | null;
+  trade_ref: string | null;
+  milestone_ref: string | null;
+  amount: string;
+  amount_cents: string;
+  currency: string;
+  fee_cents: string | null;
+  status: string;
+  provider_status: string | null;
+  description: string | null;
+  initiated_locally: boolean;
+  cancellation_requested_by_us: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export function listBusinessWallets(token: string, accountId: string) {
+  return clientApi<BusinessWalletsResponse>(token, `/v1/client/accounts/${accountId}/business-wallets`);
+}
+
+export function listBusinessPayments(token: string, accountId: string) {
+  return clientApi<{ payments: BusinessPaymentRecord[] }>(token, `/v1/client/accounts/${accountId}/business-payments`);
+}
+
+export function listBusinessCounterparties(token: string, accountId: string) {
+  return clientApi<{ counterparties: BusinessCounterparty[] }>(
+    token,
+    `/v1/client/accounts/${accountId}/counterparties`,
+  );
+}
+
+export function sendBusinessPayment(
+  token: string,
+  accountId: string,
+  input: {
+    recipient_account_id: string;
+    sender_wallet_ref?: string;
+    amount: string;
+    description?: string;
+  },
+) {
+  return clientApi<{ payment: BusinessPaymentRecord }>(token, `/v1/client/accounts/${accountId}/business-payments`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function listEscrows(token: string, accountId: string) {
+  return clientApi<{ escrows: EscrowAgreementRecord[] }>(token, `/v1/client/accounts/${accountId}/escrows`);
+}
+
+export function createEscrow(
+  token: string,
+  accountId: string,
+  input: {
+    recipient_account_id: string;
+    initiator: 'payer' | 'recipient';
+    wallet_ref?: string;
+    amount: string;
+    description?: string;
+    trade_ref?: string | null;
+    milestone_ref?: string | null;
+  },
+) {
+  return clientApi<{ escrow: EscrowAgreementRecord }>(token, `/v1/client/accounts/${accountId}/escrows`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function escrowAction(
+  token: string,
+  accountId: string,
+  escrowId: string,
+  action: 'accept' | 'decline' | 'fulfil' | 'cancel',
+  input: { wallet_ref?: string } = {},
+) {
+  return clientApi<{ escrow: EscrowAgreementRecord }>(
+    token,
+    `/v1/client/accounts/${accountId}/escrows/${escrowId}/${action}`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
 }
 
 export async function copyText(value: string): Promise<void> {

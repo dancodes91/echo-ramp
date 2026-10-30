@@ -121,6 +121,23 @@ function checkHardenedMode(problems: string[]): void {
   }
 }
 
+function checkN3xt(problems: string[]): void {
+  if (config.N3XT_ENVIRONMENT === 'production' && config.ADAPTER_MODE !== 'live') {
+    problems.push('N3XT_ENVIRONMENT=production requires ADAPTER_MODE=live');
+  }
+  if (config.N3XT_MONEY_MOVEMENT_ENABLED && config.N3XT_ENVIRONMENT === 'production') {
+    problems.push(
+      'N3XT_MONEY_MOVEMENT_ENABLED cannot be true when N3XT_ENVIRONMENT is production',
+    );
+  }
+  if (config.N3XT_MONEY_MOVEMENT_ENABLED && !config.N3XT_ENVIRONMENT) {
+    problems.push('N3XT_MONEY_MOVEMENT_ENABLED requires N3XT_ENVIRONMENT');
+  }
+  if (!isStubMode() && config.ENABLED_PROVIDERS.includes('n3xt') && !config.N3XT_ENVIRONMENT) {
+    problems.push('N3XT is enabled but N3XT_ENVIRONMENT is not set');
+  }
+}
+
 /** Throws a single {@link ConfigurationError} listing everything that is wrong. */
 export function runStartupChecks(): void {
   const problems: string[] = [];
@@ -129,6 +146,7 @@ export function runStartupChecks(): void {
   checkProviders(problems);
   checkPlatformAuth(problems);
   checkHardenedMode(problems);
+  checkN3xt(problems);
 
   if (problems.length > 0) {
     throw new ConfigurationError(

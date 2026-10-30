@@ -36,6 +36,27 @@ export function saveTrades(trades: TradeRecord[]): void {
   writeStored(trades);
 }
 
+/** Adds RH-24091 when that trade is not already stored. Leaves every other trade in place. */
+export async function insertSampleTrade(trades: TradeRecord[]): Promise<TradeRecord[]> {
+  if (trades.some((trade) => trade.id === 'trade-cocoa' || trade.reference === 'RH-24091')) {
+    return trades;
+  }
+  const sample = SEED_TRADES.find((trade) => trade.id === 'trade-cocoa');
+  if (!sample) {
+    return trades;
+  }
+  const next = [...trades, structuredClone(sample)];
+  try {
+    await ensureSampleFiles(next);
+    const stamped = await stampSampleSizes(next);
+    writeStored(stamped);
+    return stamped;
+  } catch {
+    writeStored(next);
+    return next;
+  }
+}
+
 async function ensureSampleFiles(trades: TradeRecord[]): Promise<void> {
   const present = new Set(trades.flatMap((trade) => trade.documents.map((document) => document.id)));
   for (const id of SAMPLE_DOCUMENT_IDS) {

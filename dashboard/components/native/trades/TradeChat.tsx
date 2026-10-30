@@ -119,15 +119,17 @@ export function TradeChat({
               }
               if (row.type === 'system') {
                 return (
-                  <Typography
-                    key={row.message.id}
-                    variant="caption"
-                    color="text.secondary"
-                    textAlign="center"
-                    sx={{ px: 2 }}
-                  >
-                    {row.message.body}
-                  </Typography>
+                  <Stack key={row.message.id} direction="row" spacing={1.5} alignItems="flex-start">
+                    <Box sx={{ width: 8, alignSelf: 'stretch', borderLeft: '2px solid', borderColor: 'divider' }} />
+                    <Box>
+                      <Typography variant="caption" color="text.secondary">
+                        {row.message.body}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                        {formatWhen(row.message.at)}
+                      </Typography>
+                    </Box>
+                  </Stack>
                 );
               }
               const mine = row.author === view.viewingAs;

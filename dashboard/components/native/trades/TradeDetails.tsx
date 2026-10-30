@@ -1,6 +1,6 @@
 'use client';
 
-import { Box, Button, Stack, Switch, Typography } from '@mui/material';
+import { Box, Stack, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 
 import { formatDeadline } from '@/lib/trades/display';
@@ -32,12 +32,6 @@ const sectionSx = {
 export function TradeDetails({
   view,
   counterpartyName,
-  seeingOther,
-  onSeeingOther,
-  primaryLabel,
-  onPrimary,
-  onOpenDates,
-  onOpenMenu,
   onAddFiles,
   onOpenDocument,
   onDownload,
@@ -45,12 +39,6 @@ export function TradeDetails({
 }: {
   view: TradeView;
   counterpartyName: string;
-  seeingOther: boolean;
-  onSeeingOther: (value: boolean) => void;
-  primaryLabel: string | null;
-  onPrimary: () => void;
-  onOpenDates: (anchor: HTMLElement) => void;
-  onOpenMenu: (anchor: HTMLElement) => void;
   onAddFiles: (files: File[]) => void;
   onOpenDocument: (document: TradeDocument) => void;
   onDownload: (document: TradeDocument) => void;
@@ -59,33 +47,8 @@ export function TradeDetails({
   const recorded = recordedCents(view);
   const remaining = remainingCents(view);
   const fee = sampleLockFeeCents(view.amountCents);
-  const youSigned = view.viewingAs === 'importer' ? view.debtorSignedTermsAt : view.supplierSignedTermsAt;
-  const theySigned = view.viewingAs === 'importer' ? view.supplierSignedTermsAt : view.debtorSignedTermsAt;
-
   return (
-    <Stack spacing={1.5} sx={{ p: 1.5 }}>
-      <Box sx={sectionSx}>
-        <SectionTitle>Next</SectionTitle>
-        {primaryLabel ? (
-          <Button variant="contained" onClick={onPrimary} fullWidth sx={{ mt: 1 }}>
-            {primaryLabel}
-          </Button>
-        ) : (
-          <Typography sx={{ pt: 0.5, fontSize: '0.8125rem', color: 'text.secondary' }}>
-            {view.escrowStatus === 'agreed' && youSigned && !theySigned
-              ? 'Waiting for the other signature.'
-              : 'Nothing else is waiting on you.'}
-          </Typography>
-        )}
-        <Stack direction="row" spacing={1}>
-          <Button variant="text" size="small" onClick={(event) => onOpenDates(event.currentTarget)} sx={{ px: 0 }}>
-            Move the date
-          </Button>
-          <Button variant="text" size="small" onClick={(event) => onOpenMenu(event.currentTarget)} sx={{ px: 0 }}>
-            More
-          </Button>
-        </Stack>
-      </Box>
+    <Stack spacing={1.5}>
       <Box sx={sectionSx}>
         <SectionTitle>Terms</SectionTitle>
         <Field label="With" value={view.correspondentName} />
@@ -114,18 +77,9 @@ export function TradeDetails({
             value={`${EVIDENCE_LABEL[milestone.evidenceKind]} · USD ${formatUsdFromCents(milestone.amountCents)}`}
           />
         ))}
-        <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1} sx={{ pt: 0.75 }}>
-          <Typography sx={{ fontSize: '0.8125rem', color: 'text.secondary' }}>What they see</Typography>
-          <Switch
-            size="small"
-            checked={seeingOther}
-            onChange={(event) => onSeeingOther(event.target.checked)}
-            inputProps={{ 'aria-label': 'What the other party sees' }}
-          />
-        </Stack>
         {view.preview ? (
           <Typography sx={{ display: 'block', pt: 0.5, fontSize: '0.75rem', color: 'text.secondary' }}>
-            Showing what {counterpartyName} sees. Finance on this side stays here.
+            Showing what {counterpartyName} sees.
           </Typography>
         ) : null}
       </Box>

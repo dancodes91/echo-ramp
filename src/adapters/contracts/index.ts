@@ -14,3 +14,4 @@ export * from './ramp.provider.js';
 export * from './bank-account.provider.js';
 export * from './swap.provider.js';
 export * from './lending.provider.js';
+export * from './business-payments.provider.js';

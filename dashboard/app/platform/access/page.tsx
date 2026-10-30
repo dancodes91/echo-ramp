@@ -2,42 +2,27 @@
 
 import BusinessIcon from '@mui/icons-material/Business';
 import PersonIcon from '@mui/icons-material/Person';
-import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
-import Link from 'next/link';
+import { Box, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 
 import { Callout } from '@/components/native/Callout';
 import { PageHeader } from '@/components/native/PageHeader';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 
 const ROLE_COPY: Record<string, string> = {
-  owner: 'Full control — send, cash out, and manage access (invites coming later).',
-  admin: 'Can move money and manage day-to-day operations.',
-  viewer: 'Read-only. Cannot send or cash out.',
+  owner: 'Owner of this account.',
+  admin: 'Admin of this account.',
+  viewer: 'Can view this account.',
 };
 
 export default function AccessPage() {
-  const { accounts, activeAccount, switchAccount, session } = usePlatform();
-  const kycOk = session?.kyc.status === 'approved';
+  const { accounts, activeAccount, switchAccount } = usePlatform();
 
   return (
     <Stack spacing={3}>
-      <PageHeader
-        title="Accounts"
-        subtitle="Personal and business accounts you can open. Switch anytime from the top bar."
-        actions={
-          <Button
-            component={Link}
-            href={kycOk ? '/platform/business/apply' : '/platform/verification'}
-            variant="contained"
-          >
-            Apply for Business
-          </Button>
-        }
-      />
+      <PageHeader title="Business" subtitle="Choose the account you are viewing." />
 
-      <Callout tone="info" title="Roles">
-        Owner and admin can move money; viewer is read-only. Invitation emails are not in this
-        phase — access is granted by the integrator for now.
+      <Callout tone="info" title="Accounts">
+        The selected account is the one this walkthrough uses. Invitations are not part of this screen.
       </Callout>
 
       {accounts.map((account) => {
@@ -71,17 +56,6 @@ export default function AccessPage() {
                     <Typography color="text.secondary" sx={{ fontSize: '0.8rem', mt: 0.75 }}>
                       {roleHelp}
                     </Typography>
-                    {pending && business ? (
-                      <Button
-                        component={Link}
-                        href={`/platform/business/${account.account_id}`}
-                        size="small"
-                        sx={{ mt: 1 }}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        View KYB status
-                      </Button>
-                    ) : null}
                   </Box>
                 </Stack>
                 <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap justifyContent="flex-end">

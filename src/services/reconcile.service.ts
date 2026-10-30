@@ -118,6 +118,29 @@ export class ReconcileService {
       }
     }
 
+    if (enabledProviders().some((descriptor) => descriptor.id === 'n3xt')) {
+      const counts = emptyCounts();
+      providers.n3xt = counts;
+      try {
+        const { businessPaymentsService } = await import('./business-payments.service.js');
+        const result = await businessPaymentsService.reconcileSweep();
+        counts.scanned = result.scanned;
+        counts.refreshed = result.refreshed;
+        counts.drifted = result.drifted;
+        counts.skipped = result.skipped;
+        counts.errors = result.errors;
+        totals.scanned += result.scanned;
+        totals.refreshed += result.refreshed;
+        totals.drifted += result.drifted;
+        totals.skipped += result.skipped;
+        totals.errors += result.errors;
+      } catch (error) {
+        counts.errors += 1;
+        totals.errors += 1;
+        log.warn({ err: error }, 'n3xt_reconcile_failed');
+      }
+    }
+
     await auditService.record({
       actorType: input.actorId ? 'admin' : 'system',
       actorId: input.actorId ?? 'reconcile-sweep',

@@ -8,12 +8,17 @@ import {
   formatUsdFromCents,
   guessDocumentKind,
   attachEvidence,
+  fundingDatePassed,
   markRefunded,
+  passDisputeWindow,
   parseUsdToCents,
   performanceDatePassed,
   projectTradeView,
   raiseDispute,
   recordFunding,
+  recordReviewerFee,
+  recordRuling,
+  releaseMilestone,
   requestBridge,
   requestFactoring,
   sendText,
@@ -28,6 +33,7 @@ import {
   withEscrowDefaults,
   type TradeRecord,
 } from '../../dashboard/lib/trades/model.ts';
+import { tradePathway } from '../../dashboard/lib/trades/pathway.ts';
 import { sampleInvoicePdfBytes } from '../../dashboard/lib/trades/sample-files.ts';
 
 const FINANCE_WORD = /\b(bridge|factoring|finance|financed|advance|tenor|vault|pool|usdc|wallet|safe)\b/i;
@@ -401,6 +407,105 @@ describe('escrow fields', () => {
     expect(filled.milestones[0]?.amountCents).toBe('1000000');
     expect(filled.messages).toEqual(saved.messages);
     expect(projectTradeView(filled, 'exporter')).not.toHaveProperty('bridge');
+  });
+});
+
+function take(result: { ok: true; record: TradeRecord } | { ok: false; error: string }): TradeRecord {
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  return result.record;
+}
+
+const NOW = '2026-10-02T12:00:00.000Z';
+
+describe('trade pathway', () => {
+  it('moves from terms to funds only after both sides sign', () => {
+    const open = blank();
+    const yours = tradePathway(projectTradeView(open, 'importer'));
+    expect(yours.currentId).toBe('terms');
+    expect(yours.steps[0]?.actionLabel).toBe('Sign the terms');
+    const one = take(signTerms(open, 'importer', NOW));
+    const waiting = tradePathway(projectTradeView(one, 'importer'));
+    expect(waiting.currentId).toBe('terms');
+    expect(waiting.steps[0]?.action).toBeNull();
+    expect(waiting.actorLine).toContain('Waiting for the exporter');
+    const both = take(signTerms(one, 'exporter', NOW));
+    const funds = tradePathway(projectTradeView(both, 'importer'));
+    expect(funds.currentId).toBe('funds');
+    expect(funds.placeLine).toContain('Funds');
+  });
+
+  it('keeps a partial payment on funds and completes funds when the remainder is recorded', () => {
+    let record = structuredClone(SEED_TRADES[0]);
+    const before = tradePathway(projectTradeView(record, 'importer'));
+    const exporter = tradePathway(projectTradeView(record, 'exporter'));
+    expect(before.currentId).toBe('funds');
+    expect(before.steps.find((step) => step.id === 'funds')?.action).toBe('pay');
+    expect(exporter.steps.find((step) => step.id === 'funds')?.action).toBeNull();
+    expect(exporter.actorLine).toContain('Waiting for the importer');
+    record = take(recordFunding(record, 'importer', { id: 'p1', amountCents: '1000000', source: 'bank', now: NOW }));
+    const partial = tradePathway(projectTradeView(record, 'importer'));
+    expect(partial.currentId).toBe('funds');
+    expect(partial.actorLine).toContain('176,000.00');
+    record = take(recordFunding(record, 'importer', { id: 'p2', amountCents: '17600000', source: 'bank', now: NOW }));
+    const funded = tradePathway(projectTradeView(record, 'importer'));
+    expect(funded.steps.find((step) => step.id === 'funds')?.tone).toBe('completed');
+    expect(funded.currentId).toBe(record.milestones[0]?.id);
+  });
+
+  it('shows a review window, then a dispute in the warning state, without calling either party the arbitrator', () => {
+    let record = structuredClone(SEED_TRADES[0]);
+    record = take(recordFunding(record, 'importer', { id: 'full', amountCents: record.amountCents, source: 'bank', now: NOW }));
+    const milestoneId = record.milestones[0]?.id ?? '';
+    record = take(attachEvidence(record, milestoneId, 'ev', NOW));
+    const window = tradePathway(projectTradeView(record, 'importer'));
+    expect(window.steps.find((step) => step.id === milestoneId)?.label).toBe('Review window');
+    expect(window.steps.find((step) => step.id === milestoneId)?.action).toBeNull();
+    record = take(raiseDispute(record, 'exporter', milestoneId, 'The goods were short.', 'd1', NOW));
+    const disputed = tradePathway(projectTradeView(record, 'importer'));
+    expect(disputed.currentId).toBe(milestoneId);
+    expect(disputed.steps.find((step) => step.id === milestoneId)?.tone).toBe('disputed');
+    record = take(recordReviewerFee(record, 'importer', milestoneId, NOW));
+    record = take(recordReviewerFee(record, 'exporter', milestoneId, NOW));
+    const ready = tradePathway(projectTradeView(record, 'exporter'));
+    const step = ready.steps.find((item) => item.id === milestoneId);
+    expect(step?.actionLabel).toBe('Record demo decision');
+    expect(step?.detail).toContain('not an independent ruling');
+    expect(step?.detail).toContain('not an arbitrator');
+    const refunded = take(recordRuling(record, milestoneId, 'refund', null, 'rule', NOW));
+    const refundStep = tradePathway(projectTradeView(refunded, 'importer')).steps.find((item) => item.id === milestoneId);
+    expect(refundStep?.tone).not.toBe('completed');
+    expect(refundStep?.label).toBe('Refunded by decision');
+    const released = take(recordRuling(record, milestoneId, 'release', null, 'rule2', NOW));
+    const releaseStep = tradePathway(projectTradeView(released, 'importer')).steps.find((item) => item.id === milestoneId);
+    expect(releaseStep?.tone).toBe('completed');
+    expect(releaseStep?.label).toBe('Released by decision');
+  });
+
+  it('releases a milestone after the window and makes the next milestone current', () => {
+    let record = structuredClone(SEED_TRADES[0]);
+    record = take(recordFunding(record, 'importer', { id: 'full', amountCents: record.amountCents, source: 'bank', now: NOW }));
+    const first = record.milestones[0]?.id ?? '';
+    const second = record.milestones[1]?.id ?? '';
+    record = take(attachEvidence(record, first, 'ev', NOW));
+    record = take(passDisputeWindow(record, first, 'win', NOW));
+    expect(tradePathway(projectTradeView(record, 'importer')).steps.find((step) => step.id === first)?.action).toBe('release');
+    record = take(releaseMilestone(record, first, 'rel', NOW));
+    const next = tradePathway(projectTradeView(record, 'importer'));
+    expect(next.steps.find((step) => step.id === first)?.tone).toBe('completed');
+    expect(next.currentId).toBe(second);
+    const inspected = next.steps.find((step) => step.id === first);
+    expect(inspected?.action).toBeNull();
+  });
+
+  it('stops a lapsed trade on funds and offers no later milestone action', () => {
+    const record = take(fundingDatePassed(structuredClone(SEED_TRADES[0]), 'lapse', NOW));
+    const path = tradePathway(projectTradeView(record, 'importer'));
+    expect(path.placeLine).toBe('Lapsed');
+    expect(path.currentId).toBeNull();
+    expect(path.steps.find((step) => step.id === 'funds')?.tone).toBe('lapsed');
+    expect(path.steps.filter((step) => step.action != null)).toEqual([]);
   });
 });
 

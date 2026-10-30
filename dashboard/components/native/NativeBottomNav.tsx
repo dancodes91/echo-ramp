@@ -1,16 +1,13 @@
 'use client';
 
 import { BottomNavigation, BottomNavigationAction, Paper } from '@mui/material';
-import { ArrowLeftRight, BadgeCheck, Handshake, Home, Receipt, Wallet, type LucideIcon } from 'lucide-react';
+import { Building2, Handshake, Home, type LucideIcon } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 
 const ITEMS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
-  { href: '/platform/corridors', label: 'Pay', icon: ArrowLeftRight },
   { href: '/platform/trades', label: 'Trades', icon: Handshake },
-  { href: '/platform/activity', label: 'Activity', icon: Receipt },
-  { href: '/platform/verification', label: 'Business', icon: BadgeCheck },
-  { href: '/platform/crypto', label: 'Account', icon: Wallet },
+  { href: '/platform/access', label: 'Business', icon: Building2 },
 ];
 
 export function NativeBottomNav() {

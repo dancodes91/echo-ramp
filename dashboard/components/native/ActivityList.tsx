@@ -24,7 +24,7 @@ function KindIcon({ kind }: { kind: PlatformActivityItem['kind'] }) {
   if (kind === 'rail_order' || kind === 'order') {
     return <Payments sx={sx} />;
   }
-  if (kind === 'transfer') {
+  if (kind === 'transfer' || kind === 'business_payment') {
     return <SwapHoriz sx={sx} />;
   }
   if (kind === 'bank_link') {

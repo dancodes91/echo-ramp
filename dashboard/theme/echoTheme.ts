@@ -491,10 +491,16 @@ export function createEchoTheme(mode: PaletteMode): Theme {
       },
       MuiBackdrop: {
         styleOverrides: {
-          root: ({ theme }) => ({
-            backgroundColor: alpha(theme.palette.background.default, 0.72),
-            backdropFilter: 'blur(6px)',
-          }),
+          root: ({ theme, ownerState }) =>
+            ownerState.invisible
+              ? {
+                  backgroundColor: 'transparent',
+                  backdropFilter: 'none',
+                }
+              : {
+                  backgroundColor: alpha(theme.palette.background.default, 0.72),
+                  backdropFilter: 'blur(6px)',
+                },
         },
       },
       MuiListItemIcon: {
@@ -518,11 +524,17 @@ export function createEchoTheme(mode: PaletteMode): Theme {
         },
       },
       MuiMenu: {
+        defaultProps: {
+          disableScrollLock: true,
+        },
         styleOverrides: {
-          paper: {
+          paper: ({ theme }) => ({
             borderRadius: RADIUS,
             marginTop: 4,
-          },
+            border: `1px solid ${theme.palette.divider}`,
+            backgroundColor: theme.palette.background.paper,
+            backgroundImage: 'none',
+          }),
           list: {
             padding: 4,
           },

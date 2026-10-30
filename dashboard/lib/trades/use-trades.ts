@@ -39,7 +39,7 @@ import {
   type TradeResult,
   type TradeRole,
 } from './model';
-import { createId, loadTrades, removeStoredFile, saveTrades } from './store';
+import { createId, insertSampleTrade, loadTrades, removeStoredFile, saveTrades } from './store';
 
 export function useTradeStore() {
   const [trades, setTrades] = useState<TradeRecord[] | null>(null);
@@ -285,8 +285,15 @@ export function useTradeStore() {
     [commit],
   );
 
+  const openSample = useCallback(async (): Promise<string | null> => {
+    const next = await insertSampleTrade(tradesRef.current);
+    commit(next);
+    return next.find((trade) => trade.id === 'trade-cocoa' || trade.reference === 'RH-24091')?.id ?? null;
+  }, [commit]);
+
   return {
     trades,
+    openSample,
     error,
     clearError,
     startTrade,

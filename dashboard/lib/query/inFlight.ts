@@ -11,6 +11,11 @@ const IN_FLIGHT = new Set([
   'partially_filled',
   'partially_confirmed',
   'open',
+  'unknown',
+  'pending_acceptance',
+  'locked',
+  'fulfillment_pending',
+  'cancellation_pending',
 ]);
 
 const TERMINAL = new Set([

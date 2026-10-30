@@ -202,4 +202,17 @@ describe('runStartupChecks', () => {
     vi.stubEnv('HONEYCOIN_PUBLIC_KEY', 'pub');
     await expectProblem(/Honeycoin is enabled but missing HONEYCOIN_WEBHOOK_SECRET/);
   });
+
+  it('refuses N3XT money movement when the environment is production', async () => {
+    stubValidProduction();
+    vi.stubEnv('N3XT_ENVIRONMENT', 'production');
+    vi.stubEnv('N3XT_MONEY_MOVEMENT_ENABLED', 'true');
+    await expectProblem(/N3XT_MONEY_MOVEMENT_ENABLED cannot be true when N3XT_ENVIRONMENT is production/);
+  });
+
+  it('refuses a production N3XT environment outside live mode', async () => {
+    stubValidSandbox();
+    vi.stubEnv('N3XT_ENVIRONMENT', 'production');
+    await expectProblem(/N3XT_ENVIRONMENT=production requires ADAPTER_MODE=live/);
+  });
 });

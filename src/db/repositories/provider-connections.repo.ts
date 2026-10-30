@@ -91,6 +91,30 @@ export class ProviderConnectionsRepository {
     );
     return mapProviderConnection(result.rows[0]);
   }
+
+  async findActiveByExternalRef(
+    provider: string,
+    capability: string,
+    externalRef: string,
+  ): Promise<ProviderConnection | null> {
+    const result = await query(
+      `SELECT * FROM provider_connections
+       WHERE provider = $1 AND capability = $2 AND external_ref = $3 AND status = 'active'
+       LIMIT 1`,
+      [provider, capability, externalRef],
+    );
+    return result.rowCount === 0 ? null : mapProviderConnection(result.rows[0]);
+  }
+
+  async listActive(provider: string, capability: string): Promise<ProviderConnection[]> {
+    const result = await query(
+      `SELECT * FROM provider_connections
+       WHERE provider = $1 AND capability = $2 AND status = 'active'
+       ORDER BY created_at ASC`,
+      [provider, capability],
+    );
+    return result.rows.map(mapProviderConnection);
+  }
 }
 
 export const providerConnectionsRepo = new ProviderConnectionsRepository();

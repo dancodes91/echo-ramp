@@ -262,6 +262,7 @@ export enum ProviderCapability {
   BankAccount = 'bank_account',
   Swap = 'swap',
   Earn = 'earn',
+  BusinessPayments = 'business_payments',
 }
 
 // ─── Core domain interfaces ──────────────────────────────────────────────────

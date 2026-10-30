@@ -24,7 +24,7 @@ export function TradesHome() {
     <Stack spacing={3}>
       <PageHeader
         title="Trades"
-        subtitle="Start an escrow with another party. The trade keeps the thread, the documents, and the milestones."
+        subtitle="Each trade keeps its terms, recorded payments, milestones, documents, and thread."
         actions={
           <Button variant="contained" onClick={() => setOpen(true)}>
             Start a trade
@@ -36,7 +36,13 @@ export function TradesHome() {
           {store.error}
         </Alert>
       ) : null}
-      <TradeList trades={store.trades} />
+      <TradeList
+        trades={store.trades}
+        onStart={() => setOpen(true)}
+        onOpenSample={() => {
+          void store.openSample();
+        }}
+      />
       <StartTradeDialog
         open={open}
         onClose={() => setOpen(false)}

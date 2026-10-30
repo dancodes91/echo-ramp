@@ -34,6 +34,7 @@ import { clientQuoteRoutes } from './api/client/quotes.js';
 import { clientOrderRoutes } from './api/client/orders.js';
 import { clientTransferRoutes } from './api/client/transfers.js';
 import { clientActivityRoutes } from './api/client/activity.js';
+import { clientBusinessPaymentRoutes } from './api/client/business-payments.js';
 import { clientRailRoutes } from './api/client/rails.js';
 
 import { sumsubWebhookRoutes } from './api/webhooks/sumsub.js';
@@ -127,6 +128,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(clientOrderRoutes, { prefix: '/v1/client/orders' });
   await app.register(clientTransferRoutes, { prefix: '/v1/client/transfers' });
   await app.register(clientActivityRoutes, { prefix: '/v1/client/activity' });
+  await app.register(clientBusinessPaymentRoutes, { prefix: '/v1/client/accounts' });
   await app.register(clientRailRoutes, { prefix: '/v1/client/accounts' });
 
   await app.register(adminRoutes, { prefix: '/v1/admin' });

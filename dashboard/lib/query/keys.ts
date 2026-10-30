@@ -27,4 +27,8 @@ export const queryKeys = {
     ['platform', 'verification', 'onmeta', accountId] as const,
   settlement: (accountId: string | null) => ['platform', 'settlement', accountId] as const,
   kybPack: (accountId: string | null) => ['platform', 'verification', 'kyb-pack', accountId] as const,
+  businessWallets: (accountId: string | null) => ['platform', 'business-wallets', accountId] as const,
+  businessPayments: (accountId: string | null) => ['platform', 'business-payments', accountId] as const,
+  businessCounterparties: (accountId: string | null) => ['platform', 'counterparties', accountId] as const,
+  escrows: (accountId: string | null) => ['platform', 'escrows', accountId] as const,
 };

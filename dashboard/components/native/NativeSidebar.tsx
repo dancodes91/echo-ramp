@@ -3,7 +3,6 @@
 import {
   Avatar,
   Box,
-  Button,
   Divider,
   IconButton,
   ListItemButton,
@@ -16,21 +15,15 @@ import {
 } from '@mui/material';
 import { usePrivy } from '@privy-io/react-auth';
 import {
-  ArrowLeftRight,
-  BadgeCheck,
   Building2,
   ChevronLeft,
   ChevronRight,
   Home,
   Handshake,
-  Landmark,
   LogOut,
   Moon,
-  Plus,
-  Receipt,
   Settings,
   Sun,
-  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -46,12 +39,8 @@ function Glyph({ icon: Icon, size = 20 }: { icon: LucideIcon; size?: number }) {
 
 const NAV = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
-  { href: '/platform/corridors', label: 'Payments', icon: ArrowLeftRight },
   { href: '/platform/trades', label: 'Trades', icon: Handshake },
-  { href: '/platform/finance', label: 'Finance', icon: Landmark },
-  { href: '/platform/activity', label: 'Activity', icon: Receipt },
-  { href: '/platform/verification', label: 'Business', icon: BadgeCheck },
-  { href: '/platform/crypto', label: 'Account', icon: Wallet },
+  { href: '/platform/access', label: 'Business', icon: Building2 },
 ];
 
 function privyEmail(user: ReturnType<typeof usePrivy>['user']): string | null {
@@ -158,7 +147,7 @@ function NavRow({
 
 export function NativeSidebar() {
   const pathname = usePathname();
-  const { activeAccount, canMoveMoney, signOut } = usePlatform();
+  const { activeAccount, signOut } = usePlatform();
   const { user } = usePrivy();
   const { mode, toggleTheme } = useThemeMode();
   const [collapsed, setCollapsed] = useState(false);
@@ -178,7 +167,6 @@ export function NativeSidebar() {
   const email = privyEmail(user);
   const name = activeAccount?.display_name ?? 'Account';
   const initial = name.trim().charAt(0).toUpperCase() || 'R';
-  const applyActive = pathname.startsWith('/platform/business');
 
   return (
     <Box
@@ -313,47 +301,6 @@ export function NativeSidebar() {
       </Stack>
 
       <Divider sx={{ my: 1.25 }} />
-
-      <Box sx={{ display: 'flex', justifyContent: collapsed ? 'center' : 'stretch' }}>
-        <NavRow
-          href="/platform/business/apply"
-          label="Apply for Business"
-          icon={<Glyph icon={Building2} />}
-          active={applyActive}
-          collapsed={collapsed}
-        />
-      </Box>
-
-      {canMoveMoney ? (
-        collapsed ? (
-          <Tooltip title="Add money" placement="right">
-            <IconButton
-              component={Link}
-              href="/platform/add-money"
-              aria-label="Add money"
-              sx={{
-                mt: 1.25,
-                mb: 0.5,
-                alignSelf: 'center',
-                width: 40,
-                height: 40,
-                borderRadius: '8px',
-                bgcolor: 'primary.main',
-                color: 'primary.contrastText',
-                '&:hover': { bgcolor: 'primary.main', opacity: 0.88 },
-              }}
-            >
-              <Glyph icon={Plus} size={24} />
-            </IconButton>
-          </Tooltip>
-        ) : (
-          <Button variant="contained" component={Link} href="/platform/add-money" fullWidth sx={{ mt: 1.25, mb: 0.5 }}>
-            Add money
-          </Button>
-        )
-      ) : null}
-
-      <Divider sx={{ my: 1 }} />
 
       <Stack
         spacing={0.25}
