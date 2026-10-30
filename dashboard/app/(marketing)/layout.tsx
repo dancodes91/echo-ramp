@@ -1,12 +1,13 @@
+import localFont from 'next/font/local';
 import type { Metadata, Viewport } from 'next';
-import { Inter_Tight } from 'next/font/google';
 import type { ReactNode } from 'react';
 
 import { MarketingShell } from '@/components/landing/MarketingShell';
 
-const display = Inter_Tight({
-  subsets: ['latin'],
-  weight: ['600', '700'],
+// Same reason as the root layout: do not fetch this face from Google Fonts during the build.
+const display = localFont({
+  src: '../../node_modules/@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2',
+  weight: '100 900',
   variable: '--font-display',
   display: 'swap',
 });
