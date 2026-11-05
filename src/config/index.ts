@@ -235,6 +235,16 @@ const envSchema = z.object({
   BASE_SEPOLIA_RPC_URL: z.string().url().optional(),
   ETHEREUM_SEPOLIA_RPC_URL: z.string().url().optional(),
   POLYGON_AMOY_RPC_URL: z.string().url().optional(),
+  /**
+   * Chain for Safe treasury and trade multisigs. Ethereum Sepolia is the
+   * development default. Mainnet ids are refused again at startup.
+   */
+  SAFE_CHAIN: caip2.default('eip155:11155111'),
+  /**
+   * Optional Safe Transaction Service key. Signatures are stored here first.
+   * Publishing is attempted only when this is set; there is no fallback service.
+   */
+  SAFE_TX_SERVICE_API_KEY: z.string().min(1).optional(),
   /** Short-lived because monitor/webhook events invalidate it immediately. */
   EVM_BALANCE_CACHE_TTL_MS: z.coerce.number().int().min(1_000).max(60_000).default(10_000),
   EVM_CONFIRMATION_POLL_DELAY_MS: z.coerce.number().int().min(1_000).max(300_000).default(12_000),

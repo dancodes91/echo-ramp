@@ -226,8 +226,8 @@ export function StartTradeDialog({
             fullWidth
             size="small"
           >
-            <ToggleButton value="importer">Debtor</ToggleButton>
-            <ToggleButton value="exporter">Supplier</ToggleButton>
+            <ToggleButton value="importer">Importer</ToggleButton>
+            <ToggleButton value="exporter">Exporter</ToggleButton>
           </ToggleButtonGroup>
           <TextField label="Other party" value={counterparty} onChange={(event) => setCounterparty(event.target.value)} fullWidth />
           <TextField label="Reference" value={reference} onChange={(event) => setReference(event.target.value)} fullWidth />

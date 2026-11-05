@@ -54,6 +54,18 @@ function checkChains(problems: string[]): void {
       `PRIMARY_CHAIN ${config.PRIMARY_CHAIN} is not listed in ENABLED_CHAINS`,
     );
   }
+
+  const safeChain = getChain(config.SAFE_CHAIN);
+  if (!safeChain) {
+    problems.push(`SAFE_CHAIN ${config.SAFE_CHAIN} is not a known chain`);
+  } else if (
+    !safeChain.isTestnet ||
+    (safeChain.evmChainId !== 11155111 && safeChain.evmChainId !== 84532)
+  ) {
+    problems.push(
+      `SAFE_CHAIN ${config.SAFE_CHAIN} is not an allowed Safe testnet. Ethereum mainnet and Base mainnet stay disabled.`,
+    );
+  }
 }
 
 function checkProviders(problems: string[]): void {

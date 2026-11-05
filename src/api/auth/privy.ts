@@ -17,12 +17,17 @@ import { z } from 'zod';
 
 const accountIdParams = z.object({ accountId: z.string().uuid() });
 const switchBody = z.object({ account_id: z.string().uuid() }).optional();
+const signInBody = z.object({
+  invitation_token: z.string().min(20).max(200).nullable().optional(),
+}).optional();
 
 function toResponse(session: PlatformSession) {
   return {
     token: session.token,
     user: { id: session.userId },
     active_account_id: session.activeAccountId,
+    invitation_joined: session.invitationJoined,
+    invitation_error: session.invitationError,
     accounts: session.accounts.map((account) => ({
       id: account.id,
       type: account.type,
@@ -37,10 +42,12 @@ export const privyAuthRoutes: FastifyPluginAsync = async (app: FastifyInstance) 
   /** Sign in, creating the Echo user and personal account on first visit. */
   app.post('/privy/sessions', async (request, reply) => {
     const claims = await requirePrivyUser(request);
+    const body = parseBody(signInBody, request.body ?? {});
 
     const session = await platformAuthService.signIn({
       privyDid: claims.did,
       ipAddress: request.ip,
+      invitationToken: body?.invitation_token,
     });
 
     return reply.status(201).send(toResponse(session));

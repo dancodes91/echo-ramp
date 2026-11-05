@@ -18,6 +18,7 @@ import { toWalletClientPayload } from '../lib/session-response.js';
 import { signPlatformToken } from '../lib/jwt.js';
 import type { AuthenticatedPrincipal } from '../middleware/auth.js';
 import { accountService } from './account.service.js';
+import { workspaceService } from './workspace.service.js';
 import { auditService } from './audit.service.js';
 import {
   AccountAccessRole,
@@ -35,6 +36,8 @@ export interface PlatformSession {
   readonly integratorId: string;
   readonly activeAccountId: string;
   readonly accounts: readonly AccessibleAccount[];
+  readonly invitationJoined: boolean;
+  readonly invitationError: string | null;
 }
 
 function requirePlatformIntegratorId(): string {
@@ -71,6 +74,7 @@ export class PlatformAuthService {
   async signIn(input: {
     privyDid: string;
     ipAddress?: string | null;
+    invitationToken?: string | null;
   }): Promise<PlatformSession> {
     const integratorId = requirePlatformIntegratorId();
 
@@ -99,6 +103,22 @@ export class PlatformAuthService {
     }
 
     const personalAccount = await accountService.ensurePersonalAccount(user.id, integratorId);
+    let invitationJoined = false;
+    let invitationError: string | null = null;
+    const invitationToken = input.invitationToken?.trim();
+    if (invitationToken) {
+      try {
+        await workspaceService.acceptInvitation({
+          userId: user.id,
+          integratorId,
+          token: invitationToken,
+          accountId: personalAccount.id,
+        });
+        invitationJoined = true;
+      } catch (error) {
+        invitationError = error instanceof Error ? error.message : 'The invitation could not be accepted';
+      }
+    }
     const accounts = await accountService.listAccessible(user.id);
     const activeAccountId = pickActiveAccount(accounts, personalAccount.id);
 
@@ -135,6 +155,8 @@ export class PlatformAuthService {
       integratorId,
       activeAccountId,
       accounts,
+      invitationJoined,
+      invitationError,
     };
   }
 
@@ -172,6 +194,8 @@ export class PlatformAuthService {
       integratorId: input.integratorId,
       activeAccountId: input.accountId,
       accounts,
+      invitationJoined: false,
+      invitationError: null,
     };
   }
 

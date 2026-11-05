@@ -6,6 +6,7 @@ import { Box, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 
 import { Callout } from '@/components/native/Callout';
 import { PageHeader } from '@/components/native/PageHeader';
+import { TreasurySafePanel } from '@/components/platform/TreasurySafePanel';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 
 const ROLE_COPY: Record<string, string> = {
@@ -68,6 +69,7 @@ export default function AccessPage() {
           </Card>
         );
       })}
+      <TreasurySafePanel />
     </Stack>
   );
 }

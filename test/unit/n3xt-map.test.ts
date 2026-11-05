@@ -4,6 +4,8 @@ import {
   escrowStatusFromRecord,
   mapPaymentStatus,
   parseUsdField,
+  toBusinessWallet,
+  toPublicNddWallet,
   usdToCents,
 } from '../../src/adapters/n3xt/n3xt-map.js';
 import { toBusinessPayment, toProviderEscrow } from '../../src/adapters/n3xt/n3xt-map.js';
@@ -119,5 +121,20 @@ describe('N3XT payment classification', () => {
     expect(escrow.status).toBe('fulfillment_pending');
     expect(escrow.feeCents).toBe('50');
     expect(escrow.counterpartyBusinessRef).toBe(OUR);
+  });
+});
+
+describe('public NDD wallets', () => {
+  const wallet = {
+    id: 'public-1',
+    nickname: 'NDD',
+    balance: '1.00',
+    status: 'active',
+    isPublicWallet: true,
+  };
+
+  it('keeps a public wallet off the USD list and does not invent a contract', () => {
+    expect(toBusinessWallet(wallet)).toBeNull();
+    expect(toPublicNddWallet(wallet)).toEqual({ ref: 'public-1', nickname: 'NDD', contract: null });
   });
 });

@@ -5,6 +5,7 @@ import { Paperclip, Send } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { dayKey, formatDay, formatWhen } from '@/lib/trades/display';
+import { WINDOW } from '@/lib/trades/window';
 import {
   authorDisplayName,
   type ChatMessage,
@@ -18,7 +19,7 @@ type Spoke = TextMessage | FileMessage;
 type ThreadRow =
   | { type: 'date'; key: string; label: string }
   | { type: 'system'; message: ChatMessage & { kind: 'system' } }
-  | { type: 'group'; key: string; author: Spoke['author']; messages: Spoke[] };
+  | { type: 'group'; key: string; author: string; messages: Spoke[] };
 
 function threadRows(messages: ChatMessage[]): ThreadRow[] {
   const rows: ThreadRow[] = [];
@@ -44,9 +45,10 @@ function threadRows(messages: ChatMessage[]): ThreadRow[] {
       rows.push({ type: 'system', message });
       return;
     }
-    if (!group || group.author !== message.author) {
+    const speaker = message.participantId ? `guest:${message.participantId}` : message.author;
+    if (!group || group.author !== speaker) {
       flush();
-      group = { type: 'group', key: message.id, author: message.author, messages: [message] };
+      group = { type: 'group', key: message.id, author: speaker, messages: [message] };
       return;
     }
     group.messages.push(message);
@@ -60,17 +62,24 @@ export function TradeChat({
   onSend,
   onAttach,
   onOpenDocument,
+  appearance = 'app',
+  canAttach = true,
+  viewingParticipantId = null,
 }: {
   view: TradeView;
-  onSend: (body: string) => boolean;
+  onSend: (body: string) => boolean | Promise<boolean>;
   onAttach: (files: File[]) => void;
   onOpenDocument: (documentId: string) => void;
+  appearance?: 'app' | 'window';
+  canAttach?: boolean;
+  viewingParticipantId?: string | null;
 }) {
   const [draft, setDraft] = useState('');
   const scrollerRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const fileRef = useRef<HTMLInputElement>(null);
   const rows = threadRows(view.messages);
+  const windowed = appearance === 'window';
 
   useEffect(() => {
     stickRef.current = true;
@@ -90,9 +99,11 @@ export function TradeChat({
     if (draft.trim() === '') {
       return;
     }
-    if (onSend(draft)) {
-      setDraft('');
-    }
+    void Promise.resolve(onSend(draft)).then((sent) => {
+      if (sent) {
+        setDraft('');
+      }
+    });
   };
 
   return (
@@ -106,13 +117,17 @@ export function TradeChat({
         sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, py: 2 }}
       >
         {rows.length === 0 ? (
-          <Typography color="text.secondary">No messages yet. Write the first note on this trade.</Typography>
+          <Typography sx={{ color: windowed ? WINDOW.muted : 'text.secondary' }}>
+            {windowed
+              ? 'The thread is open. Write the first note. Nothing is paid from this window.'
+              : 'No messages yet. Write the first note on this trade.'}
+          </Typography>
         ) : (
           <Stack spacing={1.5}>
             {rows.map((row) => {
               if (row.type === 'date') {
                 return (
-                  <Typography key={row.key} variant="caption" color="text.secondary" textAlign="center">
+                  <Typography key={row.key} variant="caption" textAlign="center" sx={{ color: windowed ? WINDOW.faint : 'text.secondary' }}>
                     {row.label}
                   </Typography>
                 );
@@ -122,23 +137,30 @@ export function TradeChat({
                   <Stack key={row.message.id} direction="row" spacing={1.5} alignItems="flex-start">
                     <Box sx={{ width: 8, alignSelf: 'stretch', borderLeft: '2px solid', borderColor: 'divider' }} />
                     <Box>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{ color: windowed ? WINDOW.faint : 'text.secondary' }}>
                         {row.message.body}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                      <Typography variant="caption" sx={{ display: 'block', color: windowed ? WINDOW.faint : 'text.secondary' }}>
                         {formatWhen(row.message.at)}
                       </Typography>
                     </Box>
                   </Stack>
                 );
               }
-              const mine = row.author === view.viewingAs;
-              const name = authorDisplayName(view, view.viewingAs, row.author);
+              const guestId = row.messages[0]?.participantId ?? null;
+              const mine = guestId
+                ? guestId === viewingParticipantId
+                : !viewingParticipantId && row.author === view.viewingAs;
+              const guestName = guestId ? view.participants.find((person) => person.id === guestId)?.name : null;
+              const name = guestName
+                ?? (row.author === 'importer' || row.author === 'exporter'
+                  ? authorDisplayName(view, view.viewingAs, row.author)
+                  : 'Guest');
               const last = row.messages[row.messages.length - 1];
               return (
                 <Stack key={row.key} alignItems={mine ? 'flex-end' : 'flex-start'} spacing={0.5}>
                   {mine ? null : (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: windowed ? WINDOW.faint : 'text.secondary' }}>
                       {name}
                     </Typography>
                   )}
@@ -146,12 +168,12 @@ export function TradeChat({
                     <Box
                       key={message.id}
                       sx={{
-                        maxWidth: '78%',
+                        maxWidth: '88%',
                         px: 1.5,
                         py: 1,
                         borderRadius: '8px',
-                        bgcolor: mine ? 'primary.main' : 'background.paperElevation',
-                        color: mine ? 'primary.contrastText' : 'text.primary',
+                        bgcolor: windowed ? (mine ? WINDOW.held : WINDOW.lineSoft) : mine ? 'primary.main' : 'background.paperElevation',
+                        color: windowed ? WINDOW.text : mine ? 'primary.contrastText' : 'text.primary',
                       }}
                     >
                       {message.kind === 'text' ? (
@@ -168,7 +190,7 @@ export function TradeChat({
                     </Box>
                   ))}
                   {last ? (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: windowed ? WINDOW.faint : 'text.secondary' }}>
                       {formatWhen(last.at)}
                     </Typography>
                   ) : null}
@@ -182,7 +204,7 @@ export function TradeChat({
         direction="row"
         spacing={1}
         alignItems="flex-end"
-        sx={{ p: 1.5, borderTop: '1px solid', borderColor: 'divider' }}
+        sx={{ p: 1.5, borderTop: '1px solid', borderColor: windowed ? WINDOW.line : 'divider' }}
       >
         <input
           ref={fileRef}
@@ -197,14 +219,16 @@ export function TradeChat({
             event.target.value = '';
           }}
         />
-        <Button
-          variant="outlined"
-          aria-label="Add a file"
-          onClick={() => fileRef.current?.click()}
-          sx={{ minWidth: 40, width: 40, px: 0 }}
-        >
-          <Paperclip size={18} strokeWidth={1.5} />
-        </Button>
+        {canAttach ? (
+          <Button
+            variant="outlined"
+            aria-label="Add a file"
+            onClick={() => fileRef.current?.click()}
+            sx={{ minWidth: 40, width: 40, px: 0 }}
+          >
+            <Paperclip size={18} strokeWidth={1.5} />
+          </Button>
+        ) : null}
         <Box
           component="textarea"
           value={draft}
@@ -227,10 +251,10 @@ export function TradeChat({
             flex: 1,
             resize: 'none',
             border: '1px solid',
-            borderColor: 'divider',
+            borderColor: windowed ? WINDOW.line : 'divider',
             borderRadius: '8px',
-            bgcolor: 'background.default',
-            color: 'text.primary',
+            bgcolor: windowed ? WINDOW.canvas : 'background.default',
+            color: windowed ? WINDOW.text : 'text.primary',
             font: 'inherit',
             fontSize: '0.95rem',
             px: 1.5,

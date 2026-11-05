@@ -81,8 +81,8 @@ export function FinanceDrawer({
         <Typography variant="h6">Only you see this</Typography>
         <Typography color="text.secondary">
           {view.finance.kind === 'bridge'
-            ? 'This stays on the debtor side. The supplier does not see it. A later refund on a payment recorded here returns to this book.'
-            : 'This stays on the supplier side. The debtor does not see it.'}
+            ? 'This stays on the importer side. The exporter does not see it. A later refund on a payment recorded here returns to this book.'
+            : 'This stays on the exporter side. The importer does not see it.'}
         </Typography>
         {view.finance.kind === 'bridge' && view.finance.bookFunded ? (
           <Typography sx={{ fontSize: '0.875rem' }}>This locked payment is recorded against the finance book.</Typography>

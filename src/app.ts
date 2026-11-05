@@ -36,6 +36,8 @@ import { clientTransferRoutes } from './api/client/transfers.js';
 import { clientActivityRoutes } from './api/client/activity.js';
 import { clientBusinessPaymentRoutes } from './api/client/business-payments.js';
 import { clientRailRoutes } from './api/client/rails.js';
+import { clientSafeRoutes } from './api/client/safes.js';
+import { clientWorkspaceRoutes } from './api/client/workspaces.js';
 
 import { sumsubWebhookRoutes } from './api/webhooks/sumsub.js';
 import { privyWebhookRoutes } from './api/webhooks/privy.js';
@@ -130,6 +132,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(clientActivityRoutes, { prefix: '/v1/client/activity' });
   await app.register(clientBusinessPaymentRoutes, { prefix: '/v1/client/accounts' });
   await app.register(clientRailRoutes, { prefix: '/v1/client/accounts' });
+  await app.register(clientSafeRoutes, { prefix: '/v1/client' });
+  await app.register(clientWorkspaceRoutes, { prefix: '/v1/client' });
 
   await app.register(adminRoutes, { prefix: '/v1/admin' });
 

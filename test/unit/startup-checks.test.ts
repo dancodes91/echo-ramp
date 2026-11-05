@@ -71,6 +71,12 @@ describe('runStartupChecks', () => {
     expect(() => runStartupChecks()).not.toThrow();
   });
 
+  it('refuses a mainnet Safe chain', async () => {
+    stubValidSandbox();
+    vi.stubEnv('SAFE_CHAIN', 'eip155:1');
+    await expectProblem(/SAFE_CHAIN eip155:1 is not an allowed Safe testnet/);
+  });
+
   it('refuses stub mode in production', async () => {
     stubValidProduction();
     vi.stubEnv('ADAPTER_MODE', 'stub');

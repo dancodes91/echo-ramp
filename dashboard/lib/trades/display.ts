@@ -6,25 +6,29 @@ export function formatWhen(iso: string): string {
   return date.toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
+    year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
+    timeZoneName: 'short',
   });
 }
 
 export function formatDeadline(day: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+  const match = /^(\d{4}-\d{2}-\d{2})/.exec(day.trim());
+  if (!match) {
     return 'Not set';
   }
-  const date = new Date(`${day}T00:00:00Z`);
+  const date = new Date(`${match[1]}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) {
     return day;
   }
-  return date.toLocaleDateString(undefined, {
+  const label = date.toLocaleDateString(undefined, {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
     timeZone: 'UTC',
   });
+  return `${label} 00:00 UTC`;
 }
 
 export function formatDay(iso: string): string {

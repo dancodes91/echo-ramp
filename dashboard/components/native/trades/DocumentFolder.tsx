@@ -15,6 +15,7 @@ import {
 import { useRef, useState } from 'react';
 
 import { formatWhen } from '@/lib/trades/display';
+import { WINDOW } from '@/lib/trades/window';
 import {
   authorDisplayName,
   DOCUMENT_KIND_LABEL,
@@ -32,12 +33,18 @@ export function DocumentFolder({
   onOpen,
   onDownload,
   onRemove,
+  appearance = 'app',
+  canAttach = true,
+  allowRemove = true,
 }: {
   view: TradeView;
   onAdd: (files: File[]) => void;
   onOpen: (document: TradeDocument) => void;
   onDownload: (document: TradeDocument) => void;
   onRemove: (documentId: string) => void;
+  appearance?: 'app' | 'window';
+  canAttach?: boolean;
+  allowRemove?: boolean;
 }) {
   const [kind, setKind] = useState<DocumentKind | 'all'>('all');
   const [over, setOver] = useState(false);
@@ -47,6 +54,7 @@ export function DocumentFolder({
   const visible =
     kind === 'all' ? view.documents : view.documents.filter((document) => document.kind === kind);
   const pending = view.documents.find((document) => document.id === removeId) ?? null;
+  const windowed = appearance === 'window';
 
   return (
     <Box
@@ -59,24 +67,32 @@ export function DocumentFolder({
       onDrop={(event) => {
         event.preventDefault();
         setOver(false);
+        if (!canAttach) {
+          return;
+        }
         const files = Array.from(event.dataTransfer.files);
         if (files.length > 0) {
           onAdd(files);
         }
       }}
       sx={{
-        p: 1.5,
+        p: windowed ? 0 : 1.5,
         borderRadius: '8px',
-        border: '1px solid',
+        border: windowed ? 0 : '1px solid',
         borderColor: over ? 'primary.main' : 'divider',
-        bgcolor: 'background.paper',
+        bgcolor: windowed ? 'transparent' : 'background.paper',
+        color: windowed ? WINDOW.text : 'inherit',
       }}
     >
       <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 0.5 }}>
-        <Typography sx={{ fontSize: '0.8125rem', fontWeight: 600 }}>Documents</Typography>
-        <Button size="small" variant="text" onClick={() => fileRef.current?.click()} sx={{ minHeight: 28, px: 1 }}>
-          Add
-        </Button>
+        <Typography sx={{ fontSize: '0.8125rem', fontWeight: 600, color: windowed ? WINDOW.text : 'text.primary' }}>
+          {windowed ? 'Shared folder' : 'Documents'}
+        </Typography>
+        {canAttach ? (
+          <Button size="small" variant="text" onClick={() => fileRef.current?.click()} sx={{ minHeight: 28, px: 1, color: windowed ? WINDOW.heldText : undefined }}>
+            {windowed ? 'Add evidence' : 'Add'}
+          </Button>
+        ) : null}
         <input
           ref={fileRef}
           type="file"
@@ -91,8 +107,8 @@ export function DocumentFolder({
           }}
         />
       </Stack>
-      <Typography sx={{ display: 'block', mb: 1, fontSize: '0.75rem', color: 'text.secondary' }}>
-        Shared with both parties. Drop files here to add more.
+      <Typography sx={{ display: 'block', mb: 1, fontSize: '0.75rem', color: windowed ? WINDOW.faint : 'text.secondary' }}>
+        Shared with both parties. Drop files here to add more. This does not move funds.
       </Typography>
       <TextField
         select
@@ -110,7 +126,7 @@ export function DocumentFolder({
         ))}
       </TextField>
       {visible.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: windowed ? WINDOW.faint : 'text.secondary' }}>
           {kind === 'all' ? 'No documents yet.' : 'No files of this kind.'}
         </Typography>
       ) : (
@@ -122,15 +138,17 @@ export function DocumentFolder({
               sx={{
                 py: 1,
                 borderTop: '1px solid',
-                borderColor: 'divider',
+                borderColor: windowed ? WINDOW.lineSoft : 'divider',
               }}
             >
-              <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500, overflowWrap: 'anywhere' }}>
+              <Typography sx={{ fontSize: '0.8125rem', fontWeight: 500, overflowWrap: 'anywhere', color: windowed ? WINDOW.text : 'text.primary' }}>
                 {document.name}
               </Typography>
-              <Typography sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
+              <Typography sx={{ fontSize: '0.75rem', color: windowed ? WINDOW.faint : 'text.secondary' }}>
                 {DOCUMENT_KIND_LABEL[document.kind]} · {formatFileSize(document.sizeBytes)} ·{' '}
-                {authorDisplayName(view, view.viewingAs, document.addedBy)} · {formatWhen(document.addedAt)}
+                {(document.addedByParticipantId
+                  ? view.participants.find((person) => person.id === document.addedByParticipantId)?.name ?? 'Guest'
+                  : authorDisplayName(view, view.viewingAs, document.addedBy))} · {formatWhen(document.addedAt)}
               </Typography>
               <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
                 {preview ? (
@@ -141,7 +159,7 @@ export function DocumentFolder({
                 <Button size="small" variant="text" onClick={() => onDownload(document)} sx={{ minHeight: 32 }}>
                   Download
                 </Button>
-                {document.addedBy === view.viewingAs ? (
+                {allowRemove && !document.addedByParticipantId && document.addedBy === view.viewingAs ? (
                   <Button
                     size="small"
                     variant="text"

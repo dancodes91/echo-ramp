@@ -33,6 +33,7 @@ import {
 } from '@/lib/account-capabilities';
 
 const STORAGE_TOKEN = 'echo-platform-token';
+const PENDING_INVITE = 'rheza.pending-workspace-invite';
 
 interface PlatformContextValue {
   token: string | null;
@@ -61,23 +62,30 @@ export function usePlatform() {
 }
 
 async function exchangePrivySession(privyAccessToken: string): Promise<string> {
+  const invitationToken = window.sessionStorage.getItem(PENDING_INVITE);
   const response = await fetch(`${API_BASE}/v1/auth/privy/sessions`, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
       Authorization: `Bearer ${privyAccessToken}`,
+      ...(invitationToken ? { 'content-type': 'application/json' } : {}),
     },
+    body: invitationToken ? JSON.stringify({ invitation_token: invitationToken }) : undefined,
   });
   const body = (await response.json().catch(() => ({}))) as {
     token?: string;
     detail?: string;
     message?: string;
+    invitation_joined?: boolean;
     error?: { message?: string };
   };
   if (!response.ok || !body.token) {
     const detail =
       body.detail ?? body.message ?? body.error?.message ?? `Platform login failed (${response.status})`;
     throw new Error(detail);
+  }
+  if (body.invitation_joined) {
+    window.sessionStorage.removeItem(PENDING_INVITE);
   }
   return body.token;
 }
@@ -178,6 +186,13 @@ function AuthenticatedPlatformProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     }
   }, [authenticated, clearToken, getAccessToken, loadWithToken, ready]);
+
+  useEffect(() => {
+    const invite = new URLSearchParams(window.location.search).get('invite');
+    if (invite) {
+      window.sessionStorage.setItem(PENDING_INVITE, invite);
+    }
+  }, []);
 
   useEffect(() => {
     void refresh();

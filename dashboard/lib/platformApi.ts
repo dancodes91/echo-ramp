@@ -1483,3 +1483,478 @@ export function escrowAction(
 export async function copyText(value: string): Promise<void> {
   await navigator.clipboard.writeText(value);
 }
+
+export interface SafeContractCall {
+  to: string;
+  data: string;
+  value: string;
+  chain_id: number;
+}
+
+export interface SafeProposalView {
+  id: string;
+  kind: string;
+  status: string;
+  display_currency: string;
+  asset: string;
+  token_contract: string;
+  chain: string;
+  chain_name: string;
+  chain_id: number;
+  recipient: string;
+  amount_base: string;
+  decimals: number;
+  nonce: number;
+  safe_tx_hash: string;
+  execution_tx_hash: string | null;
+  rheza_will_execute: boolean;
+  executable_on_chain: boolean | null;
+  notice: string | null;
+}
+
+export interface SafeAccountView {
+  id: string;
+  kind: string;
+  chain: string;
+  chain_name: string;
+  chain_id: number;
+  address: string;
+  deployment_status: string;
+  deployment_tx_hash: string | null;
+  owners: string[];
+  threshold: number;
+  deployed: boolean;
+  proposals: SafeProposalView[];
+  limitation: string;
+}
+
+export function listAccountSafes(token: string, accountId: string) {
+  return clientApi<{
+    safes: SafeAccountView[];
+    limitation: string;
+    organization_wallet: string;
+  }>(token, `/v1/client/accounts/${accountId}/safes`);
+}
+
+export function createAccountSafe(
+  token: string,
+  accountId: string,
+  input: { kind: 'treasury' | 'trade'; owners: string[]; threshold: number },
+) {
+  return clientApi<{ safe: SafeAccountView; deployment: SafeContractCall | null }>(
+    token,
+    `/v1/client/accounts/${accountId}/safes`,
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function recordSafeDeployment(token: string, accountId: string, safeId: string, txHash: string) {
+  return clientApi<{ safe: SafeAccountView; deployment: SafeContractCall | null }>(
+    token,
+    `/v1/client/accounts/${accountId}/safes/${safeId}/deployment`,
+    { method: 'POST', body: JSON.stringify({ tx_hash: txHash }) },
+  );
+}
+
+export function createSafeProposal(
+  token: string,
+  accountId: string,
+  safeId: string,
+  input: { kind: 'transfer'; recipient: string; amount_cents: string },
+) {
+  return clientApi<{
+    proposal: SafeProposalView;
+    safe_tx_hash: string;
+    typed_data: Record<string, unknown>;
+  }>(token, `/v1/client/accounts/${accountId}/safes/${safeId}/proposals`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function signSafeProposal(
+  token: string,
+  accountId: string,
+  safeId: string,
+  proposalId: string,
+  signature: string,
+) {
+  return clientApi<{ proposal: SafeProposalView }>(
+    token,
+    `/v1/client/accounts/${accountId}/safes/${safeId}/proposals/${proposalId}/signatures`,
+    { method: 'POST', body: JSON.stringify({ signature, publish: false }) },
+  );
+}
+
+export function safeExecutionCall(token: string, accountId: string, safeId: string, proposalId: string) {
+  return clientApi<{ execution: SafeContractCall }>(
+    token,
+    `/v1/client/accounts/${accountId}/safes/${safeId}/proposals/${proposalId}/execution-call`,
+    { method: 'POST', body: JSON.stringify({}) },
+  );
+}
+
+export function recordSafeExecution(
+  token: string,
+  accountId: string,
+  safeId: string,
+  proposalId: string,
+  txHash: string,
+) {
+  return clientApi<{ proposal: SafeProposalView; settles_trade: boolean; reason: string }>(
+    token,
+    `/v1/client/accounts/${accountId}/safes/${safeId}/proposals/${proposalId}/execution`,
+    { method: 'POST', body: JSON.stringify({ tx_hash: txHash }) },
+  );
+}
+
+export function reconcileSafeProposal(token: string, accountId: string, safeId: string, proposalId: string) {
+  return clientApi<{ proposal: SafeProposalView; settles_trade: boolean; reason: string }>(
+    token,
+    `/v1/client/accounts/${accountId}/safes/${safeId}/proposals/${proposalId}/reconcile`,
+    { method: 'POST', body: JSON.stringify({}) },
+  );
+}
+
+export function safeViewChallenge(token: string, safeId: string, address: string) {
+  const query = new URLSearchParams({ address });
+  return clientApi<{ challenge: string; expiresAt: string }>(
+    token,
+    `/v1/client/safes/${safeId}/view-challenge?${query.toString()}`,
+  );
+}
+
+export interface ServerWorkspace {
+  id: string;
+  status: string;
+  initiator_account_id: string;
+  counterparty_account_id: string | null;
+}
+
+export interface ServerTradeSummary {
+  id: string;
+  reference: string;
+  goods: string;
+  usd_cents: string;
+  commercial_phase: string;
+  escrow_status: string;
+  your_role: 'importer' | 'exporter' | 'guest';
+  importer_signed_at: string | null;
+  exporter_signed_at: string | null;
+  frozen: boolean;
+  milestones: { id: string; title: string; usd_cents: string; evidence_kind: string; task_status: string }[];
+  documents: { id: string; milestone_id: string | null }[];
+}
+
+export interface ServerTradeParticipant {
+  id: string;
+  user_id: string | null;
+  email: string | null;
+  name: string;
+  organization: string;
+  access: 'view_message' | 'view_message_attach';
+}
+
+export interface ServerTermsVersion {
+  id: string;
+  version: number;
+  note: string;
+  body_sha256: string | null;
+  importer_signed_at: string | null;
+  exporter_signed_at: string | null;
+  locked_at: string | null;
+  body: {
+    goods: string;
+    usd_cents: string;
+    reviewer_name: string;
+    funding_deadline: string | null;
+    performance_deadline: string | null;
+    milestones: { title: string; usd_cents: string; evidence_kind: string; dispute_window_days: number; position: number }[];
+  };
+}
+
+export interface ServerTradeMessage {
+  id: string;
+  body: string;
+  author_user_id: string;
+  author_role: 'importer' | 'exporter' | 'guest';
+  created_at: string;
+}
+
+export interface ServerTradeActivity {
+  id: string;
+  body: string;
+  created_at: string;
+}
+
+export interface ServerTradeDetail {
+  id: string;
+  workspace_id: string;
+  reference: string;
+  goods: string;
+  usd_cents: string;
+  escrow_status: string;
+  commercial_phase: string;
+  reviewer_name: string;
+  effective_terms_version_id: string | null;
+  recorded_funding_cents: string;
+  confirmed_funded_cents: string;
+  escrow_on_chain: boolean;
+  your_role: 'importer' | 'exporter' | 'guest';
+  importer_name: string;
+  exporter_name: string;
+  frozen_at: string | null;
+  freeze_lift_importer_at: string | null;
+  freeze_lift_exporter_at: string | null;
+  milestones: {
+    id: string;
+    title: string;
+    usd_cents: string;
+    evidence_kind: string;
+    dispute_window_days: number;
+    task_status: string;
+  }[];
+  messages: ServerTradeMessage[];
+  documents: { id: string; name: string; milestone_id: string | null }[];
+  participants: ServerTradeParticipant[];
+  activity: ServerTradeActivity[];
+  finance: { kind: string; payload: Record<string, unknown> } | null;
+  safe: {
+    safe_id: string | null;
+    address: string | null;
+    deployment_status: string | null;
+    threshold: number | null;
+    owners_match: boolean;
+  } | null;
+  proposals: {
+    id: string;
+    kind: string;
+    status: string;
+    milestone_id: string | null;
+    terms_version_id: string | null;
+  }[];
+  terms_versions: ServerTermsVersion[];
+  ramp_records?: { id: string; usd_cents: string; status: string; provider: string }[];
+}
+
+export function listWorkspaces(token: string) {
+  return clientApi<{ workspaces: ServerWorkspace[] }>(token, '/v1/client/workspaces');
+}
+
+export function createWorkspace(
+  token: string,
+  input: { account_id: string; counterparty_account_id?: string | null; counterparty_email?: string | null },
+) {
+  return clientApi<{ workspace: { id: string; status: string }; invitation_token: string | null; email_sent: false }>(
+    token,
+    '/v1/client/workspaces',
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function inviteToWorkspace(
+  token: string,
+  workspaceId: string,
+  input: { counterparty_email?: string | null; counterparty_account_id?: string | null },
+) {
+  return clientApi<{ invitation_token: string; email_sent: false }>(
+    token,
+    `/v1/client/workspaces/${workspaceId}/invitations`,
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function acceptWorkspaceInvitation(token: string, invitationToken: string, accountId: string | null) {
+  return clientApi<{ workspace_id: string | null; status: string }>(
+    token,
+    `/v1/client/workspaces/invitations/${encodeURIComponent(invitationToken)}/accept`,
+    { method: 'POST', body: JSON.stringify({ account_id: accountId }) },
+  );
+}
+
+export function declineWorkspaceInvitation(token: string, invitationToken: string) {
+  return clientApi<{ status: string }>(
+    token,
+    `/v1/client/workspaces/invitations/${encodeURIComponent(invitationToken)}/decline`,
+    { method: 'POST', body: JSON.stringify({}) },
+  );
+}
+
+export function listWorkspaceTrades(token: string, workspaceId: string) {
+  return clientApi<{ trades: ServerTradeSummary[] }>(token, `/v1/client/workspaces/${workspaceId}/trades`);
+}
+
+export function readServerTrade(token: string, tradeId: string) {
+  return clientApi<{ trade: ServerTradeDetail }>(token, `/v1/client/trades/${tradeId}`);
+}
+
+export function signServerTerms(token: string, tradeId: string, termsVersionId: string) {
+  return clientApi<{ effective: boolean; escrow_status: string }>(token, `/v1/client/trades/${tradeId}/signatures`, {
+    method: 'POST',
+    body: JSON.stringify({ terms_version_id: termsVersionId }),
+  });
+}
+
+export function proposeServerTerms(
+  token: string,
+  tradeId: string,
+  input: {
+    note: string;
+    goods: string;
+    usd_cents: string;
+    reviewer_name: string;
+    funding_deadline: string | null;
+    performance_deadline: string | null;
+    milestones: { title: string; usd_cents: string; evidence_kind: string; dispute_window_days: 7 | 14 }[];
+  },
+) {
+  return clientApi<{ terms_version_id: string; version: number }>(token, `/v1/client/trades/${tradeId}/terms`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function recordServerFunding(token: string, tradeId: string, amountCents: string) {
+  return clientApi<{
+    recorded_cents: string;
+    confirmed_funded_cents: string;
+    escrow_status: string;
+    on_chain: false;
+  }>(token, `/v1/client/trades/${tradeId}/funding-record`, {
+    method: 'POST',
+    body: JSON.stringify({ amount_cents: amountCents }),
+  });
+}
+
+export function recordServerRamp(token: string, tradeId: string, amountCents: string) {
+  return clientApi<{
+    id: string;
+    provider: string;
+    usd_cents: string;
+    status: string;
+    escrow: 'safe';
+    on_chain: false;
+    money_movement: false;
+    capabilities: {
+      withdrawal: string;
+      embedded_onboarding: string;
+      nddid_allowlist: string;
+      programmable_escrow: string;
+    };
+  }>(token, `/v1/client/trades/${tradeId}/ramp-records`, {
+    method: 'POST',
+    body: JSON.stringify({ amount_cents: amountCents }),
+  });
+}
+
+export function postServerTradeMessage(token: string, tradeId: string, body: string) {
+  return clientApi<{ message_id: string }>(token, `/v1/client/trades/${tradeId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function postServerTradeDocument(
+  token: string,
+  tradeId: string,
+  input: { name: string; media_type: string; size_bytes: number; milestone_id: string | null },
+) {
+  return clientApi<{ document_id: string }>(token, `/v1/client/trades/${tradeId}/documents`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function addServerTradeParticipant(
+  token: string,
+  tradeId: string,
+  input: { email: string; name: string; organization: string; access: 'view_message' | 'view_message_attach' },
+) {
+  return clientApi<{ participant: { id: string } }>(token, `/v1/client/trades/${tradeId}/participants`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function raiseServerDispute(token: string, tradeId: string, reason: string) {
+  return clientApi<{ commercial_phase: string }>(token, `/v1/client/trades/${tradeId}/disputes`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function liftServerFreeze(token: string, tradeId: string) {
+  return clientApi<{ frozen: boolean; commercial_phase: string }>(token, `/v1/client/trades/${tradeId}/freeze-lift`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function recordServerRuling(token: string, tradeId: string) {
+  return clientApi<{ frozen: boolean; commercial_phase: string }>(token, `/v1/client/trades/${tradeId}/ruling`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function createServerSettlementProposal(
+  token: string,
+  tradeId: string,
+  input: { kind: 'funding' | 'release' | 'refund'; milestone_id?: string | null },
+) {
+  return clientApi<{ proposal_id: string; status: string; on_chain: false }>(
+    token,
+    `/v1/client/trades/${tradeId}/settlement-proposals`,
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function recordServerSafeSigners(token: string, tradeId: string, owners: [string, string, string]) {
+  return clientApi<{ terms_version_id: string }>(token, `/v1/client/trades/${tradeId}/safe-signers`, {
+    method: 'POST',
+    body: JSON.stringify({ owners }),
+  });
+}
+
+export function deployServerTradeSafe(token: string, tradeId: string) {
+  return clientApi<{ safe_id: string; deployment_status?: string; deployed?: boolean }>(token, `/v1/client/trades/${tradeId}/safe`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function createWorkspaceTrade(
+  token: string,
+  workspaceId: string,
+  input: {
+    role: 'importer' | 'exporter';
+    goods: string;
+    usd_cents: string;
+    reference: string;
+    reviewer_name: string;
+    milestones: { title: string; usd_cents: string; evidence_kind: string }[];
+    participants?: {
+      user_id?: string | null;
+      email?: string | null;
+      name: string;
+      organization: string;
+      access: 'view_message' | 'view_message_attach';
+    }[];
+  },
+) {
+  return clientApi<{ trade_id: string }>(token, `/v1/client/workspaces/${workspaceId}/trades`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function openSafeAsOwner(
+  token: string,
+  safeId: string,
+  input: { address: string; challenge: string; view_signature: string },
+) {
+  return clientApi<{ safe: SafeAccountView }>(token, `/v1/client/safes/${safeId}/owner-view`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}

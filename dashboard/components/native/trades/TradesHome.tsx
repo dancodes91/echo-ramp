@@ -10,6 +10,7 @@ import { useTradeStore } from '@/lib/trades/use-trades';
 
 import { StartTradeDialog } from './StartTradeDialog';
 import { TradeList } from './TradeList';
+import { WorkspacePanel } from './WorkspacePanel';
 
 export function TradesHome() {
   const store = useTradeStore();
@@ -19,12 +20,13 @@ export function TradesHome() {
   if (store.trades == null) {
     return store.error ? <Alert severity="error">{store.error}</Alert> : <PageSkeleton />;
   }
+  const trades = store.trades;
 
   return (
     <Stack spacing={3}>
       <PageHeader
         title="Trades"
-        subtitle="Each trade keeps its terms, recorded payments, milestones, documents, and thread."
+        subtitle="Demonstration trades stay in this browser. Shared workspaces are stored for the signed-in businesses."
         actions={
           <Button variant="contained" onClick={() => setOpen(true)}>
             Start a trade
@@ -36,8 +38,9 @@ export function TradesHome() {
           {store.error}
         </Alert>
       ) : null}
+      <WorkspacePanel />
       <TradeList
-        trades={store.trades}
+        trades={trades}
         onStart={() => setOpen(true)}
         onOpenSample={() => {
           void store.openSample();

@@ -40,11 +40,14 @@ export function FinanceHome() {
     <Stack spacing={3}>
       <PageHeader
         title="Finance"
-        subtitle="Draws grouped by status. Nothing is paid from this screen."
+        subtitle="Sample book for review. Nothing is paid from this screen."
         actions={
-          <Button variant="contained" onClick={() => setRequestOpen(true)}>
-            Start
-          </Button>
+          <>
+            <Chip size="small" variant="outlined" label="Demonstration" />
+            <Button variant="contained" onClick={() => setRequestOpen(true)}>
+              Start
+            </Button>
+          </>
         }
       />
       {store.error ? (

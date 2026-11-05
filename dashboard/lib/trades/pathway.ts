@@ -48,7 +48,11 @@ function waitingFor(role: TradeRole, verb: string): string {
 
 function milestonePresentation(milestone: Milestone): { tone: StepTone; label: string; detail: string } {
   if (milestone.taskStatus === 'released') {
-    return { tone: 'completed', label: 'Completed', detail: `${milestone.title} was released.` };
+    return {
+      tone: 'completed',
+      label: 'Accepted',
+      detail: `${milestone.title} was accepted commercially. A Safe release is not confirmed.`,
+    };
   }
   if (milestone.taskStatus === 'refunded') {
     return { tone: 'refunded', label: 'Refunded', detail: `${milestone.title} was refunded. This is not a completed release.` };
@@ -142,7 +146,7 @@ export function tradePathway(view: TradeView): TradePathway {
     detail: termsDetail,
     amountLabel: null,
     action: currentId === 'terms' && !youSigned ? 'sign-terms' : null,
-    actionLabel: currentId === 'terms' && !youSigned ? 'Sign the terms' : null,
+    actionLabel: currentId === 'terms' && !youSigned ? 'Review and sign' : null,
   };
 
   const funds: PathwayStep = {
@@ -152,8 +156,8 @@ export function tradePathway(view: TradeView): TradePathway {
     label: view.escrowStatus === 'lapsed' ? 'Lapsed' : fundsDone ? 'Completed' : currentId === 'funds' ? 'Current' : 'Upcoming',
     detail: fundsDetail,
     amountLabel: `USD ${formatUsdFromCents(fundsDone ? view.amountCents : remaining)}`,
-    action: currentId === 'funds' && view.viewingAs === 'importer' ? 'pay' : null,
-    actionLabel: currentId === 'funds' && view.viewingAs === 'importer' ? 'Record a payment' : null,
+    action: currentId === 'funds' && view.viewingAs === 'importer' && !view.frozenAt ? 'pay' : null,
+    actionLabel: currentId === 'funds' && view.viewingAs === 'importer' && !view.frozenAt ? 'Fund escrow' : null,
   };
 
   const currentMilestoneIndex = view.milestones.findIndex((milestone) => milestone.id === currentId);
@@ -163,14 +167,21 @@ export function tradePathway(view: TradeView): TradePathway {
     let detail = presented.detail;
     let action: StepAction | null = null;
     let actionLabel: string | null = null;
-    if (isCurrent && milestone.taskStatus === 'open') {
-      detail = `Record the ${EVIDENCE_LABEL[milestone.evidenceKind].toLowerCase()}.`;
+    if (view.frozenAt && milestone.taskStatus !== 'disputed') {
+      detail = 'The whole trade is frozen. This step waits until both businesses agree to lift the freeze, or an authorized arbitrator records a decision.';
+    } else if (isCurrent && milestone.taskStatus === 'open') {
+      const attached = view.documents.some((document) => document.milestoneId === milestone.id);
+      detail = attached
+        ? 'Evidence is attached. Submit it to open the review window. Submission does not move funds.'
+        : `Attach the ${EVIDENCE_LABEL[milestone.evidenceKind].toLowerCase()} before this milestone can enter review.`;
       action = 'evidence';
-      actionLabel = 'Record evidence';
-    } else if (isCurrent && milestone.taskStatus === 'window' && milestone.windowPassed && !milestone.dispute) {
-      detail = 'This milestone can be released. Releasing it updates this trade record and does not move funds.';
+      actionLabel = attached ? 'Submit evidence' : 'Add evidence';
+    } else if (isCurrent && milestone.taskStatus === 'window' && !milestone.dispute && view.viewingAs === 'importer') {
+      detail = milestone.windowPassed
+        ? 'The review deadline has passed, so this milestone is eligible. Accepting records a commercial decision. A Safe release still needs the required signatures. This demonstration does not send a transaction.'
+        : 'You can accept this milestone during the review window. Accepting records a commercial decision. The deadline does not release funds on chain, and a Safe release still needs the required signatures.';
       action = 'release';
-      actionLabel = 'Release this milestone';
+      actionLabel = 'Accept milestone';
     } else if (isCurrent && milestone.taskStatus === 'disputed' && milestone.dispute) {
       const feeAt = view.viewingAs === 'importer' ? milestone.dispute.debtorFeeAt : milestone.dispute.supplierFeeAt;
       const otherFee = view.viewingAs === 'importer' ? milestone.dispute.supplierFeeAt : milestone.dispute.debtorFeeAt;
@@ -236,12 +247,12 @@ export function tradePathway(view: TradeView): TradePathway {
   } else if (view.escrowStatus === 'refunded') {
     placeLine = 'Refunded';
   } else if (view.escrowStatus === 'released') {
-    placeLine = 'Released';
+    placeLine = view.settlementConfirmedAt ? 'Settled' : 'Accepted';
   } else if (view.escrowStatus === 'closed') {
     placeLine = 'Closed';
   }
 
-  const actorLine = current?.detail ?? placeLine;
+  const actorLine = current?.detail ?? endedDetail(view, placeLine);
   return {
     steps,
     currentId,
@@ -249,6 +260,24 @@ export function tradePathway(view: TradeView): TradePathway {
     actorLine,
     needsPerson: currentId !== null,
   };
+}
+
+function endedDetail(view: TradeView, placeLine: string): string {
+  if (view.escrowStatus === 'lapsed') {
+    return 'This trade lapsed while funds were still to be recorded. Later steps are not current.';
+  }
+  if (view.escrowStatus === 'refunded') {
+    return 'The escrow was refunded. No later milestone can be released.';
+  }
+  if (view.escrowStatus === 'released') {
+    return view.settlementConfirmedAt
+      ? 'All milestones are released and the escrow settlement is confirmed.'
+      : 'All milestones are accepted. A Safe release still needs the required signatures before this trade is settled.';
+  }
+  if (view.escrowStatus === 'closed') {
+    return 'This trade is closed.';
+  }
+  return placeLine;
 }
 
 export function viewerRoleTitle(role: TradeRole): string {

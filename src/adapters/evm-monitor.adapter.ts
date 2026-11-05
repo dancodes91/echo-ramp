@@ -35,11 +35,18 @@ export type EvmTransferObservation =
       readonly logIndex: number;
     }
   | {
-      readonly state: 'reverted' | 'mismatch';
+      readonly state: 'reverted';
+      readonly confirmations: number;
+      readonly blockNumber: number;
+      readonly logIndex: null;
+      readonly reason: 'transaction_reverted';
+    }
+  | {
+      readonly state: 'mismatch';
       readonly confirmations: number;
       readonly blockNumber: number;
       readonly logIndex: number | null;
-      readonly reason: 'transaction_reverted' | 'transfer_log_mismatch';
+      readonly reason: 'transfer_log_mismatch';
     };
 
 export interface EvmReceiptReader {
@@ -91,13 +98,14 @@ function confirmationsAt(head: bigint, included: bigint): number {
   return numericBlock(head - included + 1n);
 }
 
-function matchingTransferLog(
+function inspectTransferLog(
   receipt: TransactionReceipt,
   expected: ChainTransaction,
-): { logIndex: number } | null {
+): { logIndex: number; matched: boolean } | null {
   const token = getAddress(expected.tokenAddress);
   const from = getAddress(expected.fromAddress);
   const to = getAddress(expected.toAddress);
+  let unexpected: number | null = null;
 
   for (const log of receipt.logs) {
     if (getAddress(log.address) !== token) {
@@ -112,18 +120,20 @@ function matchingTransferLog(
         strict: true,
       });
       const args = decoded.args as { from: Address; to: Address; value: bigint };
+      const logIndex = numericLogIndex(log);
       if (
         getAddress(args.from) === from &&
         getAddress(args.to) === to &&
         args.value === expected.amount.base
       ) {
-        return { logIndex: numericLogIndex(log) };
+        return { logIndex, matched: true };
       }
+      if (unexpected === null) unexpected = logIndex;
     } catch {
       // A log from the token contract that is not a Transfer is irrelevant.
     }
   }
-  return null;
+  return unexpected === null ? null : { logIndex: unexpected, matched: false };
 }
 
 function numericLogIndex(log: Log): number {
@@ -172,13 +182,22 @@ export class EvmMonitorAdapter {
       };
     }
 
-    const transfer = matchingTransferLog(receipt, expected);
+    const transfer = inspectTransferLog(receipt, expected);
     if (!transfer) {
       return {
         state: 'mismatch',
         confirmations,
         blockNumber,
         logIndex: null,
+        reason: 'transfer_log_mismatch',
+      };
+    }
+    if (!transfer.matched) {
+      return {
+        state: 'mismatch',
+        confirmations,
+        blockNumber,
+        logIndex: transfer.logIndex,
         reason: 'transfer_log_mismatch',
       };
     }

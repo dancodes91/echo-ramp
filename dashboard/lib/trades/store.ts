@@ -18,18 +18,55 @@ export function createId(): string {
 export async function loadTrades(): Promise<TradeRecord[]> {
   const stored = readStored();
   let trades = stored ?? SEED_TRADES.map((trade) => structuredClone(trade));
+  const discussion = SEED_TRADES.find((trade) => trade.id === 'trade-discussion');
+  const missingDiscussion = discussion != null && !trades.some((trade) => trade.id === discussion.id);
+  if (missingDiscussion && discussion) {
+    trades = [...trades, structuredClone(discussion)];
+  }
   try {
     await ensureSampleFiles(trades);
-    if (!stored) {
+    if (!stored || missingDiscussion) {
       trades = await stampSampleSizes(trades);
       writeStored(trades);
     }
   } catch {
-    if (!stored) {
+    if (!stored || missingDiscussion) {
       writeStored(trades);
     }
   }
-  return trades;
+  const repaired = repairSamples(trades);
+  if (repaired.changed) {
+    writeStored(repaired.trades);
+  }
+  return repaired.trades;
+}
+
+const SAMPLE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Restores sample deadlines and the sample guest when an older browser copy omitted them. */
+function repairSamples(trades: TradeRecord[]): { trades: TradeRecord[]; changed: boolean } {
+  let changed = false;
+  const next = trades.map((trade) => {
+    const seed = SEED_TRADES.find((item) => item.id === trade.id);
+    if (!seed) {
+      return trade;
+    }
+    let current = trade;
+    if (!SAMPLE_DAY.test(current.fundingDeadline) || !SAMPLE_DAY.test(current.performanceDeadline)) {
+      changed = true;
+      current = {
+        ...current,
+        fundingDeadline: SAMPLE_DAY.test(current.fundingDeadline) ? current.fundingDeadline : seed.fundingDeadline,
+        performanceDeadline: SAMPLE_DAY.test(current.performanceDeadline) ? current.performanceDeadline : seed.performanceDeadline,
+      };
+    }
+    if (current.participants.length === 0 && seed.participants.length > 0) {
+      changed = true;
+      current = { ...current, participants: structuredClone(seed.participants) };
+    }
+    return current;
+  });
+  return { trades: next, changed };
 }
 
 export function saveTrades(trades: TradeRecord[]): void {

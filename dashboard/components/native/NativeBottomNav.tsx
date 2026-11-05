@@ -1,12 +1,13 @@
 'use client';
 
 import { BottomNavigation, BottomNavigationAction, Paper } from '@mui/material';
-import { Building2, Handshake, Home, type LucideIcon } from 'lucide-react';
+import { Building2, Handshake, Home, Landmark, type LucideIcon } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 
 const ITEMS: { href: string; label: string; icon: LucideIcon; exact?: boolean }[] = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
   { href: '/platform/trades', label: 'Trades', icon: Handshake },
+  { href: '/platform/finance', label: 'Finance', icon: Landmark },
   { href: '/platform/access', label: 'Business', icon: Building2 },
 ];
 

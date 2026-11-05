@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Home,
   Handshake,
+  Landmark,
   LogOut,
   Moon,
   Settings,
@@ -40,6 +41,7 @@ function Glyph({ icon: Icon, size = 20 }: { icon: LucideIcon; size?: number }) {
 const NAV = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
   { href: '/platform/trades', label: 'Trades', icon: Handshake },
+  { href: '/platform/finance', label: 'Finance', icon: Landmark },
   { href: '/platform/access', label: 'Business', icon: Building2 },
 ];
 

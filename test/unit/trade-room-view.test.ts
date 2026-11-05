@@ -7,13 +7,19 @@ import {
   createTrade,
   formatUsdFromCents,
   guessDocumentKind,
+  addTradeParticipant,
+  agreeToLiftFreeze,
+  attachGuestDocuments,
+  sendGuestText,
   attachEvidence,
   fundingDatePassed,
   markRefunded,
   passDisputeWindow,
   parseUsdToCents,
   performanceDatePassed,
+  projectGuestTradeView,
   projectTradeView,
+  proposeTermsChange,
   raiseDispute,
   recordFunding,
   recordReviewerFee,
@@ -34,6 +40,7 @@ import {
   type TradeRecord,
 } from '../../dashboard/lib/trades/model.ts';
 import { tradePathway } from '../../dashboard/lib/trades/pathway.ts';
+import { escrowLegend, isNegotiation, milestoneWindowTone, windowStatus } from '../../dashboard/lib/trades/window.ts';
 import { sampleInvoicePdfBytes } from '../../dashboard/lib/trades/sample-files.ts';
 
 const FINANCE_WORD = /\b(bridge|factoring|finance|financed|advance|tenor|vault|pool|usdc|wallet|safe)\b/i;
@@ -124,7 +131,7 @@ describe('projectTradeView', () => {
     expect(authorDisplayName(trade, 'importer', 'importer')).toBe('You');
     expect(authorDisplayName(trade, 'importer', 'exporter')).toBe('Harbour Export Co.');
     expect(authorDisplayName(trade, 'exporter', 'exporter')).toBe('You');
-    expect(authorDisplayName(trade, 'exporter', 'importer')).toBe('Debtor');
+    expect(authorDisplayName(trade, 'exporter', 'importer')).toBe('Northgate Foods Ltd');
     const before = sharedThreadText(trade);
     projectTradeView(trade, 'exporter');
     expect(sharedThreadText(trade)).toBe(before);
@@ -203,7 +210,7 @@ describe('trade actions', () => {
       projectTradeView(shared.record, 'exporter').documents,
     );
     expect(sharedThreadText(shared.record)).toContain('Invoice-1.pdf');
-    expect(sharedThreadText(shared.record)).toContain('The supplier added Invoice-1.pdf.');
+    expect(sharedThreadText(shared.record)).toContain('The exporter added Invoice-1.pdf.');
     expect(sharedThreadText(shared.record)).not.toMatch(FINANCE_WORD);
     const removed = removeDocument(shared.record, 'importer', 'doc1', 'sys2', '2026-09-30T12:11:00.000Z');
     expect(removed.ok).toBe(false);
@@ -211,7 +218,7 @@ describe('trade actions', () => {
     expect(gone.ok).toBe(true);
     if (gone.ok) {
       expect(gone.record.documents).toHaveLength(0);
-      expect(sharedThreadText(gone.record)).toContain('The supplier removed Invoice-1.pdf.');
+      expect(sharedThreadText(gone.record)).toContain('The exporter removed Invoice-1.pdf.');
     }
   });
 
@@ -239,7 +246,7 @@ describe('trade actions', () => {
       return;
     }
     expect(signed.record.milestones[0]?.importerSignedAt).toBe('2026-09-30T12:12:00.000Z');
-    expect(sharedThreadText(signed.record)).toBe('The debtor signed Order agreed.');
+    expect(sharedThreadText(signed.record)).toBe('Your business signed Order agreed.');
     const again = signMilestone(signed.record, 'importer', 'ms1', 'sys2', '2026-09-30T12:13:00.000Z');
     expect(again.ok).toBe(false);
     const sent = sendText(signed.record, {
@@ -358,11 +365,11 @@ describe('escrow fields', () => {
       return;
     }
     expect(funded.record.escrowStatus).toBe('funded');
-    expect(sharedThreadText(funded.record)).not.toMatch(FINANCE_WORD);
+    expect(sharedThreadText(funded.record).replace(/not a Safe transaction signature/gi, '')).not.toMatch(FINANCE_WORD);
     expect(projectTradeView(funded.record, 'exporter').payments.every((payment) => payment.source !== 'finance')).toBe(true);
     expect(projectTradeView(funded.record, 'importer').finance).toMatchObject({ kind: 'bridge', bookFunded: true });
     expect(JSON.stringify(projectTradeView(funded.record, 'exporter').finance)).not.toMatch(/tenorDays|bookFunded/);
-    const evidenced = attachEvidence(funded.record, 'ship', 'ev1', '2026-09-30T12:05:00.000Z');
+    const evidenced = attachEvidence(linkEvidence(funded.record, 'ship', '2026-09-30T12:04:00.000Z'), 'ship', 'ev1', '2026-09-30T12:05:00.000Z');
     expect(evidenced.ok).toBe(true);
     if (!evidenced.ok) {
       return;
@@ -381,7 +388,7 @@ describe('escrow fields', () => {
     }
     expect(passed.record.milestones.find((milestone) => milestone.id === 'ship')?.taskStatus).toBe('disputed');
     expect(passed.record.milestones.find((milestone) => milestone.id === 'accept')?.taskStatus).toBe('refunded');
-    expect(sharedThreadText(passed.record)).not.toMatch(FINANCE_WORD);
+    expect(sharedThreadText(passed.record).replace(/not a Safe transaction signature/gi, '')).not.toMatch(FINANCE_WORD);
     const refunded = markRefunded(funded.record);
     expect(refunded.ok).toBe(true);
     if (refunded.ok) {
@@ -405,10 +412,32 @@ describe('escrow fields', () => {
     expect(filled.performanceDeadline).toBe('');
     expect(filled.escrowStatus).toBe('awaiting_funds');
     expect(filled.milestones[0]?.amountCents).toBe('1000000');
-    expect(filled.messages).toEqual(saved.messages);
+    expect(filled.messages).toEqual([{ ...saved.messages[0], participantId: null }]);
     expect(projectTradeView(filled, 'exporter')).not.toHaveProperty('bridge');
   });
 });
+
+function linkEvidence(record: TradeRecord, milestoneId: string, now: string): TradeRecord {
+  return take(
+    shareDocuments(
+      record,
+      'exporter',
+      [
+        {
+          id: `doc-${milestoneId}`,
+          messageId: `msg-${milestoneId}`,
+          systemMessageId: `sysdoc-${milestoneId}`,
+          name: 'evidence.pdf',
+          kind: 'other',
+          mediaType: 'application/pdf',
+          sizeBytes: 1200,
+          milestoneId,
+        },
+      ],
+      now,
+    ),
+  );
+}
 
 function take(result: { ok: true; record: TradeRecord } | { ok: false; error: string }): TradeRecord {
   if (!result.ok) {
@@ -424,7 +453,7 @@ describe('trade pathway', () => {
     const open = blank();
     const yours = tradePathway(projectTradeView(open, 'importer'));
     expect(yours.currentId).toBe('terms');
-    expect(yours.steps[0]?.actionLabel).toBe('Sign the terms');
+    expect(yours.steps[0]?.actionLabel).toBe('Review and sign');
     const one = take(signTerms(open, 'importer', NOW));
     const waiting = tradePathway(projectTradeView(one, 'importer'));
     expect(waiting.currentId).toBe('terms');
@@ -458,10 +487,11 @@ describe('trade pathway', () => {
     let record = structuredClone(SEED_TRADES[0]);
     record = take(recordFunding(record, 'importer', { id: 'full', amountCents: record.amountCents, source: 'bank', now: NOW }));
     const milestoneId = record.milestones[0]?.id ?? '';
+    record = linkEvidence(record, milestoneId, NOW);
     record = take(attachEvidence(record, milestoneId, 'ev', NOW));
     const window = tradePathway(projectTradeView(record, 'importer'));
     expect(window.steps.find((step) => step.id === milestoneId)?.label).toBe('Review window');
-    expect(window.steps.find((step) => step.id === milestoneId)?.action).toBeNull();
+    expect(window.steps.find((step) => step.id === milestoneId)?.action).toBe('release');
     record = take(raiseDispute(record, 'exporter', milestoneId, 'The goods were short.', 'd1', NOW));
     const disputed = tradePathway(projectTradeView(record, 'importer'));
     expect(disputed.currentId).toBe(milestoneId);
@@ -478,6 +508,7 @@ describe('trade pathway', () => {
     expect(refundStep?.tone).not.toBe('completed');
     expect(refundStep?.label).toBe('Refunded by decision');
     const released = take(recordRuling(record, milestoneId, 'release', null, 'rule2', NOW));
+    expect(released.frozenAt).toBeNull();
     const releaseStep = tradePathway(projectTradeView(released, 'importer')).steps.find((item) => item.id === milestoneId);
     expect(releaseStep?.tone).toBe('completed');
     expect(releaseStep?.label).toBe('Released by decision');
@@ -488,6 +519,7 @@ describe('trade pathway', () => {
     record = take(recordFunding(record, 'importer', { id: 'full', amountCents: record.amountCents, source: 'bank', now: NOW }));
     const first = record.milestones[0]?.id ?? '';
     const second = record.milestones[1]?.id ?? '';
+    record = linkEvidence(record, first, NOW);
     record = take(attachEvidence(record, first, 'ev', NOW));
     record = take(passDisputeWindow(record, first, 'win', NOW));
     expect(tradePathway(projectTradeView(record, 'importer')).steps.find((step) => step.id === first)?.action).toBe('release');
@@ -503,9 +535,155 @@ describe('trade pathway', () => {
     const record = take(fundingDatePassed(structuredClone(SEED_TRADES[0]), 'lapse', NOW));
     const path = tradePathway(projectTradeView(record, 'importer'));
     expect(path.placeLine).toBe('Lapsed');
+    expect(path.actorLine).toContain('Later steps are not current');
     expect(path.currentId).toBeNull();
     expect(path.steps.find((step) => step.id === 'funds')?.tone).toBe('lapsed');
     expect(path.steps.filter((step) => step.action != null)).toEqual([]);
+  });
+});
+
+describe('trade window', () => {
+  it('keeps the discussion sample open before terms are locked', () => {
+    const discussion = SEED_TRADES.find((trade) => trade.id === 'trade-discussion');
+    expect(discussion).toBeTruthy();
+    if (!discussion) {
+      return;
+    }
+    expect(discussion.reference).toBe('RH-24088');
+    expect(discussion.debtorSignedTermsAt).toBeNull();
+    expect(discussion.supplierSignedTermsAt).toBeNull();
+    const view = projectTradeView(discussion, 'importer');
+    expect(isNegotiation(view)).toBe(true);
+    expect(tradePathway(view).currentId).toBe('terms');
+    expect(tradePathway(view).steps.find((step) => step.id === 'terms')?.action).toBe('sign-terms');
+    expect(escrowLegend(view).every((item) => item.tone === 'unfunded')).toBe(true);
+    expect(view.finance).toEqual({ kind: 'bridge', request: null, bookFunded: false });
+    expect(sharedThreadText(discussion)).not.toMatch(FINANCE_WORD);
+
+    const cocoa = projectTradeView(SEED_TRADES[0]!, 'importer');
+    expect(isNegotiation(cocoa)).toBe(false);
+    expect(cocoa.milestones.every((milestone) => milestoneWindowTone(cocoa, milestone) === 'unfunded')).toBe(true);
+    expect(projectTradeView(SEED_TRADES[0]!, 'exporter')).not.toHaveProperty('bridge');
+    expect(windowStatus(view).label).toBe('Discussion');
+    const oneSignature = take(signTerms(discussion, 'importer', NOW));
+    expect(windowStatus(projectTradeView(oneSignature, 'importer')).label).toBe('Awaiting signatures');
+    expect(escrowLegend(projectTradeView(oneSignature, 'importer')).every((item) => item.tone === 'unfunded')).toBe(true);
+  });
+
+  it('keeps historical signatures when a new terms version is proposed', () => {
+    const open = blank();
+    const signed = take(signTerms(open, 'importer', NOW));
+    const changed = take(proposeTermsChange(signed, 'exporter', 'Move the performance date.', NOW));
+    expect(changed.termsVersion).toBe(2);
+    expect(changed.debtorSignedTermsAt).toBeNull();
+    expect(changed.supplierSignedTermsAt).toBeNull();
+    expect(changed.escrowStatus).toBe('agreed');
+    expect(changed.termsHistory[0]?.debtorSignedAt).toBe(NOW);
+    expect(tradePathway(projectTradeView(changed, 'importer')).currentId).toBe('terms');
+  });
+
+  it('requires attached evidence before review and freezes the whole trade on dispute', () => {
+    let record = structuredClone(SEED_TRADES[0]!);
+    record = take(recordFunding(record, 'importer', { id: 'full', amountCents: record.amountCents, source: 'bank', now: NOW }));
+    const milestoneId = record.milestones[0]?.id ?? '';
+    expect(attachEvidence(record, milestoneId, 'early', NOW).ok).toBe(false);
+    expect(tradePathway(projectTradeView(record, 'importer')).steps.find((step) => step.id === milestoneId)?.actionLabel).toBe('Add evidence');
+    record = linkEvidence(record, milestoneId, NOW);
+    expect(tradePathway(projectTradeView(record, 'importer')).steps.find((step) => step.id === milestoneId)?.actionLabel).toBe('Submit evidence');
+    record = take(attachEvidence(record, milestoneId, 'ev', NOW));
+    record = take(raiseDispute(record, 'importer', milestoneId, 'Short shipment.', 'd1', NOW));
+    expect(record.frozenAt).toBe(NOW);
+    expect(releaseMilestone(record, milestoneId, 'rel', NOW).ok).toBe(false);
+    const oneSide = take(agreeToLiftFreeze(record, 'importer', NOW));
+    expect(oneSide.frozenAt).toBe(NOW);
+    const both = take(agreeToLiftFreeze(oneSide, 'exporter', NOW));
+    expect(both.frozenAt).toBeNull();
+  });
+
+  it('hides private funding from a guest view', () => {
+    const cocoa = SEED_TRADES[0]!;
+    const guest = projectGuestTradeView(cocoa);
+    expect(guest.payments).toEqual([]);
+    expect(guest.finance).toEqual({ kind: 'bridge', request: null, bookFunded: false });
+    expect(JSON.stringify(guest.finance)).not.toMatch(/tenorDays|advance/);
+    const added = take(
+      addTradeParticipant(cocoa, {
+        id: 'guest-1',
+        name: 'Tom Mercer',
+        organization: 'Coastline Freight',
+        email: 'tom@example.com',
+        access: 'view_message',
+        now: NOW,
+      }),
+    );
+    expect(added.participants).toHaveLength(2);
+    expect(added.bridge).toEqual(cocoa.bridge);
+    expect(sharedThreadText(added)).toMatch(/cannot sign/);
+    expect(sharedThreadText(added).replace(/not a Safe transaction signature/gi, '')).not.toMatch(FINANCE_WORD);
+  });
+
+  it('lets an attach guest add a milestone file and refuses that action for a message guest', () => {
+    let record = structuredClone(SEED_TRADES[0]!);
+    record = take(
+      addTradeParticipant(record, {
+        id: 'guest-message',
+        name: 'Tom Mercer',
+        organization: 'Coastline Freight',
+        email: null,
+        access: 'view_message',
+        now: NOW,
+      }),
+    );
+    record = take(
+      addTradeParticipant(record, {
+        id: 'guest-attach',
+        name: 'Ama Mensah',
+        organization: 'Harbour Export Co.',
+        email: 'ama@example.com',
+        access: 'view_message_attach',
+        now: NOW,
+      }),
+    );
+    const file = {
+      id: 'guest-doc',
+      messageId: 'guest-file',
+      systemMessageId: 'guest-sys',
+      name: 'booking.pdf',
+      kind: 'other' as const,
+      mediaType: 'application/pdf',
+      sizeBytes: 1400,
+      milestoneId: record.milestones[0]?.id ?? null,
+    };
+    expect(attachGuestDocuments(record, 'guest-message', [file], NOW).ok).toBe(false);
+    expect(record.documents.some((document) => document.id === 'guest-doc')).toBe(false);
+    const noted = take(sendGuestText(record, { participantId: 'guest-message', body: 'The booking copy is in the folder.', id: 'guest-note', now: NOW }));
+    expect(noted.bridge).toEqual(record.bridge);
+    expect(noted.debtorSignedTermsAt).toBe(record.debtorSignedTermsAt);
+    const attached = take(attachGuestDocuments(noted, 'guest-attach', [file], NOW));
+    expect(attached.documents.find((document) => document.id === 'guest-doc')).toMatchObject({
+      milestoneId: record.milestones[0]?.id,
+      addedByParticipantId: 'guest-attach',
+    });
+    const guest = projectGuestTradeView(attached);
+    expect(guest.payments).toEqual([]);
+    expect(guest.finance).toEqual({ kind: 'bridge', request: null, bookFunded: false });
+    expect(JSON.stringify(guest)).not.toMatch(/"tenorDays"|"advanceAmountCents"/);
+  });
+
+  it('keeps commercial acceptance short of a settled Safe release', () => {
+    let record = structuredClone(SEED_TRADES[0]!);
+    record = take(recordFunding(record, 'importer', { id: 'full', amountCents: record.amountCents, source: 'bank', now: NOW }));
+    for (const milestone of record.milestones) {
+      record = linkEvidence(record, milestone.id, NOW);
+      record = take(attachEvidence(record, milestone.id, `ev-${milestone.id}`, NOW));
+      record = take(releaseMilestone(record, milestone.id, `rel-${milestone.id}`, NOW));
+    }
+    expect(record.escrowStatus).toBe('released');
+    expect(record.settlementConfirmedAt).toBeNull();
+    expect(windowStatus(projectTradeView(record, 'importer')).label).toBe('Accepted');
+    expect(sharedThreadText(record)).toMatch(/does not confirm a Safe release/);
+    const confirmed = { ...record, settlementConfirmedAt: NOW };
+    expect(windowStatus(projectTradeView(confirmed, 'importer')).label).toBe('Settled');
   });
 });
 

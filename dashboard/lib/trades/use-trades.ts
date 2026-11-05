@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getTradeFile, putTradeFile } from './files';
 import {
+  addTradeParticipant,
+  agreeToLiftFreeze,
+  attachGuestDocuments,
   assignEarlyPayment,
   attachEvidence,
   createTrade,
@@ -13,6 +16,7 @@ import {
   passDisputeWindow,
   performanceDatePassed,
   proposeAgreement,
+  proposeTermsChange,
   raiseDispute,
   recordFunding,
   recordReviewerFee,
@@ -21,6 +25,7 @@ import {
   removeDocument,
   requestBridge,
   requestFactoring,
+  sendGuestText,
   sendText,
   shareDocuments,
   signAgreement,
@@ -151,7 +156,7 @@ export function useTradeStore() {
   );
 
   const shareFiles = useCallback(
-    async (tradeId: string, role: TradeRole, pending: { file: File; kind: DocumentKind }[]) => {
+    async (tradeId: string, role: TradeRole, pending: { file: File; kind: DocumentKind; milestoneId?: string | null }[]) => {
       const record = tradesRef.current.find((trade) => trade.id === tradeId);
       if (!record) {
         setError('This trade is not in this browser.');
@@ -170,6 +175,7 @@ export function useTradeStore() {
         kind: item.kind,
         mediaType: item.file.type || 'application/octet-stream',
         sizeBytes: item.file.size,
+        milestoneId: item.milestoneId ?? null,
         file: item.file,
       }));
       try {
@@ -193,6 +199,84 @@ export function useTradeStore() {
             kind: spec.kind,
             mediaType: spec.mediaType,
             sizeBytes: spec.sizeBytes,
+            milestoneId: spec.milestoneId,
+          })),
+          new Date().toISOString(),
+        ),
+      );
+      if (!saved) {
+        await Promise.all(specs.map((spec) => removeStoredFile(spec.id).catch(() => undefined)));
+      }
+      return saved;
+    },
+    [replace],
+  );
+
+  const sendGuest = useCallback(
+    (tradeId: string, participantId: string, body: string) => {
+      const record = tradesRef.current.find((trade) => trade.id === tradeId);
+      if (!record) {
+        setError('This trade is not in this browser.');
+        return false;
+      }
+      return replace(
+        tradeId,
+        sendGuestText(record, { participantId, body, id: createId(), now: new Date().toISOString() }),
+      );
+    },
+    [replace],
+  );
+
+  const shareGuestFiles = useCallback(
+    async (tradeId: string, participantId: string, pending: { file: File; kind: DocumentKind; milestoneId?: string | null }[]) => {
+      const record = tradesRef.current.find((trade) => trade.id === tradeId);
+      if (!record) {
+        setError('This trade is not in this browser.');
+        return false;
+      }
+      const person = record.participants.find((item) => item.id === participantId);
+      if (!person || person.access !== 'view_message_attach') {
+        setError('This guest can view and message. Attaching a document is a separate permission.');
+        return false;
+      }
+      const tooBig = pending.find((item) => item.file.size > MAX_DOCUMENT_BYTES);
+      if (tooBig) {
+        setError(`${tooBig.file.name} is larger than 8MB.`);
+        return false;
+      }
+      const specs = pending.map((item) => ({
+        id: createId(),
+        messageId: createId(),
+        systemMessageId: createId(),
+        name: item.file.name,
+        kind: item.kind,
+        mediaType: item.file.type || 'application/octet-stream',
+        sizeBytes: item.file.size,
+        milestoneId: item.milestoneId ?? null,
+        file: item.file,
+      }));
+      try {
+        for (const spec of specs) {
+          await putTradeFile(spec.id, spec.file);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not store that file in this browser.');
+        return false;
+      }
+      const saved = replace(
+        tradeId,
+        attachGuestDocuments(
+          record,
+          participantId,
+          specs.map((spec) => ({
+            id: spec.id,
+            messageId: spec.messageId,
+            systemMessageId: spec.systemMessageId,
+            name: spec.name,
+            kind: spec.kind,
+            mediaType: spec.mediaType,
+            sizeBytes: spec.sizeBytes,
+            milestoneId: spec.milestoneId,
           })),
           new Date().toISOString(),
         ),
@@ -298,9 +382,22 @@ export function useTradeStore() {
     clearError,
     startTrade,
     send,
+    sendGuest,
     shareFiles,
+    shareGuestFiles,
     removeFile,
     signTerms: (tradeId: string, role: TradeRole) => applyNow(tradeId, (record, now) => signTerms(record, role, now)),
+    proposeTermsChange: (tradeId: string, role: TradeRole, note: string) =>
+      applyNow(tradeId, (record, now) => proposeTermsChange(record, role, note, now)),
+    addParticipant: (
+      tradeId: string,
+      input: { name: string; organization: string; email: string | null; access: 'view_message' | 'view_message_attach' },
+    ) =>
+      applyNow(tradeId, (record, now) =>
+        addTradeParticipant(record, { id: createId(), name: input.name, organization: input.organization, email: input.email, access: input.access, now }),
+      ),
+    agreeToLiftFreeze: (tradeId: string, role: TradeRole) =>
+      applyNow(tradeId, (record, now) => agreeToLiftFreeze(record, role, now)),
     recordPayment: (tradeId: string, role: TradeRole, amountCents: string, source: FundingSource) =>
       applyNow(tradeId, (record, now) => recordFunding(record, role, { id: createId(), amountCents, source, now })),
     passFundingDate: (tradeId: string) =>

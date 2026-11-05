@@ -92,6 +92,7 @@ export type TextMessage = {
   id: string;
   kind: 'text';
   author: TradeRole;
+  participantId: string | null;
   body: string;
   at: string;
 };
@@ -100,6 +101,7 @@ export type FileMessage = {
   id: string;
   kind: 'file';
   author: TradeRole;
+  participantId: string | null;
   documentId: string;
   name: string;
   at: string;
@@ -114,6 +116,28 @@ export type SystemMessage = {
 
 export type ChatMessage = TextMessage | FileMessage | SystemMessage;
 
+export type GuestAccess = 'view_message' | 'view_message_attach';
+
+/** A commercial terms snapshot. Older signatures stay here when a new version is proposed. */
+export type TermsVersion = {
+  version: number;
+  debtorSignedAt: string | null;
+  supplierSignedAt: string | null;
+  proposedBy: TradeRole;
+  proposedAt: string;
+  note: string;
+};
+
+/** A person on one trade. Access never includes private funding or a signature. */
+export type TradeParticipant = {
+  id: string;
+  name: string;
+  organization: string;
+  email: string | null;
+  access: GuestAccess;
+  addedAt: string;
+};
+
 export type TradeDocument = {
   id: string;
   name: string;
@@ -121,7 +145,9 @@ export type TradeDocument = {
   mediaType: string;
   sizeBytes: number;
   addedBy: TradeRole;
+  addedByParticipantId: string | null;
   addedAt: string;
+  milestoneId: string | null;
 };
 
 export type BridgeRequest = {
@@ -143,6 +169,15 @@ export type TradeRecord = {
   amountCents: string;
   yourRole: TradeRole;
   counterpartyName: string;
+  businessName: string;
+  termsVersion: number;
+  termsHistory: TermsVersion[];
+  participants: TradeParticipant[];
+  frozenAt: string | null;
+  freezeLiftImporterAt: string | null;
+  freezeLiftExporterAt: string | null;
+  /** Set only when a Safe settlement is confirmed. Commercial acceptance does not set it. */
+  settlementConfirmedAt: string | null;
   reviewerName: string;
   reviewerKind: ReviewerKind;
   feeBearer: FeeBearer;
@@ -175,8 +210,16 @@ export type TradeView = {
   viewingAs: TradeRole;
   preview: boolean;
   counterpartyName: string;
+  businessName: string;
   correspondentName: string;
   reviewerName: string;
+  termsVersion: number;
+  termsHistory: TermsVersion[];
+  participants: TradeParticipant[];
+  frozenAt: string | null;
+  freezeLiftImporterAt: string | null;
+  freezeLiftExporterAt: string | null;
+  settlementConfirmedAt: string | null;
   reviewerKind: ReviewerKind;
   feeBearer: FeeBearer;
   debtorSignedTermsAt: string | null;
@@ -217,6 +260,7 @@ export type IncomingFile = {
   kind: DocumentKind;
   mediaType: string;
   sizeBytes: number;
+  milestoneId?: string | null;
 };
 
 export const MIN_TRADE_CENTS = '1000000';
@@ -242,8 +286,8 @@ export const REVIEWER_KIND_LABEL: Record<ReviewerKind, string> = {
 };
 
 export const FEE_BEARER_LABEL: Record<FeeBearer, string> = {
-  supplier: 'Supplier',
-  debtor: 'Debtor',
+  supplier: 'Exporter',
+  debtor: 'Importer',
   split: 'Split',
 };
 
@@ -310,11 +354,21 @@ export function otherRole(role: TradeRole): TradeRole {
 }
 
 export function roleLabel(role: TradeRole): string {
-  return role === 'importer' ? 'Debtor' : 'Supplier';
+  return role === 'importer' ? 'Importer' : 'Exporter';
+}
+
+export function companyName(
+  record: { yourRole: TradeRole; counterpartyName: string; businessName?: string },
+  role: TradeRole,
+): string {
+  if (role === record.yourRole) {
+    return record.businessName?.trim() || 'Your business';
+  }
+  return record.counterpartyName;
 }
 
 export function partyLabel(role: TradeRole): string {
-  return role === 'importer' ? 'The debtor' : 'The supplier';
+  return role === 'importer' ? 'The importer' : 'The exporter';
 }
 
 export function parseUsdToCents(value: string): string | null {
@@ -394,24 +448,18 @@ export function guessDocumentKind(name: string): DocumentKind {
 }
 
 export function authorDisplayName(
-  trade: { yourRole: TradeRole; counterpartyName: string },
+  trade: { yourRole: TradeRole; counterpartyName: string; businessName?: string },
   viewingAs: TradeRole,
   author: TradeRole,
 ): string {
   if (author === viewingAs) {
     return 'You';
   }
-  if (author === trade.yourRole) {
-    return roleLabel(trade.yourRole);
-  }
-  return trade.counterpartyName;
+  return companyName(trade, author);
 }
 
 export function correspondentName(record: TradeRecord, viewingAs: TradeRole): string {
-  if (viewingAs === record.yourRole) {
-    return record.counterpartyName;
-  }
-  return roleLabel(record.yourRole);
+  return companyName(record, otherRole(viewingAs));
 }
 
 export function termsSigned(record: Pick<TradeRecord, 'debtorSignedTermsAt' | 'supplierSignedTermsAt'>): boolean {
@@ -495,8 +543,16 @@ export function projectTradeView(record: TradeRecord, role: TradeRole): TradeVie
     viewingAs: role,
     preview: role !== record.yourRole,
     counterpartyName: record.counterpartyName,
+    businessName: record.businessName,
     correspondentName: correspondentName(record, role),
     reviewerName: record.reviewerName,
+    termsVersion: record.termsVersion,
+    termsHistory: record.termsHistory.map((version) => ({ ...version })),
+    participants: record.participants.map((person) => ({ ...person })),
+    frozenAt: record.frozenAt,
+    freezeLiftImporterAt: record.freezeLiftImporterAt,
+    freezeLiftExporterAt: record.freezeLiftExporterAt,
+    settlementConfirmedAt: record.settlementConfirmedAt,
     reviewerKind: record.reviewerKind,
     feeBearer: record.feeBearer,
     debtorSignedTermsAt: record.debtorSignedTermsAt,
@@ -642,6 +698,28 @@ export function withEscrowDefaults(record: TradeRecord): TradeRecord {
     supplierSignedTermsAt: kept(record, 'supplierSignedTermsAt', legacyOpen ? record.createdAt : null),
     fundingDeadline: record.fundingDeadline ?? '',
     performanceDeadline: record.performanceDeadline ?? '',
+    businessName:
+      record.businessName?.trim() ||
+      (record.id === 'trade-cocoa' || record.id === 'trade-discussion'
+        ? 'Northgate Foods Ltd'
+        : record.id === 'trade-textiles'
+          ? 'Harbour Mill Co.'
+          : 'Your business'),
+    termsVersion: record.termsVersion ?? 1,
+    termsHistory: Array.isArray(record.termsHistory) ? record.termsHistory : [],
+    participants: Array.isArray(record.participants) ? record.participants : [],
+    frozenAt: record.frozenAt ?? null,
+    freezeLiftImporterAt: record.freezeLiftImporterAt ?? null,
+    freezeLiftExporterAt: record.freezeLiftExporterAt ?? null,
+    settlementConfirmedAt: record.settlementConfirmedAt ?? null,
+    messages: (record.messages ?? []).map((message) =>
+      message.kind === 'system' ? message : { ...message, participantId: message.participantId ?? null },
+    ),
+    documents: (record.documents ?? []).map((document) => ({
+      ...document,
+      milestoneId: document.milestoneId ?? null,
+      addedByParticipantId: document.addedByParticipantId ?? null,
+    })),
     escrowStatus,
     payments: Array.isArray(record.payments) ? record.payments : [],
     fundedByFinance: record.fundedByFinance === true,
@@ -659,6 +737,7 @@ export function createTrade(input: {
   amountCents: string;
   yourRole: TradeRole;
   counterpartyName: string;
+  businessName?: string;
   reviewerName: string;
   reviewerKind?: ReviewerKind;
   feeBearer?: FeeBearer;
@@ -753,6 +832,14 @@ export function createTrade(input: {
       amountCents,
       yourRole: input.yourRole,
       counterpartyName,
+      businessName: input.businessName?.trim() || 'Your business',
+      termsVersion: 1,
+      termsHistory: [],
+      participants: [],
+      frozenAt: null,
+      freezeLiftImporterAt: null,
+      freezeLiftExporterAt: null,
+      settlementConfirmedAt: null,
       reviewerName,
       reviewerKind: isReviewerKind(input.reviewerKind) ? input.reviewerKind : 'lawyer',
       feeBearer: isFeeBearer(input.feeBearer) ? input.feeBearer : 'split',
@@ -791,6 +878,7 @@ export function sendText(
       id: input.id,
       kind: 'text',
       author: input.role,
+      participantId: null,
       body,
       at: input.now,
     }),
@@ -825,7 +913,9 @@ export function shareDocuments(
       mediaType: file.mediaType.trim().slice(0, 120) || 'application/octet-stream',
       sizeBytes: file.sizeBytes,
       addedBy: role,
+      addedByParticipantId: null,
       addedAt: now,
+      milestoneId: file.milestoneId ?? null,
     };
     next = {
       ...next,
@@ -835,6 +925,7 @@ export function shareDocuments(
       id: file.messageId,
       kind: 'file',
       author: role,
+      participantId: null,
       documentId: file.id,
       name,
       at: now,
@@ -900,7 +991,7 @@ export function signMilestone(
       {
         id: messageId,
         kind: 'system',
-        body: `${partyLabel(role)} signed ${milestone.title}.`,
+        body: `${companyName(record, role)} signed ${milestone.title}.`,
         at: now,
       },
     ),
@@ -958,10 +1049,221 @@ export function signTerms(record: TradeRecord, role: TradeRole, now: string): Tr
       {
         id: `terms-${role}-${now}`,
         kind: 'system',
-        body: both ? 'Both parties signed the terms.' : `${partyLabel(role)} signed the terms.`,
+        body: both
+          ? 'Both businesses signed the commercial terms. The trade is awaiting funds. This is not a Safe transaction signature.'
+          : `${companyName(record, role)} signed the commercial terms. Funding stays closed until the other business signs. This is not a Safe transaction signature.`,
         at: now,
       },
     ),
+  };
+}
+
+export function proposeTermsChange(record: TradeRecord, role: TradeRole, note: string, now: string): TradeResult {
+  if (record.frozenAt) {
+    return { ok: false, error: 'The whole trade is frozen. Terms stay as they are until the freeze is lifted.' };
+  }
+  if (record.escrowStatus !== 'agreed' && record.escrowStatus !== 'awaiting_funds') {
+    return { ok: false, error: 'The funded terms stay in force until both businesses sign a new version.' };
+  }
+  const trimmed = note.trim();
+  if (!trimmed || trimmed.length > 500) {
+    return { ok: false, error: 'Describe the change.' };
+  }
+  const archived: TermsVersion = {
+    version: record.termsVersion,
+    debtorSignedAt: record.debtorSignedTermsAt,
+    supplierSignedAt: record.supplierSignedTermsAt,
+    proposedBy: role,
+    proposedAt: now,
+    note: trimmed,
+  };
+  const next: TradeRecord = {
+    ...record,
+    termsVersion: record.termsVersion + 1,
+    termsHistory: [...record.termsHistory, archived],
+    debtorSignedTermsAt: null,
+    supplierSignedTermsAt: null,
+    escrowStatus: 'agreed',
+  };
+  return {
+    ok: true,
+    record: appendMessage(next, {
+      id: `terms-v-${next.termsVersion}-${now}`,
+      kind: 'system',
+      body: `${companyName(record, role)} proposed terms version ${next.termsVersion}. Signatures on version ${archived.version} stay on record and do not approve this version.`,
+      at: now,
+    }),
+  };
+}
+
+export function addTradeParticipant(
+  record: TradeRecord,
+  input: { id: string; name: string; organization: string; email: string | null; access: GuestAccess; now: string },
+): TradeResult {
+  const name = input.name.trim();
+  const organization = input.organization.trim();
+  const email = input.email?.trim() || null;
+  if (!name || name.length > 80 || !organization || organization.length > 80) {
+    return { ok: false, error: 'Enter a name and an organization.' };
+  }
+  if (email && !/^[^\s@]+@[^\s@]+$/.test(email)) {
+    return { ok: false, error: 'Enter a valid email, or leave it blank for a person already on Rheza.' };
+  }
+  if (record.participants.some((person) => person.name.toLowerCase() === name.toLowerCase() && person.organization.toLowerCase() === organization.toLowerCase())) {
+    return { ok: false, error: 'That person is already on this trade.' };
+  }
+  const participant: TradeParticipant = {
+    id: input.id,
+    name,
+    organization,
+    email,
+    access: input.access,
+    addedAt: input.now,
+  };
+  const accessLabel = input.access === 'view_message_attach' ? 'view, message, and attach documents' : 'view and message';
+  return {
+    ok: true,
+    record: appendMessage(
+      { ...record, participants: [...record.participants, participant] },
+      {
+        id: `person-${input.id}`,
+        kind: 'system',
+        body: `${name} (${organization}) joined this trade and can ${accessLabel}. A guest cannot sign, accept, dispute, release, or see private funding.`,
+        at: input.now,
+      },
+    ),
+  };
+}
+
+function guestOnTrade(record: TradeRecord, participantId: string): TradeParticipant | null {
+  return record.participants.find((person) => person.id === participantId) ?? null;
+}
+
+export function sendGuestText(
+  record: TradeRecord,
+  input: { participantId: string; body: string; id: string; now: string },
+): TradeResult {
+  const person = guestOnTrade(record, input.participantId);
+  if (!person) {
+    return { ok: false, error: 'That person is not on this trade.' };
+  }
+  const body = input.body.trim();
+  if (!body) {
+    return { ok: false, error: 'Write a message before sending.' };
+  }
+  if (body.length > MAX_TEXT) {
+    return { ok: false, error: 'That message is too long.' };
+  }
+  return {
+    ok: true,
+    record: appendMessage(record, {
+      id: input.id,
+      kind: 'text',
+      author: record.yourRole,
+      participantId: person.id,
+      body,
+      at: input.now,
+    }),
+  };
+}
+
+export function attachGuestDocuments(
+  record: TradeRecord,
+  participantId: string,
+  files: IncomingFile[],
+  now: string,
+): TradeResult {
+  const person = guestOnTrade(record, participantId);
+  if (!person) {
+    return { ok: false, error: 'That person is not on this trade.' };
+  }
+  if (person.access !== 'view_message_attach') {
+    return { ok: false, error: 'This guest can view and message. Attaching a document is a separate permission.' };
+  }
+  if (files.length === 0) {
+    return { ok: false, error: 'Choose a file.' };
+  }
+  let next = record;
+  for (const file of files) {
+    if (!Number.isInteger(file.sizeBytes) || file.sizeBytes <= 0) {
+      return { ok: false, error: `${sanitizeFileName(file.name)} is empty.` };
+    }
+    if (file.sizeBytes > MAX_DOCUMENT_BYTES) {
+      return { ok: false, error: `${sanitizeFileName(file.name)} is larger than 8MB.` };
+    }
+    if (!isDocumentKind(file.kind)) {
+      return { ok: false, error: 'Choose a document kind.' };
+    }
+    const name = sanitizeFileName(file.name);
+    const document: TradeDocument = {
+      id: file.id,
+      name,
+      kind: file.kind,
+      mediaType: file.mediaType.trim().slice(0, 120) || 'application/octet-stream',
+      sizeBytes: file.sizeBytes,
+      addedBy: record.yourRole,
+      addedByParticipantId: person.id,
+      addedAt: now,
+      milestoneId: file.milestoneId ?? null,
+    };
+    next = appendMessage(
+      { ...next, documents: [...next.documents, document] },
+      {
+        id: file.messageId,
+        kind: 'file',
+        author: record.yourRole,
+        participantId: person.id,
+        documentId: file.id,
+        name,
+        at: now,
+      },
+    );
+    next = appendMessage(next, {
+      id: file.systemMessageId,
+      kind: 'system',
+      body: `${person.name} attached ${name}. A guest attachment is not a signature.`,
+      at: now,
+    });
+  }
+  return { ok: true, record: next };
+}
+
+export function agreeToLiftFreeze(record: TradeRecord, role: TradeRole, now: string): TradeResult {
+  if (!record.frozenAt) {
+    return { ok: false, error: 'This trade is not frozen.' };
+  }
+  const field = role === 'importer' ? 'freezeLiftImporterAt' : 'freezeLiftExporterAt';
+  if (record[field]) {
+    return { ok: false, error: 'You already agreed to lift the freeze.' };
+  }
+  const next: TradeRecord = { ...record, [field]: now };
+  const both = Boolean(next.freezeLiftImporterAt && next.freezeLiftExporterAt);
+  return {
+    ok: true,
+    record: appendMessage(
+      both ? { ...next, frozenAt: null } : next,
+      {
+        id: `lift-${role}-${now}`,
+        kind: 'system',
+        body: both
+          ? 'Both businesses agreed to lift the freeze. This is not an arbitrator decision and not a Safe transaction signature.'
+          : `${companyName(record, role)} agreed to lift the freeze. It stays until the other business agrees, or an authorized arbitrator records a decision.`,
+        at: now,
+      },
+    ),
+  };
+}
+
+export function projectGuestTradeView(record: TradeRecord): TradeView {
+  const view = projectTradeView(record, record.yourRole);
+  return {
+    ...view,
+    preview: true,
+    payments: [],
+    finance:
+      view.finance.kind === 'bridge'
+        ? { kind: 'bridge', request: null, bookFunded: false }
+        : { kind: 'factoring', request: null, earlyMilestoneIds: [] },
   };
 }
 
@@ -971,7 +1273,10 @@ export function recordFunding(
   input: { id: string; amountCents: string; source: FundingSource; now: string },
 ): TradeResult {
   if (role !== 'importer') {
-    return { ok: false, error: 'The debtor records payments.' };
+    return { ok: false, error: 'The importer records the funding.' };
+  }
+  if (record.frozenAt) {
+    return { ok: false, error: 'The whole trade is frozen. Funding waits until the freeze is lifted.' };
   }
   if (!termsSigned(record) || record.escrowStatus === 'agreed') {
     return { ok: false, error: 'Both parties sign the terms before a payment is recorded.' };
@@ -1027,7 +1332,7 @@ export function fundingDatePassed(record: TradeRecord, messageId: string, now: s
       {
         id: messageId,
         kind: 'system',
-        body: 'The funding date passed. Recorded payments return to the debtor.',
+        body: 'The funding date passed. Recorded payments return to the importer.',
         at: now,
       },
     ),
@@ -1040,6 +1345,12 @@ export function attachEvidence(
   messageId: string,
   now: string,
 ): TradeResult {
+  if (record.frozenAt) {
+    return { ok: false, error: 'The whole trade is frozen. Evidence waits until the freeze is lifted.' };
+  }
+  if (!record.documents.some((document) => document.milestoneId === milestoneId)) {
+    return { ok: false, error: 'Attach the evidence to this milestone before submitting it for review.' };
+  }
   if (record.escrowStatus !== 'funded') {
     return { ok: false, error: 'Evidence is recorded after the locked payment is complete.' };
   }
@@ -1090,6 +1401,9 @@ export function passDisputeWindow(record: TradeRecord, milestoneId: string, mess
 }
 
 export function releaseMilestone(record: TradeRecord, milestoneId: string, messageId: string, now: string): TradeResult {
+  if (record.frozenAt) {
+    return { ok: false, error: 'The whole trade is frozen. A release waits until both businesses agree to lift it, or an authorized arbitrator records a decision.' };
+  }
   if (record.escrowStatus !== 'funded') {
     return { ok: false, error: 'Release is recorded after the locked payment is complete.' };
   }
@@ -1097,8 +1411,8 @@ export function releaseMilestone(record: TradeRecord, milestoneId: string, messa
   if (!milestone) {
     return { ok: false, error: 'That milestone is not on this trade.' };
   }
-  if (!(milestone.taskStatus === 'window' && milestone.windowPassed && !milestone.dispute)) {
-    return { ok: false, error: 'A milestone is released after its dispute window passes with no dispute.' };
+  if (!(milestone.taskStatus === 'window' && !milestone.dispute)) {
+    return { ok: false, error: 'A milestone can be accepted while its review window is open and undisputed.' };
   }
   return {
     ok: true,
@@ -1107,7 +1421,7 @@ export function releaseMilestone(record: TradeRecord, milestoneId: string, messa
       {
         id: messageId,
         kind: 'system',
-        body: `${milestone.title} is released.`,
+        body: `${milestone.title} was accepted commercially. This does not confirm a Safe release and does not move funds.`,
         at: now,
       },
     ),
@@ -1157,7 +1471,15 @@ export function raiseDispute(
   return {
     ok: true,
     record: appendMessage(
-      mapMilestone(record, milestoneId, (item) => ({
+      mapMilestone(
+        {
+          ...record,
+          frozenAt: now,
+          freezeLiftImporterAt: null,
+          freezeLiftExporterAt: null,
+        },
+        milestoneId,
+        (item) => ({
         ...item,
         taskStatus: 'disputed',
         dispute: {
@@ -1174,7 +1496,7 @@ export function raiseDispute(
       {
         id: messageId,
         kind: 'system',
-        body: `A dispute was raised on ${milestone.title}.`,
+        body: `A dispute was raised on ${milestone.title}. The whole trade is frozen in Rheza until both businesses agree to lift it, or an authorized arbitrator records a decision. This is not an on-chain lock.`,
         at: now,
       },
     ),
@@ -1226,7 +1548,10 @@ export function recordRuling(
     ok: true,
     record: appendMessage(
       closeIfSettled(
-        mapMilestone(record, milestoneId, (item) => ({
+        mapMilestone(
+          { ...record, frozenAt: null, freezeLiftImporterAt: null, freezeLiftExporterAt: null },
+          milestoneId,
+          (item) => ({
           ...item,
           taskStatus: 'ruled',
           dispute: item.dispute
@@ -1242,7 +1567,7 @@ export function recordRuling(
       {
         id: messageId,
         kind: 'system',
-        body: `The reviewer recorded an outcome on ${milestone.title}.`,
+        body: `An authorized arbitrator demonstration recorded an outcome on ${milestone.title}. This is not a commercial signature and not a Safe transaction signature. The trade freeze is lifted.`,
         at: now,
       },
     ),
@@ -1297,7 +1622,7 @@ export function performanceDatePassed(record: TradeRecord, messageId: string, no
     record: appendMessage(next, {
       id: messageId,
       kind: 'system',
-      body: 'The performance date passed. Milestones without evidence return to the debtor.',
+      body: 'The performance date passed. Milestones without evidence return to the importer.',
       at: now,
     }),
   };
@@ -1428,7 +1753,7 @@ export function markRefunded(record: TradeRecord): TradeResult {
 
 export function noteBookFunding(record: TradeRecord, role: TradeRole): TradeResult {
   if (role !== 'importer') {
-    return { ok: false, error: 'The debtor records that the book funded this locked payment.' };
+    return { ok: false, error: 'The importer records that the book funded this locked payment.' };
   }
   if (!termsSigned(record)) {
     return { ok: false, error: 'Both parties sign the terms first.' };

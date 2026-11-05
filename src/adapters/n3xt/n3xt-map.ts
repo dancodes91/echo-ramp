@@ -340,6 +340,18 @@ export function toProviderEscrow(value: z.infer<typeof programmableRow>, ourBusi
   };
 }
 
+export function toPublicNddWallet(
+  wallet: z.infer<typeof walletSchema>,
+): { ref: string; nickname: string | null; contract: null } | null {
+  if (!wallet.isPublicWallet || wallet.isRegulatory || wallet.isContactsOnly) return null;
+  if (wallet.status && wallet.status !== 'active') return null;
+  return {
+    ref: wallet.id,
+    nickname: nullable(wallet.nickname),
+    contract: null,
+  };
+}
+
 export function toBusinessWallet(wallet: z.infer<typeof walletSchema>): BusinessWallet | null {
   if (wallet.isPublicWallet || wallet.isRegulatory || wallet.isContactsOnly) {
     return null;

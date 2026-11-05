@@ -21,6 +21,7 @@ import {
   toBusinessPayment,
   toBusinessProfile,
   toBusinessWallet,
+  toPublicNddWallet,
   toProviderEscrow,
 } from './n3xt-map.js';
 import { n3xtStubFor } from './n3xt.stub.js';
@@ -61,6 +62,18 @@ export class N3xtAdapter implements BusinessPaymentsProvider {
     });
     return payload.flatMap((wallet) => {
       const mapped = toBusinessWallet(wallet);
+      return mapped ? [mapped] : [];
+    });
+  }
+
+  async listPublicNddWallets(): Promise<readonly { ref: string; nickname: string | null; contract: null }[]> {
+    const payload = await this.client.request(this.alias, {
+      method: 'GET',
+      path: '/wallets',
+      schema: n3xtWalletListSchema,
+    });
+    return payload.flatMap((wallet) => {
+      const mapped = toPublicNddWallet(wallet);
       return mapped ? [mapped] : [];
     });
   }
