@@ -4,6 +4,7 @@ const createNamedAccount = vi.fn();
 const findNamedAccount = vi.fn();
 const findUser = vi.fn();
 const requireActiveAccount = vi.fn();
+const requireAccount = vi.fn();
 const transitionEligible = vi.fn();
 const provisionNamedAccount = vi.fn();
 
@@ -24,6 +25,7 @@ vi.mock('../../src/db/repositories/users.repo.js', () => ({
 vi.mock('../../src/services/account.service.js', () => ({
   accountService: {
     requireActiveAccount: (...args: unknown[]) => requireActiveAccount(...args),
+    requireAccount: (...args: unknown[]) => requireAccount(...args),
     ensurePersonalAccount: vi.fn(),
   },
 }));
@@ -63,6 +65,7 @@ describe('named account provisioning', () => {
     findNamedAccount.mockReset();
     findUser.mockReset();
     requireActiveAccount.mockReset();
+    requireAccount.mockReset();
     transitionEligible.mockReset();
     provisionNamedAccount.mockReset();
   });
@@ -85,7 +88,8 @@ describe('named account provisioning', () => {
     vi.stubEnv('ADAPTER_MODE', 'sandbox');
     vi.resetModules();
     findUser.mockResolvedValue({ id: input.userId, integratorId: 'int-1' });
-    requireActiveAccount.mockResolvedValue({ id: 'acc-1' });
+    requireActiveAccount.mockResolvedValue({ id: 'acc-1', type: 'personal', status: 'active' });
+    requireAccount.mockResolvedValue({ id: 'acc-1', type: 'personal', status: 'active' });
     findNamedAccount.mockResolvedValue(null);
     provisionNamedAccount.mockResolvedValue({
       accountIdentifier: 'GB00ECHO11111111',

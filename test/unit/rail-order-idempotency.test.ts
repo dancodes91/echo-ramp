@@ -24,6 +24,12 @@ vi.mock('../../src/db/repositories/rail-orders.repo.js', () => ({
   },
 }));
 
+vi.mock('../../src/services/business-standing.service.js', () => ({
+  businessStandingService: {
+    requireBusinessMovement: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+
 import { railService } from '../../src/services/rail.service.js';
 
 const KEY = '11111111-1111-4111-8111-111111111111';
