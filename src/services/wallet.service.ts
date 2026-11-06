@@ -35,8 +35,8 @@ import { sessionStateMachine } from './session-state-machine.service.js';
 import { publishEvent } from '../queue/client.js';
 import { QUEUE_NAMES } from '../queue/types.js';
 import {
+  AccountAccessRole,
   AccountType,
-  MovementCapability,
   ProviderConnectionStatus,
   SessionDirection,
   SessionState,
@@ -289,11 +289,7 @@ export class WalletService {
   }
 
   async recordEvmTransfer(input: RecordEvmTransferInput) {
-    await accountCapabilityService.assertAllowed({
-      userId: input.userId,
-      accountId: input.accountId,
-      capability: AccountCapability.WalletTransfer,
-    });
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
 
     const wallet = await walletsRepo.findById(input.walletId);
     if (!wallet || wallet.accountId !== input.accountId) {
@@ -363,15 +359,7 @@ export class WalletService {
   }
 
   async recordWalletFunding(input: RecordWalletFundingInput): Promise<void> {
-    await accountCapabilityService.assertProviderMovement({
-      userId: input.userId,
-      accountId: input.accountId,
-      provider: 'privy',
-      capability:
-        input.direction === 'on_ramp'
-          ? MovementCapability.FiatIn
-          : MovementCapability.FiatOut,
-    });
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
 
     const wallet = await walletsRepo.findById(input.walletId);
     if (!wallet || wallet.accountId !== input.accountId) {

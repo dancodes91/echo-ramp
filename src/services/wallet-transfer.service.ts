@@ -31,6 +31,7 @@ import {
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
 import { requirePrivyMoneyContext } from './privy-account-context.js';
+import { businessStandingService } from './business-standing.service.js';
 import {
   applyWalletActionStatus,
   enqueueWalletActionPoll,
@@ -147,6 +148,7 @@ export class WalletTransferService {
   }
 
   async execute(input: ExecuteWalletTransferInput): Promise<WalletActionView> {
+    await businessStandingService.requireBusinessMovement(input.accountId);
     const { wallet } = await requirePrivyMoneyContext({
       userId: input.userId,
       accountId: input.accountId,

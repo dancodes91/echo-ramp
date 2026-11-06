@@ -7,6 +7,7 @@ import { closePool, getPool } from '../../src/db/client.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
 import { setInvitationEmailReaderForTests } from '../../src/services/invitation-recipient.js';
+import { markBusinessKybVerified } from '../helpers/mark-business-kyb.js';
 
 const verifiedEmails = new Map<string, string[]>();
 
@@ -79,7 +80,9 @@ async function businessFor(userId: string, name: string) {
     payload: { owner_user_id: userId, type: 'business', display_name: name },
   });
   expect(response.statusCode).toBe(201);
-  return (response.json() as { account_id: string }).account_id;
+  const accountId = (response.json() as { account_id: string }).account_id;
+  await markBusinessKybVerified(accountId, userId);
+  return accountId;
 }
 
 function auth(token: string) {

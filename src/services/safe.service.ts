@@ -48,13 +48,15 @@ import {
 import { money } from '../domain/money.js';
 import { safesRepo, type SafeProposalRecord, type SafeRecord, type SafesRepository } from '../db/repositories/safes.repo.js';
 import { accountsRepo } from '../db/repositories/accounts.repo.js';
-import { NotFoundError } from '../errors/app.error.js';
+import { workspacesRepo } from '../db/repositories/workspaces.repo.js';
+import { AppError, NotFoundError } from '../errors/app.error.js';
 import { ConfigurationError } from '../errors/configuration.error.js';
 import { ValidationError } from '../errors/validation.error.js';
 import { requireChain } from '../lib/chains.js';
 import { requireToken } from '../lib/tokens.js';
 import { AccountAccessRole, AccountType, ChainTransactionStatus, type ChainTransaction } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { businessStandingService } from './business-standing.service.js';
 import { auditService, type RecordAuditInput } from './audit.service.js';
 
 const VIEW_CHALLENGE_MS = 10 * 60 * 1000;
@@ -187,6 +189,7 @@ export class SafeService {
     if (!found) {
       throw new NotFoundError('Safe not found');
     }
+    await this.requireProposalBusiness(found, draft.tradeId ?? found.tradeId, draft.kind);
     return this.insertProposal(await this.refreshSafe(found), draft);
   }
 
@@ -369,6 +372,7 @@ export class SafeService {
   }): Promise<PreparedSafeTransaction> {
     const safe = await this.proveOwner(input);
     const proposal = await this.requireProposal(safe.id, input.proposalId);
+    await this.requireFacilitatedMovement(safe, proposal);
     await this.reviewBoundProposal(safe, proposal);
     if (!applicationWillExecute(proposal.status)) {
       throw new ValidationError('Rheza will not collect a signature for this proposal.');
@@ -390,6 +394,8 @@ export class SafeService {
     if (storedViewSignature(input.viewSignature, input.safeSignature)) {
       throw new ValidationError('The viewing signature is not the Safe transaction signature');
     }
+    const proposal = await this.requireProposal(safe.id, input.proposalId);
+    await this.requireFacilitatedMovement(safe, proposal);
     return this.recordSafeSignature(safe, input.proposalId, input.safeSignature, input.publish, input.userId);
   }
 
@@ -402,6 +408,7 @@ export class SafeService {
   }): Promise<SafeContractCall> {
     const safe = await this.proveOwner(input);
     const proposal = await this.requireProposal(safe.id, input.proposalId);
+    await this.requireFacilitatedMovement(safe, proposal);
     return this.buildExecutionCall(safe, proposal);
   }
 
@@ -416,7 +423,35 @@ export class SafeService {
   }): Promise<{ proposal: SafeProposalRecord; reconciliation: Reconciliation }> {
     const safe = await this.proveOwner(input);
     const proposal = await this.requireProposal(safe.id, input.proposalId);
+    await this.requireFacilitatedMovement(safe, proposal);
     return this.recordExecutionHash(safe, proposal, input.txHash, input.userId);
+  }
+
+  private async requireProposalBusiness(
+    safe: SafeRecord,
+    tradeId: string | null | undefined,
+    kind: SafeProposalRecord['kind'],
+  ): Promise<void> {
+    if (tradeId) {
+      const trade = await workspacesRepo.findTrade(tradeId);
+      if (!trade) {
+        throw new NotFoundError('Trade not found');
+      }
+      await businessStandingService.requireFinancialAccess(trade.importerAccountId);
+      await businessStandingService.requireFinancialAccess(trade.exporterAccountId);
+      if ((kind === 'release' || kind === 'refund') && trade.commercialPhase === 'frozen') {
+        throw new AppError('trade_frozen', 'A frozen trade cannot create, sign, or execute a release or refund.', 409);
+      }
+      return;
+    }
+    if (!safe.accountId) {
+      throw new ValidationError('A Safe belongs to a business account');
+    }
+    await businessStandingService.requireFinancialAccess(safe.accountId);
+  }
+
+  private async requireFacilitatedMovement(safe: SafeRecord, proposal: SafeProposalRecord): Promise<void> {
+    await this.requireProposalBusiness(safe, proposal.tradeId ?? safe.tradeId, proposal.kind);
   }
 
   private async requireAccountSafe(accountId: string, safeId: string): Promise<SafeRecord> {
@@ -1074,6 +1109,7 @@ const defaultDeps: SafeServiceDeps = {
     if (!account || account.type !== AccountType.Business) {
       throw new ValidationError('A Safe belongs to a business account');
     }
+    await businessStandingService.requireFinancialAccess(accountId);
   },
   async requireReader(userId, accountId) {
     await accountService.requireAccess(userId, accountId, AccountAccessRole.Viewer);

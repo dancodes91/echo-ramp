@@ -32,6 +32,7 @@ import {
 import { accountService } from './account.service.js';
 import { auditService } from './audit.service.js';
 import { requirePrivyMoneyContext } from './privy-account-context.js';
+import { businessStandingService } from './business-standing.service.js';
 import {
   applyWalletActionStatus,
   enqueueWalletActionPoll,
@@ -189,6 +190,7 @@ export class EarnService {
     userToken: string;
     idempotencyKey: string;
   }): Promise<WalletActionView> {
+    await businessStandingService.requireBusinessMovement(input.accountId);
     const { wallet } = await requirePrivyMoneyContext({
       userId: input.userId,
       accountId: input.accountId,
@@ -348,6 +350,7 @@ export class EarnService {
     idempotencyKey: string;
     kind: WalletActionKind.EarnDeposit | WalletActionKind.EarnWithdraw;
   }): Promise<WalletActionView> {
+    await businessStandingService.requireBusinessMovement(input.accountId);
     const capability =
       input.kind === WalletActionKind.EarnDeposit ? MovementCapability.CryptoOut : MovementCapability.CryptoIn;
     const { wallet } = await requirePrivyMoneyContext({

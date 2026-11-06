@@ -1,4 +1,5 @@
 import type { ServerTradeDetail } from '../platformApi';
+import { counterpartyStandingSuffix } from '../business-standing';
 import {
   EVIDENCE_KINDS,
   type ChatMessage,
@@ -77,7 +78,12 @@ export function recordFromServerTrade(trade: ServerTradeDetail): { record: Trade
     amountCents: cents(trade.usd_cents),
     yourRole: role,
     businessName: role === 'exporter' ? trade.exporter_name : trade.importer_name,
-    counterpartyName: role === 'exporter' ? trade.importer_name : trade.exporter_name,
+    counterpartyName:
+      (role === 'exporter' ? trade.importer_name : trade.exporter_name) +
+      counterpartyStandingSuffix(
+        role === 'exporter' ? trade.importer_verification : trade.exporter_verification,
+        role === 'exporter' ? trade.importer_financial_access : trade.exporter_financial_access,
+      ),
     termsVersion: effective?.version ?? versions.length,
     termsHistory: versions.map((version) => ({
       version: version.version,

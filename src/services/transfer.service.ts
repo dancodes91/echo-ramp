@@ -9,6 +9,7 @@ import { isEvmWalletChain } from '../lib/wallet-chain.js';
 import { isValidEvmAddress } from '../lib/evm-address.js';
 import { requireToken } from '../lib/tokens.js';
 import { accountService } from './account.service.js';
+import { businessStandingService } from './business-standing.service.js';
 import { accountCapabilityService } from './account-capability.service.js';
 import { AccountCapability } from '../domain/account-eligibility.js';
 import { auditService } from './audit.service.js';
@@ -72,6 +73,7 @@ export class TransferService {
     if (!session || session.userId !== input.userId) {
       throw new TransferError('session_not_found', 'Session not found', 404);
     }
+    await businessStandingService.requireBusinessMovement(session.accountId);
 
     if (session.direction !== SessionDirection.WalletToWallet) {
       throw new TransferError(
@@ -222,6 +224,7 @@ export class TransferService {
     amount: string;
     idempotencyKey: string;
   }): Promise<EchoTransfer> {
+    await businessStandingService.requireBusinessMovement(input.accountId);
     await accountCapabilityService.assertAllowed({
       userId: input.userId,
       accountId: input.accountId,
@@ -300,11 +303,7 @@ export class TransferService {
     userId: string;
     txHash: string;
   }): Promise<EchoTransfer> {
-    await accountCapabilityService.assertAllowed({
-      userId: input.userId,
-      accountId: input.accountId,
-      capability: AccountCapability.WalletTransfer,
-    });
+    await accountService.requireAccess(input.userId, input.accountId, AccountAccessRole.Admin);
     const transfer = await transfersRepo.findByIdForSourceAccount(input.transferId, input.accountId);
     if (!transfer) {
       throw new TransferError('transfer_not_found', 'Transfer not found', 404);

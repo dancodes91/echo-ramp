@@ -3,6 +3,7 @@
 import { Alert, Button, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { useCallback, useEffect, useState } from 'react';
 
+import { financialEligibilityLabel, verificationLabel } from '@/lib/business-standing';
 import {
   deployServerTradeSafe,
   proposeServerTerms,
@@ -162,6 +163,18 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
   }
 
   const current = trade?.terms_versions[trade.terms_versions.length - 1];
+  const ownVerification = trade?.your_role === 'exporter'
+    ? trade.exporter_verification
+    : trade?.your_role === 'importer'
+      ? trade.importer_verification
+      : undefined;
+  const ownFinancial = trade?.your_role === 'exporter'
+    ? trade.exporter_financial_access
+    : trade?.your_role === 'importer'
+      ? trade.importer_financial_access
+      : undefined;
+  const canSignTerms = ownVerification === 'kyb_verified';
+  const canMoveMoney = ownFinancial === 'eligible';
 
   return (
     <Stack spacing={1} sx={{ pl: 1, borderLeft: '2px solid', borderColor: 'divider' }}>
@@ -177,9 +190,14 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
       ))}
       {message ? <Alert severity="info">{message}</Alert> : null}
       {error ? <Alert severity="error">{error}</Alert> : null}
-      <Button variant="contained" onClick={() => void sign()} disabled={!current || Boolean(current.locked_at)}>
+      <Button variant="contained" onClick={() => void sign()} disabled={!current || Boolean(current.locked_at) || !canSignTerms}>
         Sign this version
       </Button>
+      {!canSignTerms ? (
+        <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+          {verificationLabel(ownVerification)} businesses can prepare terms. Binding signatures wait for KYB verification.
+        </Typography>
+      ) : null}
       <TextField label="Revision note" size="small" value={note} onChange={(event) => setNote(event.target.value)} />
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
         <TextField label="Goods" size="small" value={goods} onChange={(event) => setGoods(event.target.value)} />
@@ -245,7 +263,12 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
       </Stack>
       <Button variant="outlined" onClick={() => void propose()}>Propose a new version</Button>
       {trade?.escrow_status === 'awaiting_funds' ? (
-        <Button variant="outlined" onClick={() => void recordFunding()}>Record funding for the effective terms</Button>
+        <Button variant="outlined" onClick={() => void recordFunding()} disabled={!canMoveMoney}>Record funding for the effective terms</Button>
+      ) : null}
+      {!canMoveMoney ? (
+        <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
+          {financialEligibilityLabel(ownFinancial)}. New Safe and escrow actions stay closed. This does not describe N3XT, Lydiam, or live escrow.
+        </Typography>
       ) : null}
       {trade?.effective_terms_version_id ? (
         <Stack spacing={1}>
@@ -261,8 +284,8 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
               onChange={(event) => setOwners((currentOwners) => currentOwners.map((value, item) => item === index ? event.target.value : value))}
             />
           ))}
-          <Button variant="outlined" onClick={() => void saveSigners()}>Save signer addresses</Button>
-          <Button variant="outlined" onClick={() => void deploy()}>Prepare the trade Safe</Button>
+          <Button variant="outlined" onClick={() => void saveSigners()} disabled={!canMoveMoney}>Save signer addresses</Button>
+          <Button variant="outlined" onClick={() => void deploy()} disabled={!canMoveMoney}>Prepare the trade Safe</Button>
         </Stack>
       ) : null}
     </Stack>

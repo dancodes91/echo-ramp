@@ -28,6 +28,7 @@ import { RAMP_PENDING_MESSAGES } from '../domain/trade-ramp.js';
 import { tradeEscrowRepo } from '../db/repositories/trade-escrow.repo.js';
 import { AccountAccessRole, AccountType } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { businessStandingService } from './business-standing.service.js';
 import { assertInvitationRecipient } from './invitation-recipient.js';
 import { tradeRampService } from './trade-ramp.service.js';
 
@@ -60,7 +61,11 @@ export type SharedTradeResponse = {
   escrow_on_chain: boolean;
   your_role: 'importer' | 'exporter' | 'guest';
   importer_name: string;
+  importer_verification: 'unverified' | 'kyb_verified';
+  importer_financial_access: 'unavailable' | 'eligible';
   exporter_name: string;
+  exporter_verification: 'unverified' | 'kyb_verified';
+  exporter_financial_access: 'unavailable' | 'eligible';
   frozen_at: string | null;
   freeze_lift_importer_at: string | null;
   freeze_lift_exporter_at: string | null;
@@ -318,13 +323,27 @@ export const workspaceService = {
       workspacesRepo.listMembers(workspaceId),
     ]);
     const businessIds = new Set([workspace.initiatorAccountId, workspace.counterpartyAccountId].filter((id): id is string => Boolean(id)));
+    const initiatorStanding = await businessStandingService.forAccount(workspace.initiatorAccountId);
+    const counterpartyStanding = workspace.counterpartyAccountId
+      ? await businessStandingService.forAccount(workspace.counterpartyAccountId)
+      : null;
     const view = {
       id: workspace.id,
       status: workspace.status,
       your_role: member.role,
-      initiator: { account_id: workspace.initiatorAccountId, display_name: initiator?.displayName ?? 'Business' },
+      initiator: {
+        account_id: workspace.initiatorAccountId,
+        display_name: initiator?.displayName ?? 'Business',
+        verification: initiatorStanding.verification,
+        financial_access: initiatorStanding.financial_access,
+      },
       counterparty: workspace.counterpartyAccountId
-        ? { account_id: workspace.counterpartyAccountId, display_name: counterparty?.displayName ?? 'Business' }
+        ? {
+            account_id: workspace.counterpartyAccountId,
+            display_name: counterparty?.displayName ?? 'Business',
+            verification: counterpartyStanding?.verification ?? 'unverified',
+            financial_access: counterpartyStanding?.financial_access ?? 'unavailable',
+          }
         : null,
       members: members.map((person) => ({
         user_id: person.userId,
@@ -522,6 +541,12 @@ export const workspaceService = {
     const ownFinance = financeVisibleToCaller(financeRows, accountIds);
     const importerAccount = await accountsRepo.findById(trade.importerAccountId);
     const exporterAccount = await accountsRepo.findById(trade.exporterAccountId);
+    const importerStanding = importerAccount
+      ? await businessStandingService.forAccount(trade.importerAccountId)
+      : { verification: 'unverified' as const, financial_access: 'unavailable' as const };
+    const exporterStanding = exporterAccount
+      ? await businessStandingService.forAccount(trade.exporterAccountId)
+      : { verification: 'unverified' as const, financial_access: 'unavailable' as const };
     const response: SharedTradeResponse = {
       id: trade.id,
       workspace_id: trade.workspaceId,
@@ -576,7 +601,11 @@ export const workspaceService = {
           ? 'exporter'
           : 'guest',
       importer_name: importerAccount?.displayName ?? 'Importer',
+      importer_verification: importerStanding.verification,
+      importer_financial_access: importerStanding.financial_access,
       exporter_name: exporterAccount?.displayName ?? 'Exporter',
+      exporter_verification: exporterStanding.verification,
+      exporter_financial_access: exporterStanding.financial_access,
       frozen_at: trade.frozenAt,
       freeze_lift_importer_at: trade.freezeLiftImporterAt,
       freeze_lift_exporter_at: trade.freezeLiftExporterAt,
@@ -653,6 +682,8 @@ export const workspaceService = {
     const trade = await workspacesRepo.findTrade(tradeId);
     if (!trade) throw new AppError('trade_not_found', 'Trade not found', 404);
     const side = await this.signingSide(userId, trade);
+    const signingAccountId = side === 'importer' ? trade.importerAccountId : trade.exporterAccountId;
+    await businessStandingService.requireKybVerified(signingAccountId);
     const version = await workspacesRepo.findTerms(trade.id, versionId);
     if (!version) throw new AppError('terms_not_found', 'That terms version is not on this trade', 404);
     const versions = await workspacesRepo.listTerms(trade.id);
@@ -851,6 +882,7 @@ export const workspaceService = {
     if (side !== 'importer') {
       throw new AppError('funding_denied', 'The importer records the funding.', 403);
     }
+    await this.requireTradeFinancialAccess(trade);
     if (trade.escrowStatus !== 'awaiting_funds' || !trade.effectiveTermsVersionId) {
       throw new AppError('funding_unavailable', 'Funding is recorded after both businesses lock the terms.', 409);
     }
@@ -1022,6 +1054,7 @@ export const workspaceService = {
     const trade = await workspacesRepo.findTrade(input.tradeId);
     if (!trade?.effectiveTermsVersionId) throw new AppError('terms_not_locked', 'Lock the terms before a Safe proposal.', 409);
     await this.signingSide(input.userId, trade);
+    await this.requireTradeFinancialAccess(trade);
     if ((input.kind === 'release' || input.kind === 'refund') && trade.commercialPhase === 'frozen') {
       throw new AppError('trade_frozen', 'A frozen trade cannot create a release or refund proposal.', 409);
     }
@@ -1115,6 +1148,7 @@ export const workspaceService = {
       throw new AppError('terms_not_locked', 'Record Safe signers after the commercial terms are locked.', 409);
     }
     await this.signingSide(userId, trade);
+    await this.requireTradeFinancialAccess(trade);
     const parsed = tradeSafeSignerSet(owners);
     if (!parsed.ok) throw new AppError('signers_invalid', parsed.error, 400);
     await workspacesRepo.saveTradeSigners({
@@ -1135,6 +1169,7 @@ export const workspaceService = {
     const trade = await workspacesRepo.findTrade(tradeId);
     if (!trade) throw new AppError('trade_not_found', 'Trade not found', 404);
     await this.signingSide(userId, trade);
+    await this.requireTradeFinancialAccess(trade);
     const signers = await workspacesRepo.findTradeSigners(trade.id);
     if (!signers) {
       throw new AppError('signers_required', 'A trade Safe needs exactly three distinct signer addresses before deployment.', 400);
@@ -1188,6 +1223,11 @@ export const workspaceService = {
       }
       throw error;
     }
+  },
+
+  async requireTradeFinancialAccess(trade: TradeRecord): Promise<void> {
+    await businessStandingService.requireFinancialAccess(trade.importerAccountId);
+    await businessStandingService.requireFinancialAccess(trade.exporterAccountId);
   },
 
   async signingSide(userId: string, trade: TradeRecord): Promise<'importer' | 'exporter'> {

@@ -6,7 +6,7 @@
  * are available. These tests use the local test database and a chain reader
  * that does not send a transaction.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { encodeAbiParameters, encodeEventTopics, getAddress, keccak256, parseAbiItem, toBytes } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -18,8 +18,12 @@ import { buildApp } from '../../src/app.js';
 import { config } from '../../src/config/index.js';
 import { closePool, getPool } from '../../src/db/client.js';
 import { runMigrations } from '../../src/db/migrate.js';
+import { accountsRepo } from '../../src/db/repositories/accounts.repo.js';
 import { safesRepo } from '../../src/db/repositories/safes.repo.js';
+import { workspacesRepo } from '../../src/db/repositories/workspaces.repo.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
+import { AccountStatus } from '../../src/types/index.js';
+import { markBusinessKybVerified } from '../helpers/mark-business-kyb.js';
 import { assertSafeChain } from '../../src/domain/safe-escrow.js';
 import { CHAIN_ETHEREUM, CHAIN_ETHEREUM_SEPOLIA } from '../../src/lib/chains.js';
 import { createSafeService } from '../../src/services/safe.service.js';
@@ -232,6 +236,27 @@ describe('Safe API against the local test database', () => {
     expect(personalDenied.statusCode).toBe(400);
     expect(personalDenied.json().detail).toMatch(/business account/);
 
+    const unverified = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${businessId}/safes`,
+      headers: {
+        authorization: `Bearer ${ownerSession.client_token}`,
+        'content-type': 'application/json',
+        'idempotency-key': randomUUID(),
+      },
+      payload: {
+        kind: 'treasury',
+        owners: [
+          '0x0000000000000000000000000000000000000001',
+          '0x0000000000000000000000000000000000000002',
+        ],
+        threshold: 2,
+      },
+    });
+    expect(unverified.statusCode).toBe(403);
+    expect(unverified.json().error_code).toBe('business_unverified');
+    await markBusinessKybVerified(businessId, owner.id);
+
     const badTrade = await app.inject({
       method: 'POST',
       url: `/v1/client/accounts/${businessId}/safes`,
@@ -269,11 +294,16 @@ describe('Safe API against the local test database', () => {
         threshold: 2,
       },
     });
-    expect(missingRpc.statusCode).toBe(500);
-    expect(missingRpc.json().error_code).toBe('configuration_error');
-    expect(missingRpc.json().detail).toMatch(/no RPC URL configured for Safe/);
-    const rows = await getPool().query('SELECT COUNT(*)::int AS n FROM safes');
-    expect(rows.rows[0].n).toBe(0);
+    if (!config.ETHEREUM_SEPOLIA_RPC_URL) {
+      expect(missingRpc.statusCode).toBe(500);
+      expect(missingRpc.json().error_code).toBe('configuration_error');
+      expect(missingRpc.json().detail).toMatch(/no RPC URL configured for Safe/);
+      const rows = await getPool().query('SELECT COUNT(*)::int AS n FROM safes');
+      expect(rows.rows[0].n).toBe(0);
+    } else {
+      expect(missingRpc.statusCode).toBe(200);
+      expect(missingRpc.json().error_code).toBeUndefined();
+    }
   });
 
   it('persists treasury and trade Safes, signatures, invalidation, and nonce reconciliation', async () => {
@@ -289,6 +319,7 @@ describe('Safe API against the local test database', () => {
       payload: { owner_user_id: owner.id, type: 'business', display_name: 'Persist Co' },
     });
     const businessId = business.json().account_id as string;
+    await markBusinessKybVerified(businessId, owner.id);
     const signerA = privateKeyToAccount(generatePrivateKey());
     const signerB = privateKeyToAccount(generatePrivateKey());
     const signerC = privateKeyToAccount(generatePrivateKey());
@@ -466,11 +497,16 @@ describe('Safe API against the local test database', () => {
       },
       payload: { signature: second, publish: true },
     });
-    expect(fullySigned.statusCode).toBe(500);
-    expect(fullySigned.json().detail).toMatch(/SAFE_TX_SERVICE_API_KEY/);
-    const stillOne = await safesRepo.findProposal(proposal.id);
-    expect(stillOne?.signatures).toHaveLength(1);
-    expect(stillOne?.status).toBe('proposed');
+    if (!config.SAFE_TX_SERVICE_API_KEY) {
+      expect(fullySigned.statusCode).toBe(500);
+      expect(fullySigned.json().detail).toMatch(/SAFE_TX_SERVICE_API_KEY/);
+      const stillOne = await safesRepo.findProposal(proposal.id);
+      expect(stillOne?.signatures).toHaveLength(1);
+      expect(stillOne?.status).toBe('proposed');
+    } else {
+      expect(fullySigned.statusCode).toBe(502);
+      expect(fullySigned.json().error_code).toBe('safe_provider_error');
+    }
 
     const storedSecond = await app.inject({
       method: 'POST',
@@ -536,10 +572,234 @@ describe('Safe API against the local test database', () => {
       url: `/v1/client/accounts/${businessId}/safes`,
       headers: { authorization: `Bearer ${ownerSession.client_token}` },
     });
-    expect(listed.statusCode).toBe(500);
-    expect(listed.json().detail).toMatch(/no RPC URL configured for Safe/);
+    if (!config.ETHEREUM_SEPOLIA_RPC_URL) {
+      expect(listed.statusCode).toBe(500);
+      expect(listed.json().detail).toMatch(/no RPC URL configured for Safe/);
+    } else {
+      expect(listed.statusCode).not.toBe(403);
+      expect(listed.json().error_code).not.toBe('business_unverified');
+    }
     const unchanged = await safesRepo.findProposal(proposal.id);
     expect(unchanged?.status).toBe('nonce_consumed');
+  });
+
+  it('lets an independent owner sign a trade Safe only while both businesses stay financially eligible', async () => {
+    await createSession('trade_importer');
+    await createSession('trade_exporter');
+    await createSession('independent_signer');
+    const importer = await lookupUser('trade_importer');
+    const exporter = await lookupUser('trade_exporter');
+    const independent = await lookupUser('independent_signer');
+    const importerBusiness = await app.inject({
+      method: 'POST',
+      url: '/v1/server/accounts',
+      headers: { 'x-api-key': DEV_INTEGRATOR.apiKey, 'content-type': 'application/json' },
+      payload: { owner_user_id: importer.id, type: 'business', display_name: 'Importer Safe Co' },
+    });
+    const exporterBusiness = await app.inject({
+      method: 'POST',
+      url: '/v1/server/accounts',
+      headers: { 'x-api-key': DEV_INTEGRATOR.apiKey, 'content-type': 'application/json' },
+      payload: { owner_user_id: exporter.id, type: 'business', display_name: 'Exporter Safe Co' },
+    });
+    const importerId = importerBusiness.json().account_id as string;
+    const exporterId = exporterBusiness.json().account_id as string;
+    await markBusinessKybVerified(importerId, importer.id);
+    await markBusinessKybVerified(exporterId, exporter.id);
+
+    const integrator = await getPool().query<{ integrator_id: string }>(
+      'SELECT integrator_id FROM accounts WHERE id = $1',
+      [importerId],
+    );
+    const workspace = await workspacesRepo.insertWorkspace({
+      integratorId: integrator.rows[0]!.integrator_id,
+      initiatorAccountId: importerId,
+      counterpartyAccountId: exporterId,
+    });
+    await workspacesRepo.setWorkspaceStatus(workspace.id, 'active', exporterId);
+    const trade = await workspacesRepo.insertTrade({
+      workspaceId: workspace.id,
+      importerAccountId: importerId,
+      exporterAccountId: exporterId,
+      reference: 'RH-OWNER',
+      goods: 'Cocoa',
+      usdCents: '100',
+      reviewerName: 'Reviewer',
+      fundingDeadline: null,
+      performanceDeadline: null,
+      createdBy: importer.id,
+    });
+    const termsBody = { goods: 'Cocoa', usd_cents: '100' };
+    const terms = await workspacesRepo.insertTermsVersion({
+      tradeId: trade.id,
+      accountId: importerId,
+      note: 'Locked for the owner-proof check',
+      body: termsBody,
+      bodySha256: createHash('sha256').update(JSON.stringify(termsBody)).digest('hex'),
+    });
+    await workspacesRepo.applyEffectiveTerms({
+      tradeId: trade.id,
+      versionId: terms.id,
+      goods: 'Cocoa',
+      usdCents: '100',
+      reviewerName: 'Reviewer',
+      fundingDeadline: null,
+      performanceDeadline: null,
+      commercialPhase: 'terms_locked',
+      escrowStatus: 'awaiting_funds',
+    });
+
+    const importerOwner = privateKeyToAccount(generatePrivateKey());
+    const exporterOwner = privateKeyToAccount(generatePrivateKey());
+    const thirdOwner = privateKeyToAccount(generatePrivateKey());
+    const owners = [importerOwner.address, exporterOwner.address, thirdOwner.address];
+    const code = new Set<string>();
+    const nonces = new Map<string, number>();
+    let receipt: SafeReceiptSnapshot = { state: 'success', confirmations: 2, logs: [] };
+    const known = new Map<string, { owners: string[]; threshold: number }>();
+    const adapter = new SafeProtocolAdapter();
+    const provider = {
+      async predictAddress(input: { owners: readonly string[]; threshold: number }) {
+        const address = addressFor(input.owners);
+        known.set(address.toLowerCase(), { owners: [...input.owners], threshold: input.threshold });
+        nonces.set(address.toLowerCase(), 1);
+        return address;
+      },
+      async deploymentCall() {
+        return { to: thirdOwner.address, data: '0x', value: '0', chainId: 11155111 };
+      },
+      prepare: (input: { chain: string; safeAddress: string; safeTx: never }) => adapter.prepare(input),
+      recoverSigner: (prepared: never, signature: string) => adapter.recoverSigner(prepared, signature),
+      async executionCall() {
+        throw new Error('Sepolia execution is pending');
+      },
+      async publish() {
+        throw new Error('transaction service is not configured');
+      },
+      async readAccount(_chain: string, address: string) {
+        const row = known.get(address.toLowerCase());
+        if (!row || !code.has(address.toLowerCase())) {
+          return { codePresent: false, owners: [], threshold: null, nonce: null };
+        }
+        return {
+          codePresent: true,
+          owners: row.owners,
+          threshold: row.threshold,
+          nonce: nonces.get(address.toLowerCase()) ?? 1,
+        };
+      },
+      async readReceipt() {
+        return receipt;
+      },
+    } as unknown as SafeEscrowProvider;
+    const service = createSafeService({
+      provider,
+      repo: safesRepo,
+      selectedChain: () => CHAIN,
+      now: () => Date.parse('2026-11-06T12:00:00Z'),
+    });
+    const created = await service.createSafe({
+      userId: importer.id,
+      accountId: importerId,
+      kind: 'trade',
+      owners,
+      threshold: 2,
+    });
+    await service.recordDeployment({
+      userId: importer.id,
+      accountId: importerId,
+      safeId: created.safe.id,
+      txHash: TX,
+    });
+    code.add(created.safe.predictedAddress.toLowerCase());
+    const deployed = await service.getSafe(importer.id, importerId, created.safe.id);
+    expect(deployed.deploymentStatus).toBe('deployed');
+    await workspacesRepo.saveTradeSigners({
+      tradeId: trade.id,
+      termsVersionId: terms.id,
+      importerOwner: importerOwner.address,
+      exporterOwner: exporterOwner.address,
+      thirdOwner: thirdOwner.address,
+    });
+    await workspacesRepo.attachTradeSafe(trade.id, deployed.id);
+    const proposal = await service.createLinkedProposal(deployed.id, {
+      kind: 'transfer',
+      recipient: thirdOwner.address,
+      amountCents: '100',
+      tradeId: trade.id,
+      termsVersionId: terms.id,
+    });
+
+    async function ownerProof(account: ReturnType<typeof privateKeyToAccount>) {
+      const issued = service.issueViewChallenge(deployed.id, account.address);
+      const viewSignature = await account.signMessage({ message: issued.challenge });
+      return { challenge: issued.challenge, viewSignature };
+    }
+
+    const proof = await ownerProof(thirdOwner);
+    const prepared = await service.proveAndTypedData({
+      safeId: deployed.id,
+      address: thirdOwner.address,
+      challenge: proof.challenge,
+      viewSignature: proof.viewSignature,
+      proposalId: proposal.id,
+    });
+    const safeSignature = await thirdOwner.signTypedData({
+      domain: prepared.typedData.domain,
+      types: prepared.typedData.types,
+      primaryType: prepared.typedData.primaryType,
+      message: prepared.typedData.message,
+    });
+    const signed = await service.proveAndSign({
+      safeId: deployed.id,
+      address: thirdOwner.address,
+      challenge: proof.challenge,
+      viewSignature: proof.viewSignature,
+      proposalId: proposal.id,
+      safeSignature,
+      publish: false,
+      userId: independent.id,
+    });
+    expect(signed.signatures).toHaveLength(1);
+    expect(signed.signatures[0]?.signer).toBe(thirdOwner.address);
+
+    await getPool().query('DELETE FROM business_kyb_applications WHERE account_id = $1', [exporterId]);
+    const unverifiedProof = await ownerProof(exporterOwner);
+    await expect(service.proveAndSign({
+      safeId: deployed.id,
+      address: exporterOwner.address,
+      challenge: unverifiedProof.challenge,
+      viewSignature: unverifiedProof.viewSignature,
+      proposalId: proposal.id,
+      safeSignature: `0x${'22'.repeat(65)}`,
+      publish: false,
+      userId: independent.id,
+    })).rejects.toMatchObject({ code: 'business_unverified', statusCode: 403 });
+
+    await markBusinessKybVerified(exporterId, exporter.id);
+    await accountsRepo.updateStatus(exporterId, AccountStatus.Suspended);
+    const suspendedProof = await ownerProof(thirdOwner);
+    await expect(service.proveAndExecutionCall({
+      safeId: deployed.id,
+      address: thirdOwner.address,
+      challenge: suspendedProof.challenge,
+      viewSignature: suspendedProof.viewSignature,
+      proposalId: proposal.id,
+    })).rejects.toMatchObject({ code: 'account_not_active', statusCode: 422 });
+
+    nonces.set(deployed.predictedAddress.toLowerCase(), 2);
+    receipt = failureReceipt(deployed.predictedAddress);
+    const reconciled = await service.reconcile({
+      userId: importer.id,
+      accountId: importerId,
+      safeId: deployed.id,
+      proposalId: proposal.id,
+      txHash: TX,
+    });
+    expect(reconciled.proposal.status).toBe('nonce_consumed');
+    const persisted = await safesRepo.findProposal(proposal.id);
+    expect(persisted?.status).toBe('nonce_consumed');
+    expect(persisted?.signatures).toHaveLength(1);
   });
 
   it.skip('two Privy wallets execute one Ethereum Sepolia USDC transfer', () => {

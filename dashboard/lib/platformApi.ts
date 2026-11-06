@@ -1702,7 +1702,11 @@ export interface ServerTradeDetail {
   escrow_on_chain: boolean;
   your_role: 'importer' | 'exporter' | 'guest';
   importer_name: string;
+  importer_verification?: 'unverified' | 'kyb_verified';
+  importer_financial_access?: 'unavailable' | 'eligible';
   exporter_name: string;
+  exporter_verification?: 'unverified' | 'kyb_verified';
+  exporter_financial_access?: 'unavailable' | 'eligible';
   frozen_at: string | null;
   freeze_lift_importer_at: string | null;
   freeze_lift_exporter_at: string | null;
@@ -1797,8 +1801,18 @@ export interface WorkspaceDetail {
   id: string;
   status: string;
   your_role: 'admin' | 'member';
-  initiator: { account_id: string; display_name: string };
-  counterparty: { account_id: string; display_name: string } | null;
+  initiator: {
+    account_id: string;
+    display_name: string;
+    verification?: 'unverified' | 'kyb_verified';
+    financial_access?: 'unavailable' | 'eligible';
+  };
+  counterparty: {
+    account_id: string;
+    display_name: string;
+    verification?: 'unverified' | 'kyb_verified';
+    financial_access?: 'unavailable' | 'eligible';
+  } | null;
   members: { user_id: string; role: 'admin' | 'member'; account_id: string | null; represents_business: boolean }[];
   invitations?: WorkspaceInvitationSummary[];
 }

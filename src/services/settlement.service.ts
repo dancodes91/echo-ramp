@@ -13,6 +13,7 @@ import {
   type SettlementPublicView,
 } from '../domain/settlement.js';
 import { accountService } from './account.service.js';
+import { businessStandingService } from './business-standing.service.js';
 import { auditService } from './audit.service.js';
 import { accountCapabilityService } from './account-capability.service.js';
 import { AccountCapability } from '../domain/account-eligibility.js';
@@ -65,6 +66,7 @@ export class SettlementService {
     accountId: string;
     body: SettlementInput;
   }): Promise<SettlementPublicView> {
+    await businessStandingService.requireBusinessMovement(input.accountId);
     await accountCapabilityService.assertAllowed({
       userId: input.userId,
       accountId: input.accountId,

@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { PageHeader } from '@/components/native/PageHeader';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { financialEligibilityLabel, verificationLabel } from '@/lib/business-standing';
 import { formatUsdFromCents, parseUsdToCents } from '@/lib/trades/model';
 import { pathwayForServerTrade } from '@/lib/trades/server-pathway';
 import {
@@ -188,6 +189,12 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
           </Stack>
         }
       />
+      {workspace?.counterparty ? (
+        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Chip size="small" label={verificationLabel(workspace.counterparty.verification)} />
+          <Chip size="small" label={financialEligibilityLabel(workspace.counterparty.financial_access)} />
+        </Stack>
+      ) : null}
       {error ? (
         <Alert severity="error" onClose={() => setError(null)}>
           {error}

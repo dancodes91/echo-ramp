@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { Callout } from '@/components/native/Callout';
 import { usePlatform } from '@/components/platform/PlatformProvider';
+import { financialEligibilityLabel, rhezaStanding, verificationLabel } from '@/lib/business-standing';
 import { useEchoPrivyWallet } from '@/lib/privy/useEchoPrivyWallet';
 import {
   createAccountSafe,
@@ -19,6 +20,7 @@ import {
   safeViewChallenge,
   openSafeAsOwner,
   signSafeProposal,
+  getBusinessApplication,
   type SafeAccountView,
   type SafeContractCall,
 } from '@/lib/platformApi';
@@ -45,6 +47,7 @@ export function TreasurySafePanel() {
   const [revealed, setRevealed] = useState<SafeAccountView | null>(null);
   const [pendingDeployment, setPendingDeployment] = useState<{ safeId: string; hash: string } | null>(null);
   const [pendingExecution, setPendingExecution] = useState<{ proposalId: string; hash: string } | null>(null);
+  const [kybStatus, setKybStatus] = useState<string | null | undefined>(undefined);
 
   const business = activeAccount?.type.toLowerCase() === 'business';
   const canManage = activeAccount?.role.toLowerCase() === 'owner' || activeAccount?.role.toLowerCase() === 'admin';
@@ -65,6 +68,28 @@ export function TreasurySafePanel() {
       setError(cause instanceof Error ? cause.message : 'The Safe treasury could not be loaded');
     });
   }, [load]);
+
+  useEffect(() => {
+    if (!token || !accountId || !business) {
+      setKybStatus(null);
+      return;
+    }
+    let cancelled = false;
+    void getBusinessApplication(token, accountId)
+      .then((application) => {
+        if (!cancelled) {
+          setKybStatus(application.status);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setKybStatus(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accountId, business, token]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -105,6 +130,8 @@ export function TreasurySafePanel() {
   }
 
   const treasury = safes.find((safe) => safe.kind === 'treasury') ?? null;
+  const standing = rhezaStanding(activeAccount?.status ?? 'pending', kybStatus);
+  const canStartFinancial = standing.financialAccess === 'eligible' && canManage;
 
   return (
     <Stack spacing={2}>
@@ -112,15 +139,20 @@ export function TreasurySafePanel() {
         {notice ??
           'This Safe is the business treasury on Ethereum Sepolia. The Privy organization wallet is separate and is not this Safe. Mainnet stays disabled.'}
       </Callout>
+      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+        <Alert severity="info" sx={{ py: 0 }}>
+          {verificationLabel(standing.verification)}. {financialEligibilityLabel(standing.financialAccess)}. N3XT, Lydiam, and live escrow are separate.
+        </Alert>
+      </Stack>
       {error ? <Alert severity="warning">{error}</Alert> : null}
       {!treasury && canManage ? (
         <Stack spacing={1.5}>
           <Typography sx={{ fontWeight: 700 }}>Create a 2-of-2 treasury</Typography>
-          <TextField size="small" label="Owner address" value={ownerA} onChange={(event) => setOwnerA(event.target.value)} />
-          <TextField size="small" label="Second owner address" value={ownerB} onChange={(event) => setOwnerB(event.target.value)} />
+          <TextField size="small" label="Owner address" value={ownerA} onChange={(event) => setOwnerA(event.target.value)} disabled={!canStartFinancial} />
+          <TextField size="small" label="Second owner address" value={ownerB} onChange={(event) => setOwnerB(event.target.value)} disabled={!canStartFinancial} />
             <Button
               variant="contained"
-              disabled={busy || !token}
+              disabled={busy || !token || !canStartFinancial}
               onClick={() =>
                 void run(async () => {
                   if (!token || !accountId) return;
@@ -174,7 +206,7 @@ export function TreasurySafePanel() {
               />
               <Button
                 variant="contained"
-                disabled={busy || !token}
+                disabled={busy || !token || !canStartFinancial}
                 onClick={() =>
                   void run(async () => {
                     if (!token || !accountId) return;
@@ -214,7 +246,7 @@ export function TreasurySafePanel() {
               {proposal.rheza_will_execute && proposal.status === 'signed' ? (
                 <Button
                   size="small"
-                  disabled={busy || !token}
+                  disabled={busy || !token || !canStartFinancial}
                   onClick={() =>
                     void run(async () => {
                       if (!token || !accountId) return;

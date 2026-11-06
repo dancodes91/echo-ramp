@@ -51,6 +51,7 @@ import {
   WalletActionKind,
 } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { businessStandingService } from './business-standing.service.js';
 import { accountCapabilityService } from './account-capability.service.js';
 import { auditService } from './audit.service.js';
 import { ledgerService } from './ledger.service.js';
@@ -371,6 +372,7 @@ export class FiatService {
   }
 
   async createPayout(input: CreatePayoutInput): Promise<WalletActionView> {
+    await businessStandingService.requireBusinessMovement(input.accountId);
     const { wallet } = await this.requireMoneyContext(input, MovementCapability.FiatOut);
     if (!input.userToken) {
       throw new FiatError(

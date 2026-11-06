@@ -8,6 +8,10 @@ import { usePlatform } from '@/components/platform/PlatformProvider';
 import { formatUsdFromCents } from '@/lib/trades/model';
 import { pathwayForServerTrade } from '@/lib/trades/server-pathway';
 import {
+  financialEligibilityLabel,
+  verificationLabel,
+} from '@/lib/business-standing';
+import {
   createWorkspace,
   listWorkspaceTrades,
   listWorkspaces,
@@ -21,13 +25,14 @@ type WorkspaceCard = {
   id: string;
   status: string;
   counterpartyName: string;
+  counterpartyVerification?: 'unverified' | 'kyb_verified';
+  counterpartyFinancialAccess?: 'unavailable' | 'eligible';
   trades: ServerTradeSummary[];
 };
 
 export function WorkspacePanel() {
   const { token, activeAccount } = usePlatform();
-  const selectedBusiness =
-    activeAccount?.type.toLowerCase() === 'business' && activeAccount.status === 'active' ? activeAccount : null;
+  const selectedBusiness = activeAccount?.type.toLowerCase() === 'business' ? activeAccount : null;
   const [cards, setCards] = useState<WorkspaceCard[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -54,6 +59,8 @@ export function WorkspacePanel() {
             id: workspace.id,
             status: detail?.workspace.status ?? workspace.status,
             counterpartyName,
+            counterpartyVerification: detail?.workspace.counterparty?.verification,
+            counterpartyFinancialAccess: detail?.workspace.counterparty?.financial_access,
             trades: trades.trades,
           };
         }),
@@ -102,7 +109,7 @@ export function WorkspacePanel() {
       <Stack spacing={1.5} sx={{ p: 2, borderRadius: '8px', border: '1px solid', borderColor: 'divider' }}>
         <Typography sx={{ fontWeight: 700 }}>Shared workspaces</Typography>
         <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-          Select an approved business before opening a workspace. A personal account cannot represent a business here.
+          Select a business before opening a workspace. A pending business can collaborate here. A personal account cannot represent a business.
         </Typography>
         <Button component={Link} href="/platform/access" variant="contained" sx={{ alignSelf: { xs: 'stretch', sm: 'flex-start' } }}>
           Create or select business
@@ -152,7 +159,15 @@ export function WorkspacePanel() {
         >
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} justifyContent="space-between">
             <Typography sx={{ fontWeight: 700 }}>{workspace.counterpartyName}</Typography>
-            <Chip size="small" label={workspace.status.replaceAll('_', ' ')} />
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+              {workspace.counterpartyVerification ? (
+                <Chip size="small" label={verificationLabel(workspace.counterpartyVerification)} />
+              ) : null}
+              {workspace.counterpartyFinancialAccess ? (
+                <Chip size="small" label={financialEligibilityLabel(workspace.counterpartyFinancialAccess)} />
+              ) : null}
+              <Chip size="small" label={workspace.status.replaceAll('_', ' ')} />
+            </Stack>
           </Stack>
           {workspace.trades.length === 0 ? (
             <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>

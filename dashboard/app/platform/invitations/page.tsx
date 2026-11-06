@@ -42,7 +42,7 @@ export default function InvitationPage() {
     () =>
       accounts.filter((account) => {
         const role = account.role.toLowerCase();
-        return account.type.toLowerCase() === 'business' && account.status === 'active' && (role === 'owner' || role === 'admin');
+        return account.type.toLowerCase() === 'business' && (role === 'owner' || role === 'admin');
       }),
     [accounts],
   );
@@ -143,7 +143,7 @@ export default function InvitationPage() {
           {preview.purpose === 'counterparty' ? (
             <Stack spacing={1.5}>
               <Typography>
-                Accepting this invitation claims the other side of the workspace for a business you administer. Personal membership is a separate step and does not represent the business.
+                Accepting this invitation claims the other side of the workspace for a business you administer. A pending business can join. Personal membership is a separate step and does not represent the business. Company verification is still required before commercial terms can be signed.
               </Typography>
               {businesses.length === 0 ? (
                 <Callout
@@ -156,7 +156,7 @@ export default function InvitationPage() {
                   }
                 >
                   {identityApproved
-                    ? 'Finish business onboarding before claiming this counterparty seat.'
+                    ? 'Create a business before claiming this counterparty seat. Company verification is not required to join the workspace.'
                     : 'Complete personal identity verification, then apply for a business, before claiming this counterparty seat.'}
                 </Callout>
               ) : (

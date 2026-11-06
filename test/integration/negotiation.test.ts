@@ -11,6 +11,7 @@ import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
 import { requireToken } from '../../src/lib/tokens.js';
 import { setInvitationEmailReaderForTests } from '../../src/services/invitation-recipient.js';
 import { tradeSettlementService } from '../../src/services/trade-settlement.service.js';
+import { markBusinessKybVerified } from '../helpers/mark-business-kyb.js';
 
 const verifiedEmails = new Map<string, string[]>();
 
@@ -76,7 +77,7 @@ async function sessionFor(integratorUserId: string) {
   return { token, userId: (user.json() as { id: string }).id };
 }
 
-async function businessFor(userId: string, name: string) {
+async function businessFor(userId: string, name: string, options?: { kyb?: boolean }) {
   const response = await app.inject({
     method: 'POST',
     url: '/v1/server/accounts',
@@ -84,7 +85,11 @@ async function businessFor(userId: string, name: string) {
     payload: { owner_user_id: userId, type: 'business', display_name: name },
   });
   expect(response.statusCode).toBe(201);
-  return (response.json() as { account_id: string }).account_id;
+  const accountId = (response.json() as { account_id: string }).account_id;
+  if (options?.kyb !== false) {
+    await markBusinessKybVerified(accountId, userId);
+  }
+  return accountId;
 }
 
 function auth(token: string) {
@@ -1513,5 +1518,276 @@ describe('trade negotiation between two businesses', () => {
       headers: auth(northgate.token),
     });
     expect(revokedPreview.json()).toEqual({ state: 'revoked' });
+  });
+
+  it('lets a pending business negotiate and withholds binding signatures and money movement until KYB and activation', async () => {
+    const northgate = await sessionFor('pending_northgate');
+    const harbour = await sessionFor('pending_harbour');
+    const northgateId = await businessFor(northgate.userId, 'Pending Northgate', { kyb: false });
+    const harbourId = await businessFor(harbour.userId, 'Pending Harbour', { kyb: false });
+    await getPool().query(`UPDATE accounts SET status = 'pending' WHERE id = ANY($1::uuid[])`, [
+      [northgateId, harbourId],
+    ]);
+
+    const opened = await app.inject({
+      method: 'POST',
+      url: '/v1/client/workspaces',
+      headers: auth(northgate.token),
+      payload: { account_id: northgateId, counterparty_account_id: harbourId },
+    });
+    expect(opened.statusCode).toBe(200);
+    const workspaceId = opened.json().workspace.id as string;
+    const accepted = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${opened.json().invitation_token}/accept`,
+      headers: auth(harbour.token),
+      payload: { account_id: harbourId },
+    });
+    expect(accepted.statusCode).toBe(200);
+    const invited = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${workspaceId}/invitations`,
+      headers: auth(northgate.token),
+      payload: { counterparty_email: 'pending-guest@example.com' },
+    });
+    expect(invited.statusCode).toBe(200);
+    expect(invited.json().email_sent).not.toBe(true);
+    const noted = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${workspaceId}/messages`,
+      headers: auth(harbour.token),
+      payload: { body: 'A pending business can keep the conversation in the workspace.' },
+    });
+    expect(noted.statusCode).toBe(200);
+
+    const workspace = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/${workspaceId}`,
+      headers: auth(harbour.token),
+    });
+    expect(workspace.json().workspace.initiator).toMatchObject({
+      account_id: northgateId,
+      verification: 'unverified',
+      financial_access: 'unavailable',
+    });
+    expect(workspace.json().workspace.counterparty).toMatchObject({
+      account_id: harbourId,
+      verification: 'unverified',
+      financial_access: 'unavailable',
+    });
+
+    const trade = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${workspaceId}/trades`,
+      headers: auth(northgate.token),
+      payload: {
+        role: 'importer',
+        goods: 'Cocoa butter',
+        usd_cents: '18600000',
+        reference: 'RH-PENDING',
+        reviewer_name: 'Mara Okonkwo',
+        funding_deadline: '2026-12-01',
+        performance_deadline: '2027-01-15',
+        milestones: [{ title: 'Order agreed', usd_cents: '18600000', evidence_kind: 'acceptance' }],
+      },
+    });
+    expect(trade.statusCode).toBe(200);
+    const tradeId = trade.json().trade_id as string;
+    const filed = await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/documents`,
+      headers: auth(northgate.token),
+      payload: { name: 'draft.pdf', media_type: 'application/pdf', size_bytes: 1200 },
+    });
+    expect(filed.statusCode).toBe(200);
+    const revised = await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/terms`,
+      headers: auth(harbour.token),
+      payload: {
+        note: 'Pending businesses can still propose a version',
+        goods: 'Cocoa butter',
+        usd_cents: '18600000',
+        reviewer_name: 'Mara Okonkwo',
+        funding_deadline: '2026-12-01',
+        performance_deadline: '2027-01-15',
+        milestones: [{ title: 'Order agreed', usd_cents: '18600000', evidence_kind: 'acceptance', dispute_window_days: 7 }],
+      },
+    });
+    expect(revised.statusCode).toBe(200);
+    const openedTrade = await app.inject({
+      method: 'GET',
+      url: `/v1/client/trades/${tradeId}`,
+      headers: auth(northgate.token),
+    });
+    const versionId = openedTrade.json().trade.terms_versions.at(-1).id as string;
+    expect(openedTrade.json().trade).toMatchObject({
+      importer_verification: 'unverified',
+      importer_financial_access: 'unavailable',
+      exporter_verification: 'unverified',
+      exporter_financial_access: 'unavailable',
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/private-finance`,
+      headers: auth(northgate.token),
+      payload: { account_id: northgateId, kind: 'factoring', payload: { advance_cents: '10' } },
+    });
+    const exporterView = await app.inject({
+      method: 'GET',
+      url: `/v1/client/trades/${tradeId}`,
+      headers: auth(harbour.token),
+    });
+    expect(exporterView.json().trade.finance).toBeNull();
+    expect(JSON.stringify(exporterView.json())).not.toMatch(/advance_cents/);
+
+    const denied = await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/signatures`,
+      headers: auth(northgate.token),
+      payload: { terms_version_id: versionId },
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().error_code).toBe('business_unverified');
+
+    await markBusinessKybVerified(northgateId, northgate.userId);
+    await markBusinessKybVerified(harbourId, harbour.userId);
+    const signed = await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/signatures`,
+      headers: auth(northgate.token),
+      payload: { terms_version_id: versionId },
+    });
+    expect(signed.statusCode).toBe(200);
+    const locked = await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/signatures`,
+      headers: auth(harbour.token),
+      payload: { terms_version_id: versionId },
+    });
+    expect(locked.statusCode).toBe(200);
+    expect(locked.json().effective).toBe(true);
+    const statuses = await getPool().query<{ status: string }>(
+      `SELECT status FROM accounts WHERE id = ANY($1::uuid[])`,
+      [[northgateId, harbourId]],
+    );
+    expect(statuses.rows).toHaveLength(2);
+    expect(statuses.rows.every((row) => row.status === 'pending')).toBe(true);
+    const verifiedTrade = await app.inject({
+      method: 'GET',
+      url: `/v1/client/trades/${tradeId}`,
+      headers: auth(harbour.token),
+    });
+    expect(verifiedTrade.json().trade).toMatchObject({
+      importer_verification: 'kyb_verified',
+      importer_financial_access: 'unavailable',
+      exporter_verification: 'kyb_verified',
+      exporter_financial_access: 'unavailable',
+    });
+
+    const funding = await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/funding-record`,
+      headers: auth(northgate.token),
+      payload: { amount_cents: '100' },
+    });
+    expect(funding.statusCode).toBe(422);
+    expect(funding.json().error_code).toBe('account_not_active');
+    const settlement = await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/settlement-proposals`,
+      headers: auth(northgate.token),
+      payload: { kind: 'funding' },
+    });
+    expect(settlement.statusCode).toBe(422);
+    expect(settlement.json().error_code).toBe('account_not_active');
+    const safe = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${northgateId}/safes`,
+      headers: auth(northgate.token),
+      payload: {
+        kind: 'treasury',
+        owners: [
+          '0x0000000000000000000000000000000000000001',
+          '0x0000000000000000000000000000000000000002',
+        ],
+        threshold: 2,
+      },
+    });
+    expect(safe.statusCode).toBe(422);
+    expect(safe.json().error_code).toBe('account_not_active');
+    const signature = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${northgateId}/safes/${randomUUID()}/proposals/${randomUUID()}/signatures`,
+      headers: auth(northgate.token),
+      payload: { signature: `0x${'11'.repeat(65)}`, publish: false },
+    });
+    expect(signature.statusCode).toBe(422);
+    expect(signature.json().error_code).toBe('account_not_active');
+  });
+
+  it('refuses commercial signatures and Safe creation for an active business with no KYB', async () => {
+    const northgate = await sessionFor('active_unverified_importer');
+    const harbour = await sessionFor('active_unverified_exporter');
+    const northgateId = await businessFor(northgate.userId, 'Active Unverified Importer', { kyb: false });
+    const harbourId = await businessFor(harbour.userId, 'Active Unverified Exporter', { kyb: false });
+    const opened = await app.inject({
+      method: 'POST',
+      url: '/v1/client/workspaces',
+      headers: auth(northgate.token),
+      payload: { account_id: northgateId, counterparty_account_id: harbourId },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${opened.json().invitation_token}/accept`,
+      headers: auth(harbour.token),
+      payload: { account_id: harbourId },
+    });
+    const trade = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${opened.json().workspace.id}/trades`,
+      headers: auth(northgate.token),
+      payload: {
+        role: 'importer',
+        goods: 'Sesame',
+        usd_cents: '100',
+        reference: 'RH-UNVERIFIED',
+        reviewer_name: 'Mara Okonkwo',
+        milestones: [{ title: 'Order agreed', usd_cents: '100', evidence_kind: 'acceptance' }],
+      },
+    });
+    const tradeId = trade.json().trade_id as string;
+    const openedTrade = await app.inject({
+      method: 'GET',
+      url: `/v1/client/trades/${tradeId}`,
+      headers: auth(northgate.token),
+    });
+    expect(openedTrade.json().trade.importer_verification).toBe('unverified');
+    expect(openedTrade.json().trade.importer_financial_access).toBe('unavailable');
+    const versionId = openedTrade.json().trade.terms_versions[0].id as string;
+    const denied = await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/signatures`,
+      headers: auth(northgate.token),
+      payload: { terms_version_id: versionId },
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().error_code).toBe('business_unverified');
+    const safe = await app.inject({
+      method: 'POST',
+      url: `/v1/client/accounts/${northgateId}/safes`,
+      headers: auth(northgate.token),
+      payload: {
+        kind: 'treasury',
+        owners: [
+          '0x0000000000000000000000000000000000000001',
+          '0x0000000000000000000000000000000000000002',
+        ],
+        threshold: 2,
+      },
+    });
+    expect(safe.statusCode).toBe(403);
+    expect(safe.json().error_code).toBe('business_unverified');
   });
 });

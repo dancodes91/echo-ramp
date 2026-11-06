@@ -30,6 +30,8 @@ export default defineConfig({
       FIAT_PROVIDER: 'bcb',
       RELAX_STATE_GUARDS: 'true',
       QUEUE_ENABLED: 'false',
+      RATE_LIMIT_MAX: '10000',
+      CLIENT_RATE_LIMIT_MAX: '10000',
       XRPL_NETWORK: 'testnet',
       RLUSD_CURRENCY: '524C555344000000000000000000000000000000',
       RLUSD_ISSUER: 'rQhWct2fv4Vc4KRjRgMrxa8xPN9Zx9iLKV',

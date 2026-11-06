@@ -88,7 +88,7 @@ export function AccountSelector() {
           {activeAccount.display_name.toUpperCase()}
         </Typography>
         {activeAccount.status !== 'active' ? (
-          <Chip size="small" label="Pending" sx={{ height: 20, fontSize: '0.65rem' }} />
+          <Chip size="small" label="Rheza financial eligibility unavailable" sx={{ height: 20, fontSize: '0.65rem' }} />
         ) : null}
         <KeyboardArrowDownIcon fontSize="small" />
       </Box>
@@ -153,7 +153,7 @@ export function AccountSelector() {
                   {account.display_name.toUpperCase()}
                 </Typography>
                 {account.status !== 'active' ? (
-                  <Chip size="small" label="Pending" sx={{ height: 18, fontSize: '0.65rem', ml: 'auto' }} />
+                  <Chip size="small" label="Eligibility unavailable" sx={{ height: 18, fontSize: '0.65rem', ml: 'auto' }} />
                 ) : null}
               </Box>
             );

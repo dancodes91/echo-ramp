@@ -9,6 +9,7 @@ import { sessionsRepo } from '../db/repositories/sessions.repo.js';
 import { usersRepo } from '../db/repositories/users.repo.js';
 import { AppError } from '../errors/app.error.js';
 import { accountService } from './account.service.js';
+import { businessStandingService } from './business-standing.service.js';
 import { businessKybService } from './business-kyb.service.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
@@ -202,6 +203,7 @@ export class ComplianceService {
     const account = accountId
       ? await accountService.requireActiveAccount(accountId)
       : await accountService.ensurePersonalAccount(userId, user.integratorId);
+    await businessStandingService.requireBusinessMovement(account.id);
     const existing = await namedAccountsRepo.findByAccountId(account.id);
     if (existing?.status === NamedAccountStatus.Active) {
       await this.transitionAfterNamedAccountActive(userId);

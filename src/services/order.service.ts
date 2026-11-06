@@ -14,6 +14,7 @@ import { requireToken } from '../lib/tokens.js';
 import { sessionStateMachine } from './session-state-machine.service.js';
 import { webhookDispatcherService } from './webhook-dispatcher.service.js';
 import { accountService } from './account.service.js';
+import { businessStandingService } from './business-standing.service.js';
 import { auditService } from './audit.service.js';
 import { bankLinkService } from './bank-link.service.js';
 import { ledgerService } from './ledger.service.js';
@@ -90,6 +91,7 @@ export class OrderService {
       throw new OrderError('session_not_found', 'Session not found', 404);
     }
     await accountService.requireActiveAccount(session.accountId);
+    await businessStandingService.requireBusinessMovement(session.accountId);
 
     if (session.direction !== SessionDirection.OnRamp) {
       throw new OrderError('invalid_direction', 'Pending on-ramp orders require an on-ramp session', 422);
@@ -213,6 +215,7 @@ export class OrderService {
       throw new OrderError('session_not_found', 'Session not found', 404);
     }
     await accountService.requireActiveAccount(session.accountId);
+    await businessStandingService.requireBusinessMovement(session.accountId);
 
     const quote = await quotesRepo.findById(input.quoteId);
     if (!quote || quote.sessionId !== input.sessionId) {

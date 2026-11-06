@@ -69,6 +69,7 @@ import {
 } from '../types/index.js';
 import { resolveMovementAddresses } from '../domain/settlement.js';
 import { accountService } from './account.service.js';
+import { businessStandingService } from './business-standing.service.js';
 import { accountCapabilityService } from './account-capability.service.js';
 import { aveniaKycService } from './avenia-kyc.service.js';
 import { OnmetaKycError, onmetaKycService } from './onmeta-kyc.service.js';
@@ -586,6 +587,7 @@ export class RailService {
     bankDetails?: OnmetaBankDetails;
     upi?: OnmetaUpiDetails;
   }): Promise<RailOrderView> {
+    await businessStandingService.requireBusinessMovement(input.accountId);
     const quote = await railQuotesRepo.findById(input.quoteId);
     if (!quote || quote.accountId !== input.accountId) {
       throw new RailError('quote_not_found', 'Rail quote was not found', 404);
