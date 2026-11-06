@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import { redactInvitationUrl } from '../lib/invitation-log.js';
+
 declare module 'fastify' {
   interface FastifyRequest {
     requestStartMs?: number;
@@ -34,7 +36,7 @@ export function registerRequestContext(app: FastifyInstance): void {
     const durationMs = Date.now() - (request.requestStartMs ?? Date.now());
     const payload = {
       method: request.method,
-      url: request.url.split('?')[0],
+      url: redactInvitationUrl(request.url.split('?')[0] ?? request.url),
       statusCode: reply.statusCode,
       duration_ms: durationMs,
     };

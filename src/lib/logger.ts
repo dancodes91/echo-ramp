@@ -7,6 +7,7 @@
 import pino, { type LoggerOptions } from 'pino';
 
 import { config } from '../config/index.js';
+import { redactInvitationUrl } from './invitation-log.js';
 
 /** Paths pino should replace before writing a line. */
 export const PINO_REDACT_PATHS = [
@@ -47,6 +48,10 @@ export const PINO_REDACT_PATHS = [
   '*.kyc',
   '*.rawSnapshot',
   '*.raw_snapshot',
+  '*.invitation_token',
+  '*.invitationToken',
+  '*.tokenHash',
+  '*.token_hash',
 ] as const;
 
 export const pinoRedact: LoggerOptions['redact'] = {
@@ -57,6 +62,26 @@ export const pinoRedact: LoggerOptions['redact'] = {
 export const loggerOptions: LoggerOptions = {
   level: config.LOG_LEVEL,
   redact: pinoRedact,
+  serializers: {
+    req(request) {
+      const incoming = request as {
+        method?: string;
+        url?: string;
+        headers?: { 'accept-version'?: string };
+        host?: string;
+        ip?: string;
+        socket?: { remotePort?: number };
+      };
+      return {
+        method: incoming.method,
+        url: redactInvitationUrl(incoming.url ?? ''),
+        version: incoming.headers?.['accept-version'],
+        host: incoming.host,
+        remoteAddress: incoming.ip,
+        remotePort: incoming.socket?.remotePort,
+      };
+    },
+  },
 };
 
 export const logger = pino(loggerOptions);

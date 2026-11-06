@@ -1780,6 +1780,74 @@ export function declineWorkspaceInvitation(token: string, invitationToken: strin
   );
 }
 
+export type InvitationPreview =
+  | { state: 'pending'; purpose: 'counterparty' | 'member'; expires_at: string; inviting_business_name: string }
+  | { state: 'accepted' | 'expired' | 'revoked' | 'declined' };
+
+export interface WorkspaceInvitationSummary {
+  id: string;
+  purpose: 'counterparty' | 'member';
+  email: string | null;
+  target_account_id: string | null;
+  state: 'pending' | 'accepted' | 'expired' | 'revoked' | 'declined';
+  expires_at: string;
+}
+
+export interface WorkspaceDetail {
+  id: string;
+  status: string;
+  your_role: 'admin' | 'member';
+  initiator: { account_id: string; display_name: string };
+  counterparty: { account_id: string; display_name: string } | null;
+  members: { user_id: string; role: 'admin' | 'member'; account_id: string | null; represents_business: boolean }[];
+  invitations?: WorkspaceInvitationSummary[];
+}
+
+export interface WorkspaceConversationMessage {
+  id: string;
+  body: string;
+  author_user_id: string;
+  created_at: string;
+}
+
+export function previewWorkspaceInvitation(token: string, invitationToken: string) {
+  return clientApi<InvitationPreview>(
+    token,
+    `/v1/client/workspaces/invitations/${encodeURIComponent(invitationToken)}`,
+  );
+}
+
+export function readWorkspace(token: string, workspaceId: string) {
+  return clientApi<{ workspace: WorkspaceDetail }>(token, `/v1/client/workspaces/${workspaceId}`);
+}
+
+export function listWorkspaceMessages(token: string, workspaceId: string) {
+  return clientApi<{ messages: WorkspaceConversationMessage[] }>(token, `/v1/client/workspaces/${workspaceId}/messages`);
+}
+
+export function postWorkspaceMessage(token: string, workspaceId: string, body: string) {
+  return clientApi<{ posted: boolean }>(token, `/v1/client/workspaces/${workspaceId}/messages`, {
+    method: 'POST',
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function renewWorkspaceInvitation(token: string, workspaceId: string, invitationId: string) {
+  return clientApi<{ invitation_token: string; invitation_id: string; email_sent: false }>(
+    token,
+    `/v1/client/workspaces/${workspaceId}/invitations/${invitationId}/renew`,
+    { method: 'POST', body: JSON.stringify({}) },
+  );
+}
+
+export function associateWorkspaceBusiness(token: string, workspaceId: string, accountId: string) {
+  return clientApi<{ associated: boolean; counterparty_account_id: string | null }>(
+    token,
+    `/v1/client/workspaces/${workspaceId}/association`,
+    { method: 'POST', body: JSON.stringify({ account_id: accountId }) },
+  );
+}
+
 export function listWorkspaceTrades(token: string, workspaceId: string) {
   return clientApi<{ trades: ServerTradeSummary[] }>(token, `/v1/client/workspaces/${workspaceId}/trades`);
 }

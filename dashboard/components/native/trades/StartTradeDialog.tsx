@@ -208,12 +208,12 @@ export function StartTradeDialog({
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Start a trade</DialogTitle>
+      <DialogTitle>Create a demo trade</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography color="text.secondary">
-            Both sides sign the terms before anyone records a payment. The milestones, the reviewer, and the dates stay
-            fixed after that. Nothing is paid from this screen.
+            This demonstration stays in this browser. It is not a shared workspace trade and it is not funded escrow.
+            Nothing is paid from this screen.
           </Typography>
           <ToggleButtonGroup
             exclusive

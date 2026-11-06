@@ -2,7 +2,8 @@
 
 import BusinessIcon from '@mui/icons-material/Business';
 import PersonIcon from '@mui/icons-material/Person';
-import { Box, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
+import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
+import Link from 'next/link';
 
 import { Callout } from '@/components/native/Callout';
 import { PageHeader } from '@/components/native/PageHeader';
@@ -16,31 +17,62 @@ const ROLE_COPY: Record<string, string> = {
 };
 
 export default function AccessPage() {
-  const { accounts, activeAccount, switchAccount } = usePlatform();
+  const { accounts, activeAccount, capabilities, switchAccount } = usePlatform();
+  const identityApproved = capabilities?.eligibility.personal_identity_capture.status === 'approved';
 
   return (
     <Stack spacing={3}>
-      <PageHeader title="Business" subtitle="Choose the account you are viewing." />
+      <PageHeader
+        title="Business"
+        subtitle="Choose the account you are viewing, or start a business application."
+        actions={
+          <Button
+            component={Link}
+            href={identityApproved ? '/platform/business/apply' : '/platform/you'}
+            variant="contained"
+          >
+            Create business
+          </Button>
+        }
+      />
 
-      <Callout tone="info" title="Accounts">
-        The selected account is the one this walkthrough uses. Invitations are not part of this screen.
-      </Callout>
+      {identityApproved ? (
+        <Callout tone="info" title="Business accounts">
+          Personal identity is verified. Create a business, then complete business verification. An approved business can be selected here.
+        </Callout>
+      ) : (
+        <Callout
+          tone="warning"
+          title="Person verification is required"
+          action={
+            <Button component={Link} href="/platform/you" variant="outlined">
+              Continue verification
+            </Button>
+          }
+        >
+          Complete personal identity verification before applying for a business account.
+        </Callout>
+      )}
 
       {accounts.map((account) => {
         const active = account.account_id === activeAccount?.account_id;
         const business = account.type.toLowerCase() === 'business';
         const pending = account.status !== 'active';
+        const pendingBusiness = business && pending;
         const roleHelp = ROLE_COPY[account.role.toLowerCase()] ?? 'Account access role.';
         return (
           <Card
             key={account.account_id}
             onClick={() => {
+              if (pendingBusiness) {
+                return;
+              }
               if (!active) {
                 void switchAccount(account.account_id);
               }
             }}
             sx={{
-              cursor: active ? 'default' : 'pointer',
+              cursor: pendingBusiness || active ? 'default' : 'pointer',
               outline: active ? '1px solid' : 'none',
               outlineColor: 'primary.main',
             }}
@@ -61,10 +93,20 @@ export default function AccessPage() {
                 </Stack>
                 <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap justifyContent="flex-end">
                   <Chip size="small" label={account.role} />
-                  {pending ? <Chip size="small" color="warning" label="Locked" /> : null}
+                  {pending ? <Chip size="small" color="warning" label="Pending" /> : null}
                   {active ? <Chip size="small" color="primary" label="Selected" /> : null}
                 </Stack>
               </Stack>
+              {pendingBusiness ? (
+                <Button
+                  component={Link}
+                  href={`/platform/business/${account.account_id}`}
+                  variant="outlined"
+                  sx={{ mt: 1.5 }}
+                >
+                  Continue application
+                </Button>
+              ) : null}
             </CardContent>
           </Card>
         );

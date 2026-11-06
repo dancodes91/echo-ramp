@@ -5,6 +5,7 @@ import {
   hashInvitationToken,
   newInvitationToken,
   workspacesRepo,
+  type InvitationRecord,
   type ParticipantRecord,
   type TradeRecord,
   type WorkspaceRecord,
@@ -27,6 +28,7 @@ import { RAMP_PENDING_MESSAGES } from '../domain/trade-ramp.js';
 import { tradeEscrowRepo } from '../db/repositories/trade-escrow.repo.js';
 import { AccountAccessRole, AccountType } from '../types/index.js';
 import { accountService } from './account.service.js';
+import { assertInvitationRecipient } from './invitation-recipient.js';
 import { tradeRampService } from './trade-ramp.service.js';
 
 const INVITE_DAYS = 14;
@@ -105,6 +107,26 @@ export type SharedTradeResponse = {
 
 function inviteExpiry(): Date {
   return new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
+}
+
+export function invitationState(invitation: InvitationRecord): 'pending' | 'accepted' | 'expired' | 'revoked' | 'declined' {
+  if (invitation.status === 'accepted') return 'accepted';
+  if (invitation.status === 'revoked') return 'revoked';
+  if (invitation.status === 'declined') return 'declined';
+  const expiresAt = invitation.expiresAt instanceof Date ? invitation.expiresAt : new Date(invitation.expiresAt);
+  if (expiresAt.getTime() < Date.now()) return 'expired';
+  return 'pending';
+}
+
+function invitationSummary(invitation: InvitationRecord) {
+  return {
+    id: invitation.id,
+    purpose: invitation.purpose,
+    email: invitation.email,
+    target_account_id: invitation.targetAccountId,
+    state: invitationState(invitation),
+    expires_at: (invitation.expiresAt instanceof Date ? invitation.expiresAt : new Date(invitation.expiresAt)).toISOString(),
+  };
 }
 
 async function callerAccountIds(userId: string): Promise<string[]> {
@@ -200,11 +222,25 @@ export const workspaceService = {
 
   async acceptInvitation(input: { userId: string; integratorId: string; token: string; accountId: string | null }) {
     const invitation = await workspacesRepo.findInvitationByHash(hashInvitationToken(input.token));
-    if (!invitation || invitation.status !== 'pending' || invitation.expiresAt.getTime() < Date.now()) {
+    if (!invitation || invitationState(invitation) !== 'pending') {
       throw new AppError('invitation_unavailable', 'That invitation is no longer open', 400);
     }
     if (invitation.targetAccountId) {
-      await accountService.requireAccess(input.userId, invitation.targetAccountId, AccountAccessRole.Viewer);
+      await accountService.requireAccess(input.userId, invitation.targetAccountId, AccountAccessRole.Admin);
+    }
+    if (invitation.email) {
+      await assertInvitationRecipient(input.userId, invitation.email);
+    }
+    let memberAccountId = invitation.targetAccountId;
+    if (invitation.purpose === 'counterparty') {
+      if (!input.accountId) {
+        throw new AppError('business_account_required', 'Choose a business you administer before accepting this invitation', 400);
+      }
+      await requireBusiness(input.userId, input.accountId, input.integratorId);
+      if (invitation.targetAccountId && invitation.targetAccountId !== input.accountId) {
+        throw new AppError('business_account_required', 'Accept this invitation with the invited business', 403);
+      }
+      memberAccountId = input.accountId;
     }
     const workspace = await workspacesRepo.findWorkspace(invitation.workspaceId);
     if (!workspace || workspace.integratorId !== input.integratorId) {
@@ -213,17 +249,114 @@ export const workspaceService = {
     await workspacesRepo.insertMember({
       workspaceId: workspace.id,
       userId: input.userId,
-      accountId: invitation.targetAccountId,
+      accountId: memberAccountId,
       role: 'member',
     });
-    const counterpartyAccountId = workspace.counterpartyAccountId || invitation.purpose !== 'counterparty'
-      ? null
-      : invitation.targetAccountId;
+    const counterpartyAccountId = invitation.purpose === 'counterparty' && !workspace.counterpartyAccountId
+      ? invitation.targetAccountId
+      : null;
     await workspacesRepo.setInvitationStatus(invitation.id, 'accepted', input.userId);
     if (workspace.status === 'pending' || workspace.status === 'active') {
       await workspacesRepo.setWorkspaceStatus(workspace.id, 'active', counterpartyAccountId);
     }
     return workspacesRepo.findWorkspace(workspace.id);
+  },
+
+  async previewInvitation(token: string) {
+    const invitation = await workspacesRepo.findInvitationByHash(hashInvitationToken(token));
+    if (!invitation) {
+      throw new AppError('invitation_unavailable', 'That invitation is no longer open', 400);
+    }
+    const state = invitationState(invitation);
+    if (state !== 'pending') {
+      return { state };
+    }
+    const workspace = await workspacesRepo.findWorkspace(invitation.workspaceId);
+    const initiator = workspace ? await accountsRepo.findById(workspace.initiatorAccountId) : null;
+    return {
+      state: 'pending' as const,
+      purpose: invitation.purpose,
+      expires_at: (invitation.expiresAt instanceof Date ? invitation.expiresAt : new Date(invitation.expiresAt)).toISOString(),
+      inviting_business_name: initiator?.displayName ?? 'A business',
+    };
+  },
+
+  async renewInvitation(input: { userId: string; workspaceId: string; invitationId: string }) {
+    const member = await this.requireMember(input.userId, input.workspaceId);
+    if (member.role !== 'admin') {
+      throw new AppError('workspace_access_denied', 'An admin sends the invitation', 403);
+    }
+    const invitation = await workspacesRepo.findInvitationById(input.workspaceId, input.invitationId);
+    if (!invitation) {
+      throw new AppError('invitation_unavailable', 'That invitation is no longer open', 400);
+    }
+    const state = invitationState(invitation);
+    if (state !== 'expired' && state !== 'revoked') {
+      throw new AppError('invitation_unavailable', 'Only an expired or withdrawn invitation can be replaced', 400);
+    }
+    const issued = newInvitationToken();
+    const created = await workspacesRepo.insertInvitation({
+      workspaceId: invitation.workspaceId,
+      email: invitation.email,
+      targetAccountId: invitation.targetAccountId,
+      tokenHash: issued.hash,
+      expiresAt: inviteExpiry(),
+      purpose: invitation.purpose,
+    });
+    return { invitationId: created.id, invitationToken: issued.token, emailSent: false as const };
+  },
+
+  async readWorkspace(userId: string, workspaceId: string) {
+    const member = await this.requireVisibleMember(userId, workspaceId);
+    const workspace = await workspacesRepo.findWorkspace(workspaceId);
+    if (!workspace) {
+      throw new AppError('workspace_not_found', 'Workspace not found', 404);
+    }
+    const [initiator, counterparty, members] = await Promise.all([
+      accountsRepo.findById(workspace.initiatorAccountId),
+      workspace.counterpartyAccountId ? accountsRepo.findById(workspace.counterpartyAccountId) : Promise.resolve(null),
+      workspacesRepo.listMembers(workspaceId),
+    ]);
+    const businessIds = new Set([workspace.initiatorAccountId, workspace.counterpartyAccountId].filter((id): id is string => Boolean(id)));
+    const view = {
+      id: workspace.id,
+      status: workspace.status,
+      your_role: member.role,
+      initiator: { account_id: workspace.initiatorAccountId, display_name: initiator?.displayName ?? 'Business' },
+      counterparty: workspace.counterpartyAccountId
+        ? { account_id: workspace.counterpartyAccountId, display_name: counterparty?.displayName ?? 'Business' }
+        : null,
+      members: members.map((person) => ({
+        user_id: person.userId,
+        role: person.role,
+        account_id: person.accountId,
+        represents_business: person.accountId != null && businessIds.has(person.accountId),
+      })),
+    };
+    if (member.role !== 'admin') {
+      return view;
+    }
+    const invitations = await workspacesRepo.listInvitations(workspaceId);
+    return { ...view, invitations: invitations.map(invitationSummary) };
+  },
+
+  async listWorkspaceMessages(userId: string, workspaceId: string) {
+    await this.requireVisibleMember(userId, workspaceId);
+    const messages = await workspacesRepo.listWorkspaceMessages(workspaceId);
+    return messages.map((message) => ({
+      id: message.id,
+      body: message.body,
+      author_user_id: message.authorUserId,
+      created_at: message.createdAt,
+    }));
+  },
+
+  async requireVisibleMember(userId: string, workspaceId: string) {
+    const member = await workspacesRepo.findMember(workspaceId, userId);
+    if (!member) {
+      throw new AppError('workspace_not_found', 'Workspace not found', 404);
+    }
+    return member;
   },
 
   async declineInvitation(input: { userId: string; token: string }) {

@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 
 import { AppError, type ProblemDetails } from '../errors/app.error.js';
 import { ValidationError } from '../errors/validation.error.js';
+import { redactInvitationUrl } from '../lib/invitation-log.js';
 
 export type { ProblemDetails };
 
@@ -30,7 +31,8 @@ export function sendProblem(
 }
 
 function instanceFromRequest(request: FastifyRequest): string {
-  return request.url.split('?')[0] ?? request.url;
+  const path = request.url.split('?')[0] ?? request.url;
+  return redactInvitationUrl(path);
 }
 
 export function registerErrorHandler(app: FastifyInstance): void {

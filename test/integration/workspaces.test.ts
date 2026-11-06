@@ -6,6 +6,9 @@ import { buildApp } from '../../src/app.js';
 import { closePool, getPool } from '../../src/db/client.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
+import { setInvitationEmailReaderForTests } from '../../src/services/invitation-recipient.js';
+
+const verifiedEmails = new Map<string, string[]>();
 
 let app: FastifyInstance;
 
@@ -95,9 +98,12 @@ beforeAll(async () => {
 beforeEach(async () => {
   await resetDatabase();
   await seedDevIntegrator();
+  verifiedEmails.clear();
+  setInvitationEmailReaderForTests(async (userId) => verifiedEmails.get(userId) ?? []);
 });
 
 afterAll(async () => {
+  setInvitationEmailReaderForTests(null);
   if (app) await app.close();
   await closePool();
 });
@@ -155,6 +161,7 @@ describe('shared counterparty workspaces', () => {
     expect(guestInvite.statusCode).toBe(200);
     expect(guestInvite.json().email_sent).toBe(false);
     const guestToken = guestInvite.json().invitation_token as string;
+    verifiedEmails.set(messageGuest.userId, ['lena@example.com']);
     const guestJoined = await app.inject({
       method: 'POST',
       url: `/v1/client/workspaces/invitations/${guestToken}/accept`,
@@ -191,6 +198,7 @@ describe('shared counterparty workspaces', () => {
       payload: { counterparty_email: 'ama@example.com' },
     });
     const attachToken = attachInvite.json().invitation_token as string;
+    verifiedEmails.set(attachGuest.userId, ['ama@example.com']);
     await app.inject({
       method: 'POST',
       url: `/v1/client/workspaces/invitations/${attachToken}/accept`,

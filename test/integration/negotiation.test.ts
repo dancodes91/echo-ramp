@@ -9,7 +9,10 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { safesRepo } from '../../src/db/repositories/safes.repo.js';
 import { DEV_INTEGRATOR, seedDevIntegrator } from '../../src/db/seed.js';
 import { requireToken } from '../../src/lib/tokens.js';
+import { setInvitationEmailReaderForTests } from '../../src/services/invitation-recipient.js';
 import { tradeSettlementService } from '../../src/services/trade-settlement.service.js';
+
+const verifiedEmails = new Map<string, string[]>();
 
 let app: FastifyInstance;
 
@@ -105,9 +108,12 @@ beforeAll(async () => {
 beforeEach(async () => {
   await resetDatabase();
   await seedDevIntegrator();
+  verifiedEmails.clear();
+  setInvitationEmailReaderForTests(async (userId) => verifiedEmails.get(userId) ?? []);
 });
 
 afterAll(async () => {
+  setInvitationEmailReaderForTests(null);
   if (app) await app.close();
   await closePool();
 });
@@ -200,6 +206,7 @@ describe('trade negotiation between two businesses', () => {
       headers: auth(northgate.token),
       payload: { counterparty_email: 'outsider@example.com' },
     });
+    verifiedEmails.set(outsider.userId, ['outsider@example.com']);
     const memberJoined = await app.inject({
       method: 'POST',
       url: `/v1/client/workspaces/invitations/${memberInvite.json().invitation_token}/accept`,
@@ -349,6 +356,7 @@ describe('trade negotiation between two businesses', () => {
     });
     const emailToken = emailed.json().invitation_token as string;
     const emailWorkspace = emailed.json().workspace.id as string;
+    verifiedEmails.set(external.userId, ['external@example.com']);
     expect((await app.inject({
       method: 'POST',
       url: `/v1/client/workspaces/invitations/${emailToken}/accept`,
@@ -1225,5 +1233,285 @@ describe('trade negotiation between two businesses', () => {
       [tradeId],
     );
     expect(balance.rows[0]?.confirmed.split('.')[0]).toBe('100000');
+  });
+
+  it('checks invitation recipients, hides trades from mere members, and keeps previews anonymous', async () => {
+    const northgate = await sessionFor('northgate_owner');
+    const harbour = await sessionFor('harbour_owner');
+    const viewer = await sessionFor('harbour_viewer');
+    const guest = await sessionFor('workspace_guest');
+    const stranger = await sessionFor('workspace_stranger');
+    const northgateId = await businessFor(northgate.userId, 'Northgate Foods Ltd');
+    const harbourId = await businessFor(harbour.userId, 'Harbour Export Co.');
+    await app.inject({
+      method: 'POST',
+      url: `/v1/server/accounts/${harbourId}/access`,
+      headers: { 'x-api-key': DEV_INTEGRATOR.apiKey, 'content-type': 'application/json' },
+      payload: { user_id: viewer.userId, role: 'viewer' },
+    });
+
+    const opened = await app.inject({
+      method: 'POST',
+      url: '/v1/client/workspaces',
+      headers: auth(northgate.token),
+      payload: { account_id: northgateId, counterparty_account_id: harbourId },
+    });
+    expect(opened.statusCode).toBe(200);
+    const workspaceId = opened.json().workspace.id as string;
+    const harbourToken = opened.json().invitation_token as string;
+    const preview = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/invitations/${harbourToken}`,
+      headers: auth(harbour.token),
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json()).toMatchObject({
+      state: 'pending',
+      purpose: 'counterparty',
+      inviting_business_name: 'Northgate Foods Ltd',
+    });
+    expect(JSON.stringify(preview.json())).not.toContain(harbourToken);
+    const stillPending = await getPool().query<{ status: string }>(
+      'SELECT status FROM workspace_invitations WHERE id = $1',
+      [opened.json().invitation_id],
+    );
+    expect(stillPending.rows[0]?.status).toBe('pending');
+
+    const viewerAccept = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${harbourToken}/accept`,
+      headers: auth(viewer.token),
+      payload: { account_id: harbourId },
+    });
+    expect(viewerAccept.statusCode).toBe(403);
+    expect(viewerAccept.json().instance ?? '').not.toContain(harbourToken);
+    expect((await getPool().query<{ status: string }>(
+      'SELECT status FROM workspace_invitations WHERE id = $1',
+      [opened.json().invitation_id],
+    )).rows[0]?.status).toBe('pending');
+
+    const accepted = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${harbourToken}/accept`,
+      headers: auth(harbour.token),
+      payload: { account_id: harbourId },
+    });
+    expect(accepted.statusCode).toBe(200);
+    const used = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/invitations/${harbourToken}`,
+      headers: auth(stranger.token),
+    });
+    expect(used.statusCode).toBe(200);
+    expect(used.json()).toEqual({ state: 'accepted' });
+    expect(JSON.stringify(used.json())).not.toContain(harbour.userId);
+    expect(JSON.stringify(used.json())).not.toMatch(/email|account/i);
+
+    const trade = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${workspaceId}/trades`,
+      headers: auth(northgate.token),
+      payload: {
+        role: 'importer',
+        goods: 'Hidden cocoa',
+        usd_cents: '250000',
+        reference: 'RH-SECRET-991',
+        reviewer_name: 'Mara Okonkwo',
+        milestones: [{ title: 'Secret milestone', usd_cents: '250000', evidence_kind: 'acceptance' }],
+      },
+    });
+    expect(trade.statusCode).toBe(200);
+    const tradeId = trade.json().trade_id as string;
+    await app.inject({
+      method: 'POST',
+      url: `/v1/client/trades/${tradeId}/messages`,
+      headers: auth(northgate.token),
+      payload: { body: 'Trade thread only' },
+    });
+
+    const guestInvite = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${workspaceId}/invitations`,
+      headers: auth(northgate.token),
+      payload: { counterparty_email: 'guest@example.com' },
+    });
+    const guestToken = guestInvite.json().invitation_token as string;
+    verifiedEmails.set(guest.userId, ['other@example.com']);
+    const mismatched = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${guestToken}/accept`,
+      headers: auth(guest.token),
+      payload: {},
+    });
+    expect(mismatched.statusCode).toBe(403);
+    expect(mismatched.json().error_code).toBe('invitation_recipient_unverified');
+    verifiedEmails.set(guest.userId, []);
+    const unverified = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${guestToken}/accept`,
+      headers: auth(guest.token),
+      payload: {},
+    });
+    expect(unverified.statusCode).toBe(403);
+    setInvitationEmailReaderForTests(async () => {
+      throw new Error('privy unavailable');
+    });
+    const lookupFailed = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${guestToken}/accept`,
+      headers: auth(guest.token),
+      payload: {},
+    });
+    expect(lookupFailed.statusCode).toBe(403);
+    expect(lookupFailed.json().instance ?? '').not.toContain(guestToken);
+    setInvitationEmailReaderForTests(async (userId) => verifiedEmails.get(userId) ?? []);
+    verifiedEmails.set(stranger.userId, ['guest@example.com']);
+    const wrongPerson = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${guestToken}/accept`,
+      headers: auth(guest.token),
+      payload: {},
+    });
+    expect(wrongPerson.statusCode).toBe(403);
+    const membersBefore = await getPool().query<{ count: string }>(
+      'SELECT COUNT(*)::text AS count FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [workspaceId, guest.userId],
+    );
+    expect(membersBefore.rows[0]?.count).toBe('0');
+    verifiedEmails.set(guest.userId, ['guest@example.com']);
+    const guestJoined = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/invitations/${guestToken}/accept`,
+      headers: auth(guest.token),
+      payload: {},
+    });
+    expect(guestJoined.statusCode).toBe(200);
+
+    const hiddenTrades = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/${workspaceId}/trades`,
+      headers: auth(guest.token),
+    });
+    expect(hiddenTrades.statusCode).toBe(200);
+    expect(JSON.stringify(hiddenTrades.json())).not.toContain('RH-SECRET-991');
+    expect(JSON.stringify(hiddenTrades.json())).not.toContain('Hidden cocoa');
+    expect(JSON.stringify(hiddenTrades.json())).not.toContain('Secret milestone');
+    expect(JSON.stringify(hiddenTrades.json())).not.toContain('250000');
+    const hiddenTrade = await app.inject({
+      method: 'GET',
+      url: `/v1/client/trades/${tradeId}`,
+      headers: auth(guest.token),
+    });
+    expect(hiddenTrade.statusCode).toBe(404);
+    const visibleTrades = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/${workspaceId}/trades`,
+      headers: auth(northgate.token),
+    });
+    expect(JSON.stringify(visibleTrades.json())).toContain('RH-SECRET-991');
+
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/${workspaceId}`,
+      headers: auth(northgate.token),
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().workspace.initiator.display_name).toBe('Northgate Foods Ltd');
+    expect(detail.json().workspace.counterparty.display_name).toBe('Harbour Export Co.');
+    expect(detail.json().workspace.members.length).toBeGreaterThan(1);
+    expect(JSON.stringify(detail.json())).not.toContain(guestToken);
+    const strangerDetail = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/${workspaceId}`,
+      headers: auth(stranger.token),
+    });
+    expect(strangerDetail.statusCode).toBe(404);
+
+    await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${workspaceId}/messages`,
+      headers: auth(guest.token),
+      payload: { body: 'Workspace conversation only' },
+    });
+    const conversation = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/${workspaceId}/messages`,
+      headers: auth(northgate.token),
+    });
+    expect(conversation.statusCode).toBe(200);
+    expect(JSON.stringify(conversation.json())).toContain('Workspace conversation only');
+    expect(JSON.stringify(conversation.json())).not.toContain('Trade thread only');
+    expect(JSON.stringify(conversation.json())).not.toContain(guestToken);
+    const strangerMessages = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/${workspaceId}/messages`,
+      headers: auth(stranger.token),
+    });
+    expect(strangerMessages.statusCode).toBe(404);
+
+    const emailed = await app.inject({
+      method: 'POST',
+      url: '/v1/client/workspaces',
+      headers: auth(northgate.token),
+      payload: { account_id: northgateId, counterparty_email: 'renew@example.com' },
+    });
+    const oldToken = emailed.json().invitation_token as string;
+    await getPool().query(`UPDATE workspace_invitations SET expires_at = NOW() - INTERVAL '1 day' WHERE id = $1`, [
+      emailed.json().invitation_id,
+    ]);
+    const expiredPreview = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/invitations/${oldToken}`,
+      headers: auth(northgate.token),
+    });
+    expect(expiredPreview.json()).toEqual({ state: 'expired' });
+    const beforeRenew = await getPool().query<{ count: string }>('SELECT COUNT(*)::text AS count FROM counterparty_workspaces');
+    const renewed = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${emailed.json().workspace.id}/invitations/${emailed.json().invitation_id}/renew`,
+      headers: auth(northgate.token),
+      payload: {},
+    });
+    expect(renewed.statusCode).toBe(200);
+    expect(renewed.json().invitation_token).not.toBe(oldToken);
+    expect(JSON.stringify(renewed.json())).not.toContain(oldToken);
+    const after = await getPool().query<{ count: string }>('SELECT COUNT(*)::text AS count FROM counterparty_workspaces');
+    expect(after.rows[0]?.count).toBe(beforeRenew.rows[0]?.count);
+    const renewedDetail = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/${emailed.json().workspace.id}`,
+      headers: auth(northgate.token),
+    });
+    const invitations = renewedDetail.json().workspace.invitations as { purpose: string; email: string | null; state: string }[];
+    expect(invitations).toEqual(expect.arrayContaining([
+      expect.objectContaining({ purpose: 'counterparty', email: 'renew@example.com', state: 'expired' }),
+      expect.objectContaining({ purpose: 'counterparty', email: 'renew@example.com', state: 'pending' }),
+    ]));
+    const freshPreview = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/invitations/${renewed.json().invitation_token}`,
+      headers: auth(northgate.token),
+    });
+    expect(freshPreview.json().purpose).toBe('counterparty');
+    expect(freshPreview.json().state).toBe('pending');
+
+    const revocable = await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${workspaceId}/invitations`,
+      headers: auth(northgate.token),
+      payload: { counterparty_email: 'revoke-preview@example.com' },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/v1/client/workspaces/${workspaceId}/invitations/${revocable.json().invitation_id}/revoke`,
+      headers: auth(northgate.token),
+      payload: {},
+    });
+    const revokedPreview = await app.inject({
+      method: 'GET',
+      url: `/v1/client/workspaces/invitations/${revocable.json().invitation_token}`,
+      headers: auth(northgate.token),
+    });
+    expect(revokedPreview.json()).toEqual({ state: 'revoked' });
   });
 });

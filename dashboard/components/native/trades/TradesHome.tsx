@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Button, Stack } from '@mui/material';
+import { Alert, Button, Stack, Typography } from '@mui/material';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
@@ -26,12 +26,7 @@ export function TradesHome() {
     <Stack spacing={3}>
       <PageHeader
         title="Trades"
-        subtitle="Demonstration trades stay in this browser. Shared workspaces are stored for the signed-in businesses."
-        actions={
-          <Button variant="contained" onClick={() => setOpen(true)}>
-            Start a trade
-          </Button>
-        }
+        subtitle="Shared workspaces are stored for the signed-in businesses. Demonstration trades stay in this browser and are not funded escrow."
       />
       {store.error ? (
         <Alert severity="error" onClose={store.clearError}>
@@ -39,6 +34,29 @@ export function TradesHome() {
         </Alert>
       ) : null}
       <WorkspacePanel />
+      <Stack spacing={1.5}>
+        <Typography sx={{ fontWeight: 700 }}>Demonstration</Typography>
+        <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
+          These records stay in this browser. They are not shared workspace trades and they are not funded escrow.
+        </Typography>
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+          <Button
+            variant="outlined"
+            onClick={() => {
+              void store.openSample().then((id) => {
+                if (id) {
+                  router.push(`/platform/trades/${id}`);
+                }
+              });
+            }}
+          >
+            View demo trade
+          </Button>
+          <Button variant="outlined" onClick={() => setOpen(true)}>
+            Create demo trade
+          </Button>
+        </Stack>
+      </Stack>
       <TradeList
         trades={trades}
         onStart={() => setOpen(true)}

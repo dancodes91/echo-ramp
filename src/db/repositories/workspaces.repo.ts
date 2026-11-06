@@ -218,6 +218,29 @@ export const workspacesRepo = {
     );
   },
 
+  async listMembers(workspaceId: string): Promise<WorkspaceMemberRecord[]> {
+    const result = await query(
+      `SELECT * FROM workspace_members WHERE workspace_id = $1 AND status = 'active' ORDER BY created_at ASC`,
+      [workspaceId],
+    );
+    return result.rows.map((row) => ({
+      id: String(row.id),
+      workspaceId: String(row.workspace_id),
+      userId: String(row.user_id),
+      accountId: row.account_id ? String(row.account_id) : null,
+      role: row.role as WorkspaceRole,
+      status: String(row.status),
+    }));
+  },
+
+  async listInvitations(workspaceId: string): Promise<InvitationRecord[]> {
+    const result = await query(
+      `SELECT * FROM workspace_invitations WHERE workspace_id = $1 ORDER BY created_at DESC`,
+      [workspaceId],
+    );
+    return result.rows.map((row) => mapInvitation(row));
+  },
+
   async findMember(workspaceId: string, userId: string): Promise<WorkspaceMemberRecord | null> {
     const result = await query(
       `SELECT * FROM workspace_members WHERE workspace_id = $1 AND user_id = $2 AND status = 'active'`,
@@ -292,15 +315,18 @@ export const workspacesRepo = {
     );
   },
 
-  async listWorkspaceMessages(workspaceId: string): Promise<{ id: string; body: string; authorUserId: string }[]> {
+  async listWorkspaceMessages(
+    workspaceId: string,
+  ): Promise<{ id: string; body: string; authorUserId: string; createdAt: string }[]> {
     const result = await query(
-      `SELECT id, body, author_user_id FROM workspace_messages WHERE workspace_id = $1 ORDER BY created_at ASC`,
+      `SELECT id, body, author_user_id, created_at FROM workspace_messages WHERE workspace_id = $1 ORDER BY created_at ASC`,
       [workspaceId],
     );
     return result.rows.map((row) => ({
       id: String(row.id),
       body: String(row.body),
       authorUserId: String(row.author_user_id),
+      createdAt: new Date(String(row.created_at)).toISOString(),
     }));
   },
 

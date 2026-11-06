@@ -70,6 +70,12 @@ export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInst
     };
   });
 
+  app.get('/workspaces/invitations/:token', async (request) => {
+    principal(request);
+    const params = parseParams(invitationTokenParamsSchema, request.params);
+    return workspaceService.previewInvitation(params.token);
+  });
+
   app.post('/workspaces/invitations/:token/accept', async (request) => {
     const actor = principal(request);
     const params = parseParams(invitationTokenParamsSchema, request.params);
@@ -102,6 +108,21 @@ export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInst
     return { invitation_token: invited.invitationToken, invitation_id: invited.invitationId, email_sent: invited.emailSent };
   });
 
+  app.post('/workspaces/:workspaceId/invitations/:invitationId/renew', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(invitationIdParamsSchema, request.params);
+    const renewed = await workspaceService.renewInvitation({
+      userId: actor.userId,
+      workspaceId: params.workspaceId,
+      invitationId: params.invitationId,
+    });
+    return {
+      invitation_token: renewed.invitationToken,
+      invitation_id: renewed.invitationId,
+      email_sent: renewed.emailSent,
+    };
+  });
+
   app.post('/workspaces/:workspaceId/invitations/:invitationId/revoke', async (request) => {
     const actor = principal(request);
     const params = parseParams(invitationIdParamsSchema, request.params);
@@ -122,6 +143,18 @@ export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInst
       workspaceId: params.workspaceId,
       accountId: body.account_id,
     });
+  });
+
+  app.get('/workspaces/:workspaceId', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(workspaceParamsSchema, request.params);
+    return { workspace: await workspaceService.readWorkspace(actor.userId, params.workspaceId) };
+  });
+
+  app.get('/workspaces/:workspaceId/messages', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(workspaceParamsSchema, request.params);
+    return { messages: await workspaceService.listWorkspaceMessages(actor.userId, params.workspaceId) };
   });
 
   app.get('/workspaces/:workspaceId/trades', async (request) => {
