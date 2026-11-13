@@ -163,8 +163,12 @@ export class SumsubAdapter implements IdentityCaptureProvider {
     };
   }
 
-  verifyWebhook(rawBody: string, signature: string | undefined): boolean {
-    return this.verifyWebhookSignature(rawBody, signature);
+  verifyWebhook(
+    rawBody: string,
+    signature: string | undefined,
+    signatureAlgorithm?: string,
+  ): boolean {
+    return this.verifyWebhookSignature(rawBody, signature, signatureAlgorithm);
   }
 
   normalizeWebhook(payload: unknown): IdentityCaptureWebhookResult {
@@ -385,16 +389,21 @@ export class SumsubAdapter implements IdentityCaptureProvider {
     };
   }
 
-  verifyWebhookSignature(rawBody: string, digest: string | undefined): boolean {
+  verifyWebhookSignature(
+    rawBody: string,
+    digest: string | undefined,
+    digestAlgorithm?: string,
+  ): boolean {
     if (config.DEV_SKIP_SUMSUB_WEBHOOK_SIG && allowsDevBypass()) {
       return true;
     }
 
-    if (!config.SUMSUB_SECRET_KEY) {
+    // The API secret key signs outbound requests only; it must never verify inbound webhooks.
+    if (!config.SUMSUB_WEBHOOK_SECRET) {
       return config.NODE_ENV === 'test';
     }
 
-    return verifySumsubWebhookDigest(config.SUMSUB_SECRET_KEY, rawBody, digest);
+    return verifySumsubWebhookDigest(config.SUMSUB_WEBHOOK_SECRET, rawBody, digest, digestAlgorithm);
   }
 
   private mapWebhookStatus(

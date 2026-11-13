@@ -143,10 +143,6 @@ export class AccountService {
     return account;
   }
 
-  async activateAccount(accountId: string): Promise<EchoAccount> {
-    return accountsRepo.updateStatus(accountId, AccountStatus.Active);
-  }
-
   async requireAccount(accountId: string): Promise<EchoAccount> {
     const account = await accountsRepo.findById(accountId);
     if (!account) {

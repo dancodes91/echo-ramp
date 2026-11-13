@@ -136,7 +136,7 @@ npm test
 | `LydiamRoutingAdapter` | `LYDIAM_API_BASE_URL`, `LYDIAM_API_KEY` | Deterministic in-memory quotes/orders |
 | `BcbAdapter` | `BCB_CLIENT_ID`, `BCB_ACCOUNT_ID` | Auto-provisions test IBANs |
 | `PlaidAdapter` | `PLAID_CLIENT_ID`, `PLAID_SECRET` | Stub bank / link tokens |
-| `SumsubAdapter` | `SUMSUB_APP_TOKEN`, `SUMSUB_SECRET_KEY` | Mock SDK tokens |
+| `SumsubAdapter` | `SUMSUB_APP_TOKEN`, `SUMSUB_SECRET_KEY`, `SUMSUB_WEBHOOK_SECRET` | Mock SDK tokens |
 | `ComplianceScreeningProvider` | `SCREENING_TIMEOUT_MS`, `SCREENING_CURRENT_TTL_MS` | Deterministic clear fixtures; no live adapter |
 | `XrplMonitorAdapter` | `XRPL_RPC_URL`, `XRPL_NETWORK`, `RLUSD_*` | Stub or live verify |
 

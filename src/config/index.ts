@@ -154,6 +154,8 @@ const envSchema = z.object({
 
   SUMSUB_APP_TOKEN: z.string().optional(),
   SUMSUB_SECRET_KEY: z.string().optional(),
+  /** Per-webhook secret from Sumsub's Webhook manager. Separate from the API secret key. */
+  SUMSUB_WEBHOOK_SECRET: z.string().optional(),
   SUMSUB_BASE_URL: z.string().url().default('https://api.sumsub.com'),
   SUMSUB_LEVEL_BASIC: z.string().default('basic-kyc-level'),
   SUMSUB_LEVEL_ADVANCED: z.string().default('advanced-kyc-level'),

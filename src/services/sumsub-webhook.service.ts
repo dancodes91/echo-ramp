@@ -40,8 +40,14 @@ export async function handleSumsubWebhook(
   rawBody: string,
   payload: unknown,
   digest: string | undefined,
+  digestAlgorithm?: string,
 ): Promise<{ inboxId: string; duplicate: boolean; processed: boolean; queued: boolean }> {
-  const signatureVerified = identityCaptureService.verifyWebhook('sumsub', rawBody, digest);
+  const signatureVerified = identityCaptureService.verifyWebhook(
+    'sumsub',
+    rawBody,
+    digest,
+    digestAlgorithm,
+  );
 
   if (!signatureVerified) {
     throw new SumsubWebhookError('invalid_signature', 'Invalid Sumsub webhook signature', 401);

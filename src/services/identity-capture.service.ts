@@ -100,8 +100,9 @@ export class IdentityCaptureService {
     provider: IdentityCaptureProviderId,
     rawBody: string,
     signature: string | undefined,
+    signatureAlgorithm?: string,
   ): boolean {
-    return getIdentityCaptureProvider(provider).verifyWebhook(rawBody, signature);
+    return getIdentityCaptureProvider(provider).verifyWebhook(rawBody, signature, signatureAlgorithm);
   }
 
   normalizeWebhook(

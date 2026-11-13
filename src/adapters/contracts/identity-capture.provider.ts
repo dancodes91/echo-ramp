@@ -63,7 +63,11 @@ export interface IdentityCaptureProvider {
 
   initiate(input: IdentityCaptureInitiationInput): Promise<IdentityCaptureInitiation>;
 
-  verifyWebhook(rawBody: string, signature: string | undefined): boolean;
+  verifyWebhook(
+    rawBody: string,
+    signature: string | undefined,
+    signatureAlgorithm?: string,
+  ): boolean;
 
   normalizeWebhook(payload: unknown): IdentityCaptureWebhookResult;
 

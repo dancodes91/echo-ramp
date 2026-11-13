@@ -144,7 +144,7 @@ const DESCRIPTORS: readonly ProviderDescriptor[] = [
     fiatCurrencies: [],
     catalogSource: 'static',
     ownsEndUserKyc: true,
-    requiredCredentials: ['SUMSUB_APP_TOKEN', 'SUMSUB_SECRET_KEY'],
+    requiredCredentials: ['SUMSUB_APP_TOKEN', 'SUMSUB_SECRET_KEY', 'SUMSUB_WEBHOOK_SECRET'],
   },
   {
     id: 'n3xt',

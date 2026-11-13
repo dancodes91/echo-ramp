@@ -2,6 +2,8 @@ import { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 
 import { parseBody, parseParams, parseQuery } from '../../lib/validate.js';
 import {
+  adminAccountActivateSchema,
+  adminAccountSuspendSchema,
   adminIntegratorCreateSchema,
   adminIntegratorParamsSchema,
   adminListQuerySchema,
@@ -9,6 +11,7 @@ import {
   adminRailOrderQuerySchema,
   adminReconcileBodySchema,
 } from '../../schemas/admin.schema.js';
+import { accountLifecycleService, AccountStatusChange } from '../../services/account-lifecycle.service.js';
 import { adminService } from '../../services/admin.service.js';
 import { integratorAdminService } from '../../services/integrator-admin.service.js';
 import { accountIdParamsSchema } from '../../schemas/accounts.schema.js';
@@ -21,6 +24,15 @@ function clientIp(request: FastifyRequest): string | null {
     return forwarded.split(',')[0]?.trim() ?? null;
   }
   return request.ip ?? null;
+}
+
+function accountStatusChangeBody(result: AccountStatusChange) {
+  return {
+    account_id: result.account.id,
+    status: result.account.status,
+    previous_status: result.previousStatus,
+    changed: result.changed,
+  };
 }
 
 export const adminRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
@@ -109,6 +121,30 @@ export const adminRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
       ipAddress: clientIp(request),
     });
     return reply.status(200).send(result);
+  });
+
+  app.post('/accounts/:accountId/activate', async (request, reply) => {
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(adminAccountActivateSchema, request.body ?? {});
+    const result = await accountLifecycleService.activateBusinessAccount({
+      accountId,
+      reason: body.reason ?? null,
+      actorId: 'admin-api-key',
+      ipAddress: clientIp(request),
+    });
+    return reply.status(200).send(accountStatusChangeBody(result));
+  });
+
+  app.post('/accounts/:accountId/suspend', async (request, reply) => {
+    const { accountId } = parseParams(accountIdParamsSchema, request.params);
+    const body = parseBody(adminAccountSuspendSchema, request.body ?? {});
+    const result = await accountLifecycleService.suspendBusinessAccount({
+      accountId,
+      reason: body.reason,
+      actorId: 'admin-api-key',
+      ipAddress: clientIp(request),
+    });
+    return reply.status(200).send(accountStatusChangeBody(result));
   });
 
   app.post('/accounts/:accountId/n3xt-link', async (request, reply) => {

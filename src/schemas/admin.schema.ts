@@ -26,3 +26,15 @@ export const adminIntegratorCreateSchema = z.object({
 export const adminIntegratorParamsSchema = z.object({
   id: z.string().uuid(),
 });
+
+const operatorReason = z.string().trim().min(1).max(500);
+
+export const adminAccountActivateSchema = z.object({
+  confirm: z.literal(true),
+  reason: operatorReason.optional(),
+});
+
+export const adminAccountSuspendSchema = z.object({
+  confirm: z.literal(true),
+  reason: operatorReason,
+});

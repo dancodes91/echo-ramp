@@ -12,8 +12,9 @@ export const sumsubWebhookRoutes: FastifyPluginAsync = async (app: FastifyInstan
       const digest =
         (request.headers['x-payload-digest'] as string | undefined) ??
         (request.headers['X-Payload-Digest'] as string | undefined);
+      const digestAlgorithm = request.headers['x-payload-digest-alg'] as string | undefined;
       const rawBody = request.rawBody ?? JSON.stringify(request.body);
-      const result = await handleSumsubWebhook(rawBody, request.body, digest);
+      const result = await handleSumsubWebhook(rawBody, request.body, digest, digestAlgorithm);
 
       return reply.status(result.queued ? 202 : 200).send({
         received: true,

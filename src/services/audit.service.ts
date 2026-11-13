@@ -44,19 +44,36 @@ export function redactAuditChanges(
   return out;
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * audit_logs.actor_id is a UUID column. Non-UUID actors (the shared admin API key)
+ * would fail the insert, so they are kept as a label in `changes` instead.
+ */
+function splitActor(
+  actorId: string | null | undefined,
+  changes: Record<string, unknown>,
+): { actorId: string | null; changes: Record<string, unknown> } {
+  if (!actorId || UUID_PATTERN.test(actorId)) {
+    return { actorId: actorId ?? null, changes };
+  }
+  return { actorId: null, changes: { ...changes, actor_label: actorId } };
+}
+
 export class AuditService {
   /**
    * Persist an audit row. Never throws — audit failure must not break money / session paths.
    */
   async record(input: RecordAuditInput): Promise<AuditLog | null> {
+    const actor = splitActor(input.actorId, redactAuditChanges(input.changes));
     try {
       return await auditRepo.insert({
         actorType: input.actorType,
-        actorId: input.actorId ?? null,
+        actorId: actor.actorId,
         action: input.action,
         resourceType: input.resourceType,
         resourceId: input.resourceId ?? null,
-        changes: redactAuditChanges(input.changes),
+        changes: actor.changes,
         ipAddress: input.ipAddress ?? null,
       });
     } catch (err) {

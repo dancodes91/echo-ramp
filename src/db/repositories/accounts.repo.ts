@@ -93,6 +93,25 @@ export class AccountsRepository {
     }
     return mapAccount(result.rows[0]);
   }
+
+  /** Compare-and-set: returns null when the row is no longer in one of `from`. */
+  async transitionStatus(
+    id: string,
+    from: readonly AccountStatus[],
+    to: AccountStatus,
+  ): Promise<EchoAccount | null> {
+    const result = await query(
+      `UPDATE accounts
+       SET status = $2, updated_at = NOW()
+       WHERE id = $1 AND status = ANY($3::account_status[])
+       RETURNING *`,
+      [id, to, from],
+    );
+    if (result.rowCount === 0) {
+      return null;
+    }
+    return mapAccount(result.rows[0]);
+  }
 }
 
 export class AccountAccessRepository {

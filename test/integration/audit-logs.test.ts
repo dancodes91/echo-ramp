@@ -52,4 +52,19 @@ describe('audit_logs write path', () => {
     expect(stillThere.rowCount).toBe(1);
     expect(stillThere.rows[0].changes.access_token).toBe('[redacted]');
   });
+
+  it('persists rows from the shared admin key, whose actor id is not a UUID', async () => {
+    const row = await auditService.record({
+      actorType: 'admin',
+      actorId: 'admin-api-key',
+      action: 'n3xt.linked',
+      resourceType: 'account',
+      resourceId: '00000000-0000-4000-8000-000000000003',
+      changes: { credential_alias: 'rheza_a' },
+    });
+
+    expect(row).not.toBeNull();
+    expect(row!.actorId).toBeNull();
+    expect(row!.changes).toEqual({ credential_alias: 'rheza_a', actor_label: 'admin-api-key' });
+  });
 });

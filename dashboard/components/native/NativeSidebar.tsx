@@ -22,6 +22,7 @@ import {
   Handshake,
   Landmark,
   LogOut,
+  Plug,
   Moon,
   Settings,
   Sun,
@@ -42,6 +43,7 @@ const NAV = [
   { href: '/platform', label: 'Home', icon: Home, exact: true },
   { href: '/platform/trades', label: 'Trades', icon: Handshake },
   { href: '/platform/finance', label: 'Finance', icon: Landmark },
+  { href: '/platform/connect', label: 'Connect', icon: Plug },
   { href: '/platform/access', label: 'Business', icon: Building2 },
 ];
 
