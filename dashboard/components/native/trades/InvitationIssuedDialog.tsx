@@ -10,9 +10,11 @@ export function invitationFragmentLink(token: string): string {
 
 export function InvitationIssuedDialog({
   token,
+  emailSent = false,
   onClose,
 }: {
   token: string | null;
+  emailSent?: boolean;
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -24,7 +26,9 @@ export function InvitationIssuedDialog({
       <DialogContent>
         <Stack spacing={1.5} sx={{ pt: 1 }}>
           <Typography color="text.secondary">
-            No email was sent. Copy this one-time link now. It will not be shown again, and it is not saved in this browser.
+            {emailSent
+              ? 'The invitation was emailed. You can also copy the one-time link now. It will not be shown again, and it is not saved in this browser.'
+              : 'No email was sent. Copy this one-time link now and share it yourself. It will not be shown again, and it is not saved in this browser.'}
           </Typography>
           <TextField value={link} fullWidth size="small" slotProps={{ input: { readOnly: true } }} />
           {copied ? <Typography sx={{ fontSize: '0.9rem' }}>Copied.</Typography> : null}

@@ -150,6 +150,35 @@ function checkN3xt(problems: string[]): void {
   }
 }
 
+function checkDocumentStorage(problems: string[]): void {
+  if (config.DOCUMENT_STORAGE_PROVIDER === 'local') {
+    if (!isStubMode() || config.NODE_ENV === 'production') {
+      problems.push('DOCUMENT_STORAGE_PROVIDER=local is for development in stub mode only');
+    }
+    if (!config.DOCUMENT_STORAGE_LOCAL_PUBLIC_URL) {
+      problems.push('DOCUMENT_STORAGE_PROVIDER=local requires DOCUMENT_STORAGE_LOCAL_PUBLIC_URL');
+    }
+  }
+  if (config.DOCUMENT_STORAGE_PROVIDER === 's3') {
+    const missing = (
+      ['S3_DOCUMENTS_BUCKET', 'S3_REGION', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const
+    ).filter((key) => !config[key]);
+    if (missing.length > 0) {
+      problems.push(`DOCUMENT_STORAGE_PROVIDER=s3 is missing ${missing.join(', ')}`);
+    }
+  }
+}
+
+function checkEmail(problems: string[]): void {
+  if (config.EMAIL_PROVIDER === 'none') {
+    return;
+  }
+  const missing = (['RESEND_API_KEY', 'EMAIL_FROM', 'PLATFORM_APP_URL'] as const).filter((key) => !config[key]);
+  if (missing.length > 0) {
+    problems.push(`EMAIL_PROVIDER=resend is missing ${missing.join(', ')}`);
+  }
+}
+
 /** Throws a single {@link ConfigurationError} listing everything that is wrong. */
 export function runStartupChecks(): void {
   const problems: string[] = [];
@@ -159,6 +188,8 @@ export function runStartupChecks(): void {
   checkPlatformAuth(problems);
   checkHardenedMode(problems);
   checkN3xt(problems);
+  checkDocumentStorage(problems);
+  checkEmail(problems);
 
   if (problems.length > 0) {
     throw new ConfigurationError(

@@ -216,6 +216,27 @@ describe('runStartupChecks', () => {
     await expectProblem(/N3XT_MONEY_MOVEMENT_ENABLED cannot be true when N3XT_ENVIRONMENT is production/);
   });
 
+  it('refuses local document storage outside stub mode', async () => {
+    stubValidSandbox();
+    vi.stubEnv('DOCUMENT_STORAGE_PROVIDER', 'local');
+    vi.stubEnv('DOCUMENT_STORAGE_LOCAL_PUBLIC_URL', 'http://localhost:3000');
+    await expectProblem(/DOCUMENT_STORAGE_PROVIDER=local is for development in stub mode only/);
+  });
+
+  it('refuses S3 document storage without its bucket and keys', async () => {
+    stubValidProduction();
+    vi.stubEnv('DOCUMENT_STORAGE_PROVIDER', 's3');
+    vi.stubEnv('S3_REGION', 'us-east-1');
+    await expectProblem(/DOCUMENT_STORAGE_PROVIDER=s3 is missing S3_DOCUMENTS_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY/);
+  });
+
+  it('refuses Resend email without a sender and app URL', async () => {
+    stubValidProduction();
+    vi.stubEnv('EMAIL_PROVIDER', 'resend');
+    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+    await expectProblem(/EMAIL_PROVIDER=resend is missing EMAIL_FROM, PLATFORM_APP_URL/);
+  });
+
   it('refuses a production N3XT environment outside live mode', async () => {
     stubValidSandbox();
     vi.stubEnv('N3XT_ENVIRONMENT', 'production');

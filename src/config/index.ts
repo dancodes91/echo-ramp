@@ -337,6 +337,38 @@ const envSchema = z.object({
   /** Standalone KYC widget origin. Defaults from the API host (stg vs prod). */
   ONMETA_KYC_WIDGET_BASE_URL: z.string().url().optional(),
 
+  // ─── Trade document storage ────────────────────────────────────────────────
+
+  /**
+   * Where trade document bytes are kept. `none` refuses uploads instead of
+   * pretending to store them. `local` writes to disk for development only and
+   * is refused outside stub mode.
+   */
+  DOCUMENT_STORAGE_PROVIDER: z.enum(['none', 'local', 's3']).default('none'),
+  DOCUMENT_MAX_BYTES: z.coerce.number().int().min(1).max(100 * 1024 * 1024).default(8 * 1024 * 1024),
+  /** Lifetime of one presigned upload or download URL. */
+  DOCUMENT_URL_TTL_SECS: z.coerce.number().int().min(60).max(3_600).default(300),
+  DOCUMENT_STORAGE_LOCAL_DIR: z.string().min(1).default('.data/documents'),
+  /** API origin the browser uses to reach the local storage route, e.g. http://localhost:3000. */
+  DOCUMENT_STORAGE_LOCAL_PUBLIC_URL: z.string().url().optional(),
+  S3_DOCUMENTS_BUCKET: z.string().regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/).optional(),
+  S3_REGION: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/).optional(),
+  S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  /** Only for temporary credentials. */
+  S3_SESSION_TOKEN: z.string().min(1).optional(),
+
+  // ─── Transactional email ───────────────────────────────────────────────────
+
+  /** `none` sends nothing and the invitation link is shown to the inviter instead. */
+  EMAIL_PROVIDER: z.enum(['none', 'resend']).default('none'),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  RESEND_API_BASE_URL: z.string().url().default('https://api.resend.com'),
+  /** Verified sender, e.g. `Rheza <invitations@example.com>`. */
+  EMAIL_FROM: z.string().min(3).optional(),
+  /** Dashboard origin used in links inside emails, e.g. https://app.example.com. */
+  PLATFORM_APP_URL: z.string().url().optional(),
+
   // ─── N3XT (US business payments) ───────────────────────────────────────────
 
   /**

@@ -48,6 +48,7 @@ import { lydiamWebhookRoutes } from './api/webhooks/lydiam.js';
 import { bcbWebhookRoutes } from './api/webhooks/bcb.js';
 import { bankAggregatorWebhookRoutes } from './api/webhooks/bank-aggregator.js';
 import { devDemoRoutes } from './api/dev/demo.js';
+import { devDocumentStorageRoutes } from './api/dev/document-storage.js';
 import { isStubMode } from './lib/adapter-mode.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -148,6 +149,9 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   if (config.NODE_ENV !== 'production' && isStubMode()) {
     await app.register(devDemoRoutes, { prefix: '/v1/dev' });
+    if (config.DOCUMENT_STORAGE_PROVIDER === 'local') {
+      await app.register(devDocumentStorageRoutes, { prefix: '/v1/dev/document-storage' });
+    }
   }
 
   return app;

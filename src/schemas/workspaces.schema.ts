@@ -119,6 +119,32 @@ export const tradeDocumentSchema = z.object({
   milestone_id: z.string().uuid().nullable().optional(),
 });
 
+export const tradeDocumentUploadSchema = z.object({
+  name: z.string().trim().min(1).max(180),
+  media_type: z.string().trim().regex(/^[\w.+-]+\/[\w.+-]+$/, 'Expected a media type such as application/pdf').max(120),
+  size_bytes: z.number().int().positive(),
+  sha256: z.string().regex(/^[0-9a-fA-F]{64}$/, 'Expected a hex SHA-256'),
+  milestone_id: z.string().uuid().nullable().optional(),
+});
+
+export const tradeDocumentParamsSchema = z.object({
+  tradeId: z.string().uuid(),
+  documentId: z.string().uuid(),
+});
+
+export const directFundingCallSchema = z.object({
+  from_address: z.string().regex(/^0x[a-fA-F0-9]{40}$/),
+  usd_cents: cents,
+});
+
+export const directFundingReportSchema = directFundingCallSchema.extend({
+  tx_hash: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
+});
+
+export const deploymentRecordSchema = z.object({
+  tx_hash: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
+});
+
 export const privateFinanceSchema = z.object({
   account_id: z.string().uuid(),
   kind: z.enum(['bridge', 'factoring']),

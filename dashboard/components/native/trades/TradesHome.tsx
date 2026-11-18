@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/native/PageHeader';
 import { PageSkeleton } from '@/components/system/QueryState';
 import { useTradeStore } from '@/lib/trades/use-trades';
 
+import { ServerTradeList } from './ServerTradeList';
 import { StartTradeDialog } from './StartTradeDialog';
 import { TradeList } from './TradeList';
 import { WorkspacePanel } from './WorkspacePanel';
@@ -26,18 +27,25 @@ export function TradesHome() {
     <Stack spacing={3}>
       <PageHeader
         title="Trades"
-        subtitle="Shared workspaces are stored for the signed-in businesses. Demonstration trades stay in this browser and are not funded escrow."
+        subtitle="Shared trades are stored for the signed-in businesses. Sample walkthroughs stay in this browser and are never funded."
       />
       {store.error ? (
         <Alert severity="error" onClose={store.clearError}>
           {store.error}
         </Alert>
       ) : null}
+      <Stack spacing={1.5}>
+        <Typography sx={{ fontWeight: 700 }}>Shared trades</Typography>
+        <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
+          Stored by Rheza and visible to both businesses on the trade.
+        </Typography>
+        <ServerTradeList />
+      </Stack>
       <WorkspacePanel />
       <Stack spacing={1.5}>
-        <Typography sx={{ fontWeight: 700 }}>Demonstration</Typography>
+        <Typography sx={{ fontWeight: 700 }}>Sample walkthroughs</Typography>
         <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-          These records stay in this browser. They are not shared workspace trades and they are not funded escrow.
+          These samples stay in this browser so you can try the flow. They are not shared trades and nothing in them is funded.
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
           <Button

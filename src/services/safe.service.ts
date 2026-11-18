@@ -213,6 +213,17 @@ export class SafeService {
     return this.deps.repo.listProposals(safeId);
   }
 
+  /** The deployment call for a recorded Safe that is not deployed yet, or null. */
+  async deploymentFor(input: {
+    userId: string;
+    accountId: string;
+    safeId: string;
+  }): Promise<{ safe: SafeRecord; deployment: SafeContractCall | null }> {
+    await this.deps.requireManager(input.userId, input.accountId);
+    const safe = await this.requireAccountSafe(input.accountId, input.safeId);
+    return this.deploymentResponse(await this.refreshSafe(safe));
+  }
+
   async recordDeployment(input: {
     userId: string;
     accountId: string;

@@ -5,11 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { financialEligibilityLabel, verificationLabel } from '@/lib/business-standing';
 import {
-  deployServerTradeSafe,
   proposeServerTerms,
   readServerTrade,
   recordServerFunding,
-  recordServerSafeSigners,
   signServerTerms,
   type ServerTradeDetail,
 } from '@/lib/platformApi';
@@ -34,7 +32,15 @@ function evidenceKind(value: string): (typeof EVIDENCE)[number] {
   return (EVIDENCE as readonly string[]).includes(value) ? value as (typeof EVIDENCE)[number] : 'acceptance';
 }
 
-export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: string }) {
+export function NegotiationPanel({
+  token,
+  tradeId,
+  onChanged,
+}: {
+  token: string;
+  tradeId: string;
+  onChanged?: () => Promise<unknown>;
+}) {
   const [trade, setTrade] = useState<ServerTradeDetail | null>(null);
   const [note, setNote] = useState('');
   const [goods, setGoods] = useState('');
@@ -45,7 +51,6 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
   const [milestones, setMilestones] = useState<DraftMilestone[]>([
     { title: 'Order agreed', amount: '', evidence: 'acceptance', windowDays: 7 },
   ]);
-  const [owners, setOwners] = useState(['', '', '']);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,6 +73,11 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
     }
   }, [token, tradeId]);
 
+  const reload = useCallback(async () => {
+    await load();
+    await onChanged?.();
+  }, [load, onChanged]);
+
   useEffect(() => {
     void load().catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The terms could not be loaded.'));
   }, [load]);
@@ -81,7 +91,7 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
       setMessage(signed.effective
         ? 'Both businesses signed this version. It is now the effective terms. This is not a Safe transaction signature.'
         : 'Your commercial signature is recorded on this version only. The other business still has to sign it.');
-      await load();
+      await reload();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The signature was not recorded.');
     }
@@ -121,7 +131,7 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
       });
       setNote('');
       setMessage('A new terms version is open. Earlier signatures stay on their own versions.');
-      await load();
+      await reload();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The revision was not saved.');
     }
@@ -133,32 +143,9 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
     try {
       await recordServerFunding(token, tradeId, trade.usd_cents.split('.')[0] ?? trade.usd_cents);
       setMessage('This records an application amount. It is not escrow funding. Only a confirmed transfer to the deployed trade Safe funds escrow or authorizes settlement.');
-      await load();
+      await reload();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The funding record was not saved.');
-    }
-  }
-
-  async function saveSigners() {
-    setError(null);
-    try {
-      await recordServerSafeSigners(token, tradeId, [owners[0] ?? '', owners[1] ?? '', owners[2] ?? '']);
-      setMessage('Three signer addresses are recorded. The Safe is not deployed yet.');
-      await load();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The signer addresses were not saved.');
-    }
-  }
-
-  async function deploy() {
-    setError(null);
-    try {
-      const result = await deployServerTradeSafe(token, tradeId);
-      setMessage(result.safe_id
-        ? 'The trade Safe record was created. Deployment still needs the Sepolia RPC, and this does not sign a Safe transaction.'
-        : 'The signer check completed.');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'The Safe was not deployed.');
     }
   }
 
@@ -269,24 +256,6 @@ export function NegotiationPanel({ token, tradeId }: { token: string; tradeId: s
         <Typography color="text.secondary" sx={{ fontSize: '0.8rem' }}>
           {financialEligibilityLabel(ownFinancial)}. New Safe and escrow actions stay closed. This does not describe N3XT, Lydiam, or live escrow.
         </Typography>
-      ) : null}
-      {trade?.effective_terms_version_id ? (
-        <Stack spacing={1}>
-          <Typography sx={{ fontSize: '0.8rem' }} color="text.secondary">
-            Three Safe signer addresses. The third address is not a business member and is not an arbitrator.
-          </Typography>
-          {owners.map((owner, index) => (
-            <TextField
-              key={index}
-              label={index === 2 ? 'Third signer' : index === 0 ? 'Importer signer' : 'Exporter signer'}
-              size="small"
-              value={owner}
-              onChange={(event) => setOwners((currentOwners) => currentOwners.map((value, item) => item === index ? event.target.value : value))}
-            />
-          ))}
-          <Button variant="outlined" onClick={() => void saveSigners()} disabled={!canMoveMoney}>Save signer addresses</Button>
-          <Button variant="outlined" onClick={() => void deploy()} disabled={!canMoveMoney}>Prepare the trade Safe</Button>
-        </Stack>
       ) : null}
     </Stack>
   );

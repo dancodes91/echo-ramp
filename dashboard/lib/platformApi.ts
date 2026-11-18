@@ -194,9 +194,16 @@ async function clientApi<T>(token: string, path: string, options: RequestInit = 
       (typeof body?.detail === 'string' && body.detail) ||
       (typeof body?.message === 'string' && body.message) ||
       `Request failed (${response.status})`;
-    throw new Error(detail);
+    throw new PlatformApiError(detail, response.status, typeof body?.error_code === 'string' ? body.error_code : null);
   }
   return body as T;
+}
+
+export class PlatformApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string | null) {
+    super(message);
+    this.name = 'PlatformApiError';
+  }
 }
 
 export function listPlatformAccounts(token: string) {
@@ -1347,7 +1354,7 @@ export function shortAddress(value: string, size = 6): string {
   if (value.length <= size * 2 + 1) {
     return value;
   }
-  return `${value.slice(0, size)}â€¦${value.slice(-size)}`;
+  return `${value.slice(0, size)}…${value.slice(-size)}`;
 }
 
 export interface BusinessWallet {
@@ -1507,6 +1514,7 @@ export interface SafeProposalView {
   nonce: number;
   safe_tx_hash: string;
   execution_tx_hash: string | null;
+  signatures?: { signer: string; signature: string }[];
   rheza_will_execute: boolean;
   executable_on_chain: boolean | null;
   notice: string | null;
@@ -1687,6 +1695,30 @@ export interface ServerTradeActivity {
   created_at: string;
 }
 
+export interface ServerTradeDocument {
+  id: string;
+  name: string;
+  milestone_id: string | null;
+  media_type: string;
+  size_bytes: number;
+  sha256: string | null;
+  stored: boolean;
+  added_at: string;
+}
+
+export interface ServerDirectFunding {
+  id: string;
+  tx_hash: string;
+  from_address: string;
+  usd_cents: string;
+  token_symbol: string;
+  status: 'submitted' | 'confirmed' | 'unmatched' | 'rejected' | 'reverted';
+  confirmations: number;
+  failure_reason: string | null;
+  escrow_funding: boolean;
+  created_at: string;
+}
+
 export interface ServerTradeDetail {
   id: string;
   workspace_id: string;
@@ -1719,7 +1751,7 @@ export interface ServerTradeDetail {
     task_status: string;
   }[];
   messages: ServerTradeMessage[];
-  documents: { id: string; name: string; milestone_id: string | null }[];
+  documents: ServerTradeDocument[];
   participants: ServerTradeParticipant[];
   activity: ServerTradeActivity[];
   finance: { kind: string; payload: Record<string, unknown> } | null;
@@ -1729,7 +1761,14 @@ export interface ServerTradeDetail {
     deployment_status: string | null;
     threshold: number | null;
     owners_match: boolean;
+    chain: string | null;
+    chain_name: string | null;
+    chain_id: number | null;
+    signers: { importer: string; exporter: string; third: string };
   } | null;
+  direct_fundings: ServerDirectFunding[];
+  /** Effective amount less confirmed funding and reports still waiting for a receipt. */
+  funding_open_cents: string;
   proposals: {
     id: string;
     kind: string;
@@ -1749,7 +1788,7 @@ export function createWorkspace(
   token: string,
   input: { account_id: string; counterparty_account_id?: string | null; counterparty_email?: string | null },
 ) {
-  return clientApi<{ workspace: { id: string; status: string }; invitation_token: string | null; email_sent: false }>(
+  return clientApi<{ workspace: { id: string; status: string }; invitation_token: string | null; email_sent: boolean }>(
     token,
     '/v1/client/workspaces',
     { method: 'POST', body: JSON.stringify(input) },
@@ -1761,7 +1800,7 @@ export function inviteToWorkspace(
   workspaceId: string,
   input: { counterparty_email?: string | null; counterparty_account_id?: string | null },
 ) {
-  return clientApi<{ invitation_token: string; email_sent: false }>(
+  return clientApi<{ invitation_token: string; email_sent: boolean }>(
     token,
     `/v1/client/workspaces/${workspaceId}/invitations`,
     { method: 'POST', body: JSON.stringify(input) },
@@ -1847,7 +1886,7 @@ export function postWorkspaceMessage(token: string, workspaceId: string, body: s
 }
 
 export function renewWorkspaceInvitation(token: string, workspaceId: string, invitationId: string) {
-  return clientApi<{ invitation_token: string; invitation_id: string; email_sent: false }>(
+  return clientApi<{ invitation_token: string; invitation_id: string; email_sent: boolean }>(
     token,
     `/v1/client/workspaces/${workspaceId}/invitations/${invitationId}/renew`,
     { method: 'POST', body: JSON.stringify({}) },
@@ -1999,10 +2038,148 @@ export function recordServerSafeSigners(token: string, tradeId: string, owners: 
 }
 
 export function deployServerTradeSafe(token: string, tradeId: string) {
-  return clientApi<{ safe_id: string; deployment_status?: string; deployed?: boolean }>(token, `/v1/client/trades/${tradeId}/safe`, {
+  return clientApi<{
+    safe_id: string;
+    terms_version_id: string;
+    address: string;
+    deployment_status: string;
+    deployed: boolean;
+    deployment: SafeContractCall | null;
+  }>(token, `/v1/client/trades/${tradeId}/safe`, {
     method: 'POST',
     body: JSON.stringify({}),
   });
+}
+
+export function recordTradeSafeDeployment(token: string, tradeId: string, txHash: string) {
+  return clientApi<{ safe_id: string; deployment_status: string; deployed: boolean }>(
+    token,
+    `/v1/client/trades/${tradeId}/safe/deployment`,
+    { method: 'POST', body: JSON.stringify({ tx_hash: txHash }) },
+  );
+}
+
+export interface DirectFundingCall {
+  call: SafeContractCall;
+  from_address: string;
+  recipient: string;
+  token_symbol: string;
+  token_address: string;
+  decimals: number;
+  chain: string;
+  chain_name: string;
+  usd_cents: string;
+  amount_base: string;
+}
+
+export function prepareDirectFunding(token: string, tradeId: string, input: { from_address: string; usd_cents: string }) {
+  return clientApi<DirectFundingCall>(token, `/v1/client/trades/${tradeId}/direct-funding/call`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function reportDirectFunding(
+  token: string,
+  tradeId: string,
+  input: { tx_hash: string; from_address: string; usd_cents: string },
+) {
+  return clientApi<{ funding: ServerDirectFunding }>(token, `/v1/client/trades/${tradeId}/direct-funding`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export interface TradeDocumentUpload {
+  method: 'PUT';
+  url: string;
+  headers: Record<string, string>;
+  expires_at: string;
+}
+
+export function requestTradeDocumentUpload(
+  token: string,
+  tradeId: string,
+  input: { name: string; media_type: string; size_bytes: number; sha256: string; milestone_id: string | null },
+) {
+  return clientApi<{ document: ServerTradeDocument; upload: TradeDocumentUpload }>(
+    token,
+    `/v1/client/trades/${tradeId}/documents/uploads`,
+    { method: 'POST', body: JSON.stringify(input) },
+  );
+}
+
+export function completeTradeDocumentUpload(token: string, tradeId: string, documentId: string) {
+  return clientApi<{ document: ServerTradeDocument }>(
+    token,
+    `/v1/client/trades/${tradeId}/documents/${documentId}/complete`,
+    { method: 'POST', body: JSON.stringify({}) },
+  );
+}
+
+export function tradeDocumentDownload(token: string, tradeId: string, documentId: string) {
+  return clientApi<{ document: ServerTradeDocument; download: { url: string; expires_at: string } }>(
+    token,
+    `/v1/client/trades/${tradeId}/documents/${documentId}/download`,
+  );
+}
+
+export interface ServerTradeListItem extends ServerTradeSummary {
+  workspace_id: string;
+  importer_name: string;
+  exporter_name: string;
+}
+
+export function listAllServerTrades(token: string) {
+  return clientApi<{ trades: ServerTradeListItem[] }>(token, '/v1/client/trades');
+}
+
+export interface SafeOwnerProof {
+  address: string;
+  challenge: string;
+  view_signature: string;
+}
+
+export function ownerTypedData(token: string, safeId: string, proof: SafeOwnerProof, proposalId: string) {
+  return clientApi<{ safe_tx_hash: string; typed_data: Record<string, unknown> }>(
+    token,
+    `/v1/client/safes/${safeId}/owner-typed-data`,
+    { method: 'POST', body: JSON.stringify({ ...proof, proposal_id: proposalId }) },
+  );
+}
+
+export function ownerSignProposal(
+  token: string,
+  safeId: string,
+  proof: SafeOwnerProof,
+  proposalId: string,
+  safeSignature: string,
+) {
+  return clientApi<{ proposal: SafeProposalView }>(token, `/v1/client/safes/${safeId}/owner-signatures`, {
+    method: 'POST',
+    body: JSON.stringify({ ...proof, proposal_id: proposalId, safe_signature: safeSignature, publish: false }),
+  });
+}
+
+export function ownerExecutionCall(token: string, safeId: string, proof: SafeOwnerProof, proposalId: string) {
+  return clientApi<{ execution: SafeContractCall | null }>(token, `/v1/client/safes/${safeId}/owner-execution-call`, {
+    method: 'POST',
+    body: JSON.stringify({ ...proof, proposal_id: proposalId }),
+  });
+}
+
+export function ownerRecordExecution(
+  token: string,
+  safeId: string,
+  proof: SafeOwnerProof,
+  proposalId: string,
+  txHash: string,
+) {
+  return clientApi<{ proposal: SafeProposalView; settles_trade: boolean; reason: string }>(
+    token,
+    `/v1/client/safes/${safeId}/owner-execution`,
+    { method: 'POST', body: JSON.stringify({ ...proof, proposal_id: proposalId, tx_hash: txHash }) },
+  );
 }
 
 export function createWorkspaceTrade(

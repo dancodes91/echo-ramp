@@ -18,7 +18,7 @@ export function TradeList({
   if (trades.length === 0) {
     return (
       <Stack spacing={2} sx={{ p: 2, borderRadius: '8px', border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-        <Typography color="text.secondary">No demonstration trades in this browser yet. These are not funded escrow.</Typography>
+        <Typography color="text.secondary">No sample walkthroughs in this browser yet. Samples are never funded.</Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
           <Button variant="outlined" onClick={onStart}>
             Create demo trade
@@ -60,7 +60,7 @@ export function TradeList({
               </Typography>
             </Stack>
             <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
-              Demonstration · not funded escrow · {trade.counterpartyName} · {viewerRoleTitle(trade.yourRole)} · {ESCROW_STATUS_LABEL[view.memberStatus]}
+              Sample walkthrough · not funded · {trade.counterpartyName} · {viewerRoleTitle(trade.yourRole)} · {ESCROW_STATUS_LABEL[view.memberStatus]}
             </Typography>
             <Typography sx={{ fontWeight: 700, fontSize: '0.95rem' }}>{pathway.placeLine}</Typography>
             <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { PageHeader } from '@/components/native/PageHeader';
+import { ServerTradeList } from '@/components/native/trades/ServerTradeList';
 import { TradeList } from '@/components/native/trades/TradeList';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import { PageSkeleton } from '@/components/system/QueryState';
@@ -28,26 +29,36 @@ export default function PlatformHomePage() {
     <Stack spacing={3}>
       <PageHeader
         title={name}
-        subtitle="Trades that still need a person."
+        subtitle="Open shared trades, then any sample walkthroughs that still need a step."
         actions={
           <Button component={Link} href="/platform/trades" variant="contained">
             Trades
           </Button>
         }
       />
-      {waiting.length === 0 && store.trades.length > 0 ? (
-        <Typography color="text.secondary">Nothing is waiting. Open Trades to review a closed record or start another.</Typography>
-      ) : (
-        <TradeList
-          trades={waiting}
-          onStart={() => {
-            router.push('/platform/trades');
-          }}
-          onOpenSample={() => {
-            void store.openSample();
-          }}
-        />
-      )}
+      <Stack spacing={1.5}>
+        <Typography sx={{ fontWeight: 700 }}>Shared trades</Typography>
+        <ServerTradeList openOnly />
+      </Stack>
+      <Stack spacing={1.5}>
+        <Typography sx={{ fontWeight: 700 }}>Sample walkthroughs</Typography>
+        <Typography color="text.secondary" sx={{ fontSize: '0.9rem' }}>
+          Kept in this browser only. Nothing in a sample is shared or funded.
+        </Typography>
+        {waiting.length === 0 && store.trades.length > 0 ? (
+          <Typography color="text.secondary">No sample is waiting on a step.</Typography>
+        ) : (
+          <TradeList
+            trades={waiting}
+            onStart={() => {
+              router.push('/platform/trades');
+            }}
+            onOpenSample={() => {
+              void store.openSample();
+            }}
+          />
+        )}
+      </Stack>
     </Stack>
   );
 }

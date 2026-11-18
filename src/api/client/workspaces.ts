@@ -1,9 +1,15 @@
 import { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 
-import { UnauthorizedError } from '../../errors/app.error.js';
+import type { SafeContractCall } from '../../adapters/safe/safe.provider.js';
+import { AppError, UnauthorizedError } from '../../errors/app.error.js';
 import { parseBody, parseParams } from '../../lib/validate.js';
 import {
   acceptInvitationSchema,
+  deploymentRecordSchema,
+  directFundingCallSchema,
+  directFundingReportSchema,
+  tradeDocumentParamsSchema,
+  tradeDocumentUploadSchema,
   addParticipantSchema,
   createTradeSchema,
   createWorkspaceSchema,
@@ -27,12 +33,18 @@ import {
 } from '../../schemas/workspaces.schema.js';
 import { workspaceService } from '../../services/workspace.service.js';
 import { safeService } from '../../services/safe.service.js';
+import { directFundingView, tradeDirectFundingService } from '../../services/trade-direct-funding.service.js';
+import { documentView, tradeDocumentService } from '../../services/trade-document.service.js';
 
 function principal(request: FastifyRequest) {
   if (!request.principal) {
     throw new UnauthorizedError();
   }
   return request.principal;
+}
+
+function deploymentCallView(call: SafeContractCall | null) {
+  return call ? { to: call.to, data: call.data, value: call.value, chain_id: call.chainId } : null;
 }
 
 export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
@@ -205,6 +217,11 @@ export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInst
     return { trade_id: trade.id };
   });
 
+  app.get('/trades', async (request) => {
+    const actor = principal(request);
+    return { trades: await workspaceService.listAllVisibleTrades(actor.userId) };
+  });
+
   app.get('/trades/:tradeId', async (request) => {
     const actor = principal(request);
     const params = parseParams(tradeParamsSchema, request.params);
@@ -231,6 +248,7 @@ export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInst
         can_sign_terms: participant.canSignTerms,
         can_sign_safe: participant.canSignSafe,
       },
+      email_sent: participant.emailSent,
     };
   });
 
@@ -253,6 +271,45 @@ export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInst
       milestoneId: body.milestone_id ?? null,
     });
     return { document_id: document.id, milestone_id: document.milestoneId };
+  });
+
+  app.post('/trades/:tradeId/documents/uploads', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeParamsSchema, request.params);
+    const body = parseBody(tradeDocumentUploadSchema, request.body);
+    const requested = await tradeDocumentService.requestUpload(actor.userId, params.tradeId, {
+      name: body.name,
+      mediaType: body.media_type,
+      sizeBytes: body.size_bytes,
+      sha256: body.sha256,
+      milestoneId: body.milestone_id ?? null,
+    });
+    return {
+      document: documentView(requested.document),
+      upload: {
+        method: requested.upload.method,
+        url: requested.upload.url,
+        headers: requested.upload.headers,
+        expires_at: requested.upload.expiresAt.toISOString(),
+      },
+    };
+  });
+
+  app.post('/trades/:tradeId/documents/:documentId/complete', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeDocumentParamsSchema, request.params);
+    const stored = await tradeDocumentService.completeUpload(actor.userId, params.tradeId, params.documentId);
+    return { document: documentView(stored) };
+  });
+
+  app.get('/trades/:tradeId/documents/:documentId/download', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeDocumentParamsSchema, request.params);
+    const issued = await tradeDocumentService.downloadTarget(actor.userId, params.tradeId, params.documentId);
+    return {
+      document: documentView(issued.document),
+      download: { url: issued.target.url, expires_at: issued.target.expiresAt.toISOString() },
+    };
   });
 
   app.post('/trades/:tradeId/signatures', async (request) => {
@@ -325,18 +382,69 @@ export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInst
     const actor = principal(request);
     const params = parseParams(tradeParamsSchema, request.params);
     const prepared = await workspaceService.tradeSafeDeployment(actor.userId, params.tradeId);
-    if (prepared.safeId) {
-      return { safe_id: prepared.safeId, terms_version_id: prepared.termsVersionId, deployed: false };
+    const result = prepared.safeId
+      ? await safeService.deploymentFor({ userId: actor.userId, accountId: prepared.accountId, safeId: prepared.safeId })
+      : await safeService.createSafe({
+          userId: actor.userId,
+          accountId: prepared.accountId,
+          kind: 'trade',
+          owners: prepared.owners,
+          threshold: 2,
+        });
+    if (!prepared.safeId) {
+      await workspaceService.attachRecordedSafe(params.tradeId, result.safe.id);
     }
-    const created = await safeService.createSafe({
+    return {
+      safe_id: result.safe.id,
+      terms_version_id: prepared.termsVersionId,
+      address: result.safe.predictedAddress,
+      deployment_status: result.safe.deploymentStatus,
+      deployed: result.safe.deploymentStatus === 'deployed',
+      deployment: deploymentCallView(result.deployment),
+    };
+  });
+
+  app.post('/trades/:tradeId/safe/deployment', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeParamsSchema, request.params);
+    const body = parseBody(deploymentRecordSchema, request.body);
+    const prepared = await workspaceService.tradeSafeDeployment(actor.userId, params.tradeId);
+    if (!prepared.safeId) {
+      throw new AppError('safe_not_prepared', 'Prepare the trade Safe before recording its deployment.', 409);
+    }
+    const recorded = await safeService.recordDeployment({
       userId: actor.userId,
       accountId: prepared.accountId,
-      kind: 'trade',
-      owners: prepared.owners,
-      threshold: 2,
+      safeId: prepared.safeId,
+      txHash: body.tx_hash,
     });
-    await workspaceService.attachRecordedSafe(params.tradeId, created.safe.id);
-    return { safe_id: created.safe.id, terms_version_id: prepared.termsVersionId, deployment_status: created.safe.deploymentStatus };
+    return {
+      safe_id: recorded.safe.id,
+      deployment_status: recorded.safe.deploymentStatus,
+      deployed: recorded.safe.deploymentStatus === 'deployed',
+    };
+  });
+
+  app.post('/trades/:tradeId/direct-funding/call', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeParamsSchema, request.params);
+    const body = parseBody(directFundingCallSchema, request.body);
+    return tradeDirectFundingService.prepareCall(actor.userId, params.tradeId, {
+      fromAddress: body.from_address,
+      usdCents: body.usd_cents,
+    });
+  });
+
+  app.post('/trades/:tradeId/direct-funding', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeParamsSchema, request.params);
+    const body = parseBody(directFundingReportSchema, request.body);
+    const record = await tradeDirectFundingService.report(actor.userId, params.tradeId, {
+      txHash: body.tx_hash,
+      fromAddress: body.from_address,
+      usdCents: body.usd_cents,
+    });
+    return { funding: directFundingView(record) };
   });
 
   app.post('/trades/:tradeId/disputes', async (request) => {

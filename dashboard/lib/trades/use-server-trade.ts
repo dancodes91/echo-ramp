@@ -5,15 +5,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePlatform } from '@/components/platform/PlatformProvider';
 import {
   addServerTradeParticipant,
+  completeTradeDocumentUpload,
   createServerSettlementProposal,
   liftServerFreeze,
+  PlatformApiError,
   postServerTradeDocument,
   postServerTradeMessage,
   proposeServerTerms,
   raiseServerDispute,
   readServerTrade,
   recordServerRuling,
+  requestTradeDocumentUpload,
   signServerTerms,
+  tradeDocumentDownload,
   type ServerTradeDetail,
 } from '@/lib/platformApi';
 import type { DocumentKind, FundingSource, RulingKind, TradeRecord, TradeRole } from '@/lib/trades/model';
@@ -21,7 +25,33 @@ import type { DocumentKind, FundingSource, RulingKind, TradeRecord, TradeRole } 
 import { recordFromServerTrade } from './server-record';
 
 const DEMONSTRATION_ONLY = 'This action stays on the browser demonstration. A shared trade does not run it.';
-const NOT_ESCROW_FUNDING = 'Escrow funding is a confirmed transfer to the deployed trade Safe. This form does not send that transfer and does not authorize a release or refund.';
+const NOT_ESCROW_FUNDING = 'Fund the trade from the Safe panel on this trade. Escrow funding is a confirmed USDC transfer to the deployed trade Safe, not a recorded amount.';
+const NAME_ONLY = 'Document storage is not configured on this environment, so only the file name was recorded. The bytes were not uploaded.';
+
+async function sha256Hex(blob: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function uploadFile(token: string, tradeId: string, file: File, milestoneId: string | null): Promise<void> {
+  const mediaType = file.type || 'application/octet-stream';
+  const requested = await requestTradeDocumentUpload(token, tradeId, {
+    name: file.name,
+    media_type: mediaType,
+    size_bytes: file.size,
+    sha256: await sha256Hex(file),
+    milestone_id: milestoneId,
+  });
+  const put = await fetch(requested.upload.url, {
+    method: requested.upload.method,
+    headers: requested.upload.headers,
+    body: file,
+  });
+  if (!put.ok) {
+    throw new Error(`Storage refused ${file.name} (HTTP ${put.status}). It was not attached.`);
+  }
+  await completeTradeDocumentUpload(token, tradeId, requested.document.id);
+}
 
 export function isPersistentTradeId(tradeId: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tradeId);
@@ -36,6 +66,7 @@ export function useServerTrade(tradeId: string | null) {
   const [trades, setTrades] = useState<TradeRecord[] | null>(tradeId ? null : []);
   const [error, setError] = useState<string | null>(null);
   const [viewerIsGuest, setViewerIsGuest] = useState(false);
+  const [detail, setDetail] = useState<ServerTradeDetail | null>(null);
   const detailRef = useRef<ServerTradeDetail | null>(null);
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -52,6 +83,7 @@ export function useServerTrade(tradeId: string | null) {
     }
     const response = await readServerTrade(tokenRef.current, tradeId);
     detailRef.current = response.trade;
+    setDetail(response.trade);
     const mapped = recordFromServerTrade(response.trade);
     setViewerIsGuest(mapped.viewerIsGuest);
     setTrades([mapped.record]);
@@ -63,6 +95,7 @@ export function useServerTrade(tradeId: string | null) {
       setTrades([]);
       setError(null);
       detailRef.current = null;
+      setDetail(null);
       return;
     }
     let cancelled = false;
@@ -98,11 +131,32 @@ export function useServerTrade(tradeId: string | null) {
     active: tradeId !== null,
     viewerIsGuest,
     trades,
+    detail,
+    refresh,
     error,
     clearError: () => setError(null),
-    getFile: async (_documentId: string) => {
-      setError('The shared trade stores the document name. The file bytes are not kept on the server.');
-      return null;
+    getFile: async (documentId: string): Promise<Blob | null> => {
+      const stored = detailRef.current?.documents.find((document) => document.id === documentId);
+      if (!tokenRef.current || !tradeId || !stored) return null;
+      if (!stored.stored) {
+        setError('Only the name of this document was recorded. The file bytes are not stored.');
+        return null;
+      }
+      try {
+        const issued = await tradeDocumentDownload(tokenRef.current, tradeId, documentId);
+        const response = await fetch(issued.download.url);
+        if (!response.ok) {
+          throw new Error(`Storage refused the download (HTTP ${response.status}).`);
+        }
+        const blob = await response.blob();
+        if (stored.sha256 && (await sha256Hex(blob)) !== stored.sha256) {
+          throw new Error('The downloaded file does not match the SHA-256 recorded on this trade, so it was not opened.');
+        }
+        return blob;
+      } catch (caught) {
+        setError(messageFrom(caught, 'The document could not be downloaded.'));
+        return null;
+      }
     },
     send: async (_tradeId: string, _role: TradeRole, body: string) => {
       if (!tokenRef.current || !tradeId) return refuse('Sign in to post on this trade.');
@@ -121,18 +175,27 @@ export function useServerTrade(tradeId: string | null) {
       pending: { file: File; kind: DocumentKind; milestoneId?: string | null }[],
     ) => {
       if (!tokenRef.current || !tradeId) return refuse('Sign in to attach a document.');
+      let namesOnly = false;
       try {
         for (const item of pending) {
-          await postServerTradeDocument(tokenRef.current, tradeId, {
-            name: item.file.name,
-            media_type: item.file.type || 'application/octet-stream',
-            size_bytes: item.file.size,
-            milestone_id: item.milestoneId ?? null,
-          });
+          try {
+            await uploadFile(tokenRef.current, tradeId, item.file, item.milestoneId ?? null);
+          } catch (caught) {
+            if (!(caught instanceof PlatformApiError && caught.code === 'document_storage_unavailable')) throw caught;
+            namesOnly = true;
+            await postServerTradeDocument(tokenRef.current, tradeId, {
+              name: item.file.name,
+              media_type: item.file.type || 'application/octet-stream',
+              size_bytes: item.file.size,
+              milestone_id: item.milestoneId ?? null,
+            });
+          }
         }
-        return refresh();
+        const refreshed = await refresh();
+        if (namesOnly) setError(NAME_ONLY);
+        return refreshed;
       } catch (caught) {
-        return refuse(messageFrom(caught, 'The document name was not attached.'));
+        return refuse(messageFrom(caught, 'The document was not attached.'));
       }
     },
     shareGuestFiles: async (
@@ -181,7 +244,7 @@ export function useServerTrade(tradeId: string | null) {
       input: { name: string; organization: string; email: string | null; access: 'view_message' | 'view_message_attach' },
     ) => {
       if (!tokenRef.current || !tradeId) return refuse('Sign in to add a person.');
-      if (!input.email) return refuse('A shared trade invites a person by email. The email is not sent from this screen.');
+      if (!input.email) return refuse('A shared trade adds a guest by email address.');
       try {
         await addServerTradeParticipant(tokenRef.current, tradeId, {
           email: input.email,

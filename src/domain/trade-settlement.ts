@@ -149,6 +149,63 @@ export function settlementReservationFits(input: {
   return input.settledOutCents + input.reservedCents + input.nextCents <= input.confirmedFundedCents;
 }
 
+/**
+ * Addresses that may fund a trade Safe directly: the importer's registered
+ * trade signer wallet and the importer treasury Safe. A wallet the exporter or
+ * the third signer controls never counts as importer funding.
+ */
+export function directFundingSources(input: {
+  importerOwner: string | null;
+  importerTreasury: string | null;
+}): string[] {
+  return [input.importerOwner, input.importerTreasury]
+    .filter((address): address is string => Boolean(address))
+    .map((address) => getAddress(address));
+}
+
+export type DirectFundingDecision =
+  | { effect: 'fund'; addCents: bigint }
+  | { effect: 'unmatched'; addCents: 0n; reason: string };
+
+/**
+ * Decides whether one confirmed ERC-20 log from a wallet funds the trade.
+ * A log that breaks a rule stays on the ledger as unmatched; it never changes
+ * the escrow balance.
+ */
+export function directFundingEffect(input: {
+  fromAddress: string;
+  recipient: string;
+  tokenAddress: string;
+  amountBase: bigint;
+  decimals: number;
+  expectedToken: string;
+  tradeSafeAddress: string;
+  allowedSources: readonly string[];
+  tradeCents: bigint;
+  confirmedFundedCents: bigint;
+}): DirectFundingDecision {
+  const unmatched = (reason: string): DirectFundingDecision => ({ effect: 'unmatched', addCents: 0n, reason });
+  if (getAddress(input.tokenAddress) !== getAddress(input.expectedToken)) {
+    return unmatched('The transfer is not in the trade settlement token.');
+  }
+  if (!sameAddress(input.recipient, input.tradeSafeAddress)) {
+    return unmatched('The transfer did not go to the deployed trade Safe.');
+  }
+  if (!input.allowedSources.some((source) => sameAddress(source, input.fromAddress))) {
+    return unmatched('The transfer did not come from the importer signer wallet or the importer treasury.');
+  }
+  if (input.decimals < 2) return unmatched('The token cannot represent USD cents exactly.');
+  const scale = 10n ** BigInt(input.decimals - 2);
+  if (input.amountBase <= 0n || input.amountBase % scale !== 0n) {
+    return unmatched('The transfer is not a whole number of cents.');
+  }
+  const cents = input.amountBase / scale;
+  if (input.confirmedFundedCents + cents > input.tradeCents) {
+    return unmatched('The transfer would fund more than the effective terms.');
+  }
+  return { effect: 'fund', addCents: cents };
+}
+
 export function confirmedSettlement(input: {
   status: string;
   confirmationsMet: boolean;

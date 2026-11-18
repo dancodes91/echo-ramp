@@ -123,6 +123,8 @@ export type TradeMessageRecord = {
   createdAt: Date;
 };
 
+export type DocumentStorageStatus = 'metadata_only' | 'pending_upload' | 'stored';
+
 export type TradeDocumentRecord = {
   id: string;
   tradeId: string;
@@ -131,6 +133,12 @@ export type TradeDocumentRecord = {
   mediaType: string;
   sizeBytes: number;
   addedByUserId: string;
+  storageStatus: DocumentStorageStatus;
+  storageProvider: string | null;
+  storageKey: string | null;
+  sha256: string | null;
+  storedAt: string | null;
+  createdAt: string;
 };
 
 export type PrivateFinanceRecord = {
@@ -781,8 +789,65 @@ export const workspacesRepo = {
     return mapDocument(result.rows[0]);
   },
 
+  async insertPendingDocument(input: {
+    id: string;
+    tradeId: string;
+    milestoneId: string | null;
+    name: string;
+    mediaType: string;
+    sizeBytes: number;
+    addedByUserId: string;
+    storageProvider: string;
+    storageKey: string;
+    sha256: string;
+  }): Promise<TradeDocumentRecord> {
+    const result = await query(
+      `INSERT INTO trade_documents (
+         id, trade_id, milestone_id, name, media_type, size_bytes, added_by_user_id,
+         storage_status, storage_provider, storage_key, sha256
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,'pending_upload',$8,$9,$10)
+       RETURNING *`,
+      [
+        input.id,
+        input.tradeId,
+        input.milestoneId,
+        input.name,
+        input.mediaType,
+        input.sizeBytes,
+        input.addedByUserId,
+        input.storageProvider,
+        input.storageKey,
+        input.sha256,
+      ],
+    );
+    return mapDocument(result.rows[0]);
+  },
+
+  async findDocument(tradeId: string, documentId: string): Promise<TradeDocumentRecord | null> {
+    const result = await query('SELECT * FROM trade_documents WHERE trade_id = $1 AND id = $2', [tradeId, documentId]);
+    return result.rows[0] ? mapDocument(result.rows[0]) : null;
+  },
+
+  /** Compare-and-set so two completion calls record one attachment. */
+  async markDocumentStored(documentId: string): Promise<TradeDocumentRecord | null> {
+    const result = await query(
+      `UPDATE trade_documents
+       SET storage_status = 'stored', stored_at = NOW()
+       WHERE id = $1 AND storage_status = 'pending_upload'
+       RETURNING *`,
+      [documentId],
+    );
+    return result.rows[0] ? mapDocument(result.rows[0]) : null;
+  },
+
+  /** An upload that never completed is not part of the shared record. */
   async listDocuments(tradeId: string): Promise<TradeDocumentRecord[]> {
-    const result = await query('SELECT * FROM trade_documents WHERE trade_id = $1 ORDER BY created_at ASC', [tradeId]);
+    const result = await query(
+      `SELECT * FROM trade_documents
+       WHERE trade_id = $1 AND storage_status <> 'pending_upload'
+       ORDER BY created_at ASC`,
+      [tradeId],
+    );
     return result.rows.map(mapDocument);
   },
 
@@ -903,5 +968,11 @@ function mapDocument(row: Record<string, unknown>): TradeDocumentRecord {
     mediaType: String(row.media_type),
     sizeBytes: Number(row.size_bytes),
     addedByUserId: String(row.added_by_user_id),
+    storageStatus: (row.storage_status ?? 'metadata_only') as DocumentStorageStatus,
+    storageProvider: row.storage_provider ? String(row.storage_provider) : null,
+    storageKey: row.storage_key ? String(row.storage_key) : null,
+    sha256: row.sha256 ? String(row.sha256) : null,
+    storedAt: iso(row.stored_at),
+    createdAt: iso(row.created_at) ?? new Date(0).toISOString(),
   };
 }

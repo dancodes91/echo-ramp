@@ -26,9 +26,12 @@ import { fundedEscrow, hashTermsBody, parseTermsBody, tradeSafeSignerSet, type T
 import { ownersMatchSigners, openSettlementReservedCents, proposalReservesEscrow, settlementReservationFits } from '../domain/trade-settlement.js';
 import { RAMP_PENDING_MESSAGES } from '../domain/trade-ramp.js';
 import { tradeEscrowRepo } from '../db/repositories/trade-escrow.repo.js';
+import { tradeDirectFundingsRepo } from '../db/repositories/trade-direct-fundings.repo.js';
+import { getChain } from '../lib/chains.js';
 import { AccountAccessRole, AccountType } from '../types/index.js';
 import { accountService } from './account.service.js';
 import { businessStandingService } from './business-standing.service.js';
+import { invitationEmailService } from './invitation-email.service.js';
 import { assertInvitationRecipient } from './invitation-recipient.js';
 import { tradeRampService } from './trade-ramp.service.js';
 
@@ -45,7 +48,16 @@ export type SharedTradeResponse = {
   reviewer_name: string;
   milestones: { id: string; title: string; usd_cents: string; evidence_kind: string; dispute_window_days: number; task_status: string }[];
   messages: { id: string; body: string; author_user_id: string; author_role: 'importer' | 'exporter' | 'guest'; created_at: string }[];
-  documents: { id: string; name: string; milestone_id: string | null }[];
+  documents: {
+    id: string;
+    name: string;
+    milestone_id: string | null;
+    media_type: string;
+    size_bytes: number;
+    sha256: string | null;
+    stored: boolean;
+    added_at: string;
+  }[];
   participants: {
     id: string;
     user_id: string | null;
@@ -75,7 +87,25 @@ export type SharedTradeResponse = {
     deployment_status: string | null;
     threshold: number | null;
     owners_match: boolean;
+    chain: string | null;
+    chain_name: string | null;
+    chain_id: number | null;
+    signers: { importer: string; exporter: string; third: string };
   } | null;
+  direct_fundings: {
+    id: string;
+    tx_hash: string;
+    from_address: string;
+    usd_cents: string;
+    token_symbol: string;
+    status: string;
+    confirmations: number;
+    failure_reason: string | null;
+    escrow_funding: boolean;
+    created_at: string;
+  }[];
+  /** Effective amount less confirmed funding and reports still waiting for their receipt. */
+  funding_open_cents: string;
   proposals: {
     id: string;
     safe_id: string;
@@ -139,6 +169,13 @@ async function callerAccountIds(userId: string): Promise<string[]> {
   return accounts.map((account) => account.id);
 }
 
+async function invitingBusinessName(memberAccountId: string | null, workspaceId: string): Promise<string> {
+  const workspace = memberAccountId ? null : await workspacesRepo.findWorkspace(workspaceId);
+  const accountId = memberAccountId ?? workspace?.initiatorAccountId ?? null;
+  const account = accountId ? await accountsRepo.findById(accountId) : null;
+  return account?.displayName ?? 'A business';
+}
+
 async function requireBusiness(userId: string, accountId: string, integratorId: string) {
   await accountService.requireAccess(userId, accountId, AccountAccessRole.Admin);
   const account = await accountService.requireIntegratorAccount(integratorId, accountId);
@@ -155,8 +192,8 @@ export const workspaceService = {
     accountId: string;
     counterpartyAccountId?: string | null;
     counterpartyEmail?: string | null;
-  }): Promise<{ workspace: WorkspaceRecord; invitationId: string; invitationToken: string | null; emailSent: false }> {
-    await requireBusiness(input.userId, input.accountId, input.integratorId);
+  }): Promise<{ workspace: WorkspaceRecord; invitationId: string; invitationToken: string | null; emailSent: boolean }> {
+    const initiator = await requireBusiness(input.userId, input.accountId, input.integratorId);
     const counterpartyAccountId = input.counterpartyAccountId ?? null;
     const email = input.counterpartyEmail?.trim() || null;
     if (!counterpartyAccountId && !email) {
@@ -191,7 +228,15 @@ export const workspaceService = {
       expiresAt: inviteExpiry(),
       purpose: 'counterparty',
     });
-    return { workspace, invitationId: invitation.id, invitationToken: issued.token, emailSent: false };
+    const delivery = await invitationEmailService.send({
+      invitationId: invitation.id,
+      email: invitation.email,
+      token: issued.token,
+      purpose: 'counterparty',
+      invitingBusinessName: initiator.displayName,
+      expiresAt: invitation.expiresAt instanceof Date ? invitation.expiresAt : new Date(invitation.expiresAt),
+    });
+    return { workspace, invitationId: invitation.id, invitationToken: issued.token, emailSent: delivery.emailSent };
   },
 
   async invite(input: {
@@ -218,7 +263,15 @@ export const workspaceService = {
       expiresAt: inviteExpiry(),
       purpose: 'member',
     });
-    return { invitationId: invitation.id, invitationToken: issued.token, emailSent: false as const };
+    const delivery = await invitationEmailService.send({
+      invitationId: invitation.id,
+      email: invitation.email,
+      token: issued.token,
+      purpose: 'member',
+      invitingBusinessName: await invitingBusinessName(member.accountId, input.workspaceId),
+      expiresAt: invitation.expiresAt instanceof Date ? invitation.expiresAt : new Date(invitation.expiresAt),
+    });
+    return { invitationId: invitation.id, invitationToken: issued.token, emailSent: delivery.emailSent };
   },
 
   async listWorkspaces(userId: string): Promise<WorkspaceRecord[]> {
@@ -308,7 +361,15 @@ export const workspaceService = {
       expiresAt: inviteExpiry(),
       purpose: invitation.purpose,
     });
-    return { invitationId: created.id, invitationToken: issued.token, emailSent: false as const };
+    const delivery = await invitationEmailService.send({
+      invitationId: created.id,
+      email: created.email,
+      token: issued.token,
+      purpose: created.purpose,
+      invitingBusinessName: await invitingBusinessName(member.accountId, input.workspaceId),
+      expiresAt: created.expiresAt instanceof Date ? created.expiresAt : new Date(created.expiresAt),
+    });
+    return { invitationId: created.id, invitationToken: issued.token, emailSent: delivery.emailSent };
   },
 
   async readWorkspace(userId: string, workspaceId: string) {
@@ -502,10 +563,13 @@ export const workspaceService = {
     email: string | null;
     userIdToAdd: string | null;
     access: TradeAccess;
-  }): Promise<ParticipantRecord> {
+  }): Promise<ParticipantRecord & { emailSent: boolean }> {
     const trade = await this.requireReadableTrade(input.userId, input.tradeId);
     const accountIds = await callerAccountIds(input.userId);
-    if (accountIds.every((accountId) => accountId !== trade.importerAccountId && accountId !== trade.exporterAccountId)) {
+    const addingAccountId = accountIds.find(
+      (accountId) => accountId === trade.importerAccountId || accountId === trade.exporterAccountId,
+    );
+    if (!addingAccountId) {
       throw new AppError('trade_access_denied', 'Only a business on this trade can add a person', 403);
     }
     const grant = guestGrant(input.access);
@@ -524,7 +588,16 @@ export const workspaceService = {
       trade.id,
       `${input.name} joined this trade with ${input.access}. A guest cannot sign or see private funding.`,
     );
-    return participant;
+    const delivery = participant.email
+      ? await invitationEmailService.sendTradeParticipant({
+          participantId: participant.id,
+          tradeId: trade.id,
+          email: participant.email,
+          invitingBusinessName: (await accountsRepo.findById(addingAccountId))?.displayName ?? 'A business',
+          canAttach: grant.access === 'view_message_attach',
+        })
+      : { emailSent: false };
+    return { ...participant, emailSent: delivery.emailSent };
   },
 
   async readTrade(userId: string, tradeId: string): Promise<SharedTradeResponse> {
@@ -547,6 +620,14 @@ export const workspaceService = {
     const exporterStanding = exporterAccount
       ? await businessStandingService.forAccount(trade.exporterAccountId)
       : { verification: 'unverified' as const, financial_access: 'unavailable' as const };
+    const directFundings = await tradeDirectFundingsRepo.listForTrade(trade.id);
+    const submittedCents = directFundings
+      .filter((record) => record.status === 'submitted')
+      .reduce((total, record) => total + BigInt(record.usdCents), 0n);
+    const openCents = BigInt(trade.usdCents.split('.')[0] || '0')
+      - BigInt(trade.confirmedFundedCents.split('.')[0] || '0')
+      - submittedCents;
+    const fundingOpenCents = openCents > 0n ? openCents : 0n;
     const response: SharedTradeResponse = {
       id: trade.id,
       workspace_id: trade.workspaceId,
@@ -579,6 +660,11 @@ export const workspaceService = {
         id: document.id,
         name: document.name,
         milestone_id: document.milestoneId,
+        media_type: document.mediaType,
+        size_bytes: document.sizeBytes,
+        sha256: document.sha256,
+        stored: document.storageStatus === 'stored',
+        added_at: document.createdAt,
       })),
       participants: participants.map((person) => ({
         id: person.id,
@@ -610,6 +696,19 @@ export const workspaceService = {
       freeze_lift_importer_at: trade.freezeLiftImporterAt,
       freeze_lift_exporter_at: trade.freezeLiftExporterAt,
       safe: await this.tradeSafeView(trade.id),
+      direct_fundings: directFundings.map((record) => ({
+        id: record.id,
+        tx_hash: record.txHash,
+        from_address: record.fromAddress,
+        usd_cents: record.usdCents,
+        token_symbol: record.tokenSymbol,
+        status: record.status,
+        confirmations: record.confirmations,
+        failure_reason: record.failureReason,
+        escrow_funding: record.status === 'confirmed',
+        created_at: record.createdAt,
+      })),
+      funding_open_cents: fundingOpenCents.toString(),
       proposals: (await safesRepo.listProposalsForTrade(trade.id)).map((proposal) => ({
         id: proposal.id,
         safe_id: proposal.safeId,
@@ -949,12 +1048,21 @@ export const workspaceService = {
         thirdOwner: signers.thirdOwner,
       }),
     );
+    const chain = safe ? getChain(safe.chain) : null;
     return {
       safe_id: safe?.id ?? null,
       address: safe?.predictedAddress ?? null,
       deployment_status: safe?.deploymentStatus ?? null,
       threshold: safe?.threshold ?? null,
       owners_match: ownersMatch,
+      chain: safe?.chain ?? null,
+      chain_name: chain?.name ?? null,
+      chain_id: chain?.evmChainId ?? null,
+      signers: {
+        importer: signers.importerOwner,
+        exporter: signers.exporterOwner,
+        third: signers.thirdOwner,
+      },
     };
   },
 
@@ -1330,6 +1438,34 @@ export const workspaceService = {
       throw new AppError('private_finance_leak', 'The shared trade list included private funding', 500);
     }
     return visible;
+  },
+
+  /** Every trade the caller can read, across all of their workspaces. */
+  async listAllVisibleTrades(userId: string) {
+    const workspaces = await workspacesRepo.listWorkspacesForUser(userId);
+    const names = new Map<string, string>();
+    const nameOf = async (accountId: string) => {
+      if (!names.has(accountId)) {
+        names.set(accountId, (await accountsRepo.findById(accountId))?.displayName ?? 'Business');
+      }
+      return names.get(accountId) ?? 'Business';
+    };
+    const all = [];
+    for (const workspace of workspaces) {
+      const trades = await this.listVisibleTrades(userId, workspace.id);
+      const records = await Promise.all(trades.map((trade) => workspacesRepo.findTrade(trade.id)));
+      for (const [index, trade] of trades.entries()) {
+        const record = records[index];
+        if (!record) continue;
+        all.push({
+          ...trade,
+          workspace_id: workspace.id,
+          importer_name: await nameOf(record.importerAccountId),
+          exporter_name: await nameOf(record.exporterAccountId),
+        });
+      }
+    }
+    return all;
   },
 };
 

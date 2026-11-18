@@ -39,6 +39,7 @@ export function WorkspacePanel() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
+  const [issuedEmailSent, setIssuedEmailSent] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!token || !selectedBusiness) {
@@ -96,6 +97,7 @@ export function WorkspacePanel() {
       setDialogOpen(false);
       setError(null);
       if (created.invitation_token) {
+        setIssuedEmailSent(created.email_sent);
         setIssuedToken(created.invitation_token);
       }
       await refresh();
@@ -195,7 +197,7 @@ export function WorkspacePanel() {
         <DialogContent>
           <Stack spacing={1.5} sx={{ pt: 1 }}>
             <Typography color="text.secondary">
-              Invite the other business by email. No email is sent. You will get a one-time link to copy.
+              Invite the other business by email. Rheza emails the invitation when email is set up on this environment, and you also get a one-time link to copy.
             </Typography>
             <TextField
               label="Counterparty email"
@@ -213,7 +215,7 @@ export function WorkspacePanel() {
           </Button>
         </DialogActions>
       </Dialog>
-      <InvitationIssuedDialog token={issuedToken} onClose={() => setIssuedToken(null)} />
+      <InvitationIssuedDialog token={issuedToken} emailSent={issuedEmailSent} onClose={() => setIssuedToken(null)} />
     </Stack>
   );
 }

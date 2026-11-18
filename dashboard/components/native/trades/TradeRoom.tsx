@@ -24,6 +24,7 @@ import { Lock } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
+import { usePlatform } from '@/components/platform/PlatformProvider';
 import { PageSkeleton } from '@/components/system/QueryState';
 import { formatDeadline, formatWhen } from '@/lib/trades/display';
 import {
@@ -65,9 +66,11 @@ import { DocumentPreviewDialog } from './DocumentPreviewDialog';
 import { FileKindDialog } from './FileKindDialog';
 import { FinanceDrawer } from './FinanceDrawer';
 import { MilestoneRail } from './MilestoneRail';
+import { NegotiationPanel } from './NegotiationPanel';
 import { RampRecord } from './RampRecord';
 import { TradeChat } from './TradeChat';
 import { TradeDetails } from './TradeDetails';
+import { TradeSafePanel } from './TradeSafePanel';
 
 type DialogKind = 'pay' | 'dispute' | 'ruling' | 'extension' | 'split' | 'guest' | 'sign' | null;
 
@@ -164,9 +167,12 @@ function privateRows(view: TradeView): { k: string; v: string }[] {
 
 export function TradeRoom({ tradeId }: { tradeId: string }) {
   const persistent = isPersistentTradeId(tradeId);
+  const { token } = usePlatform();
   const local = useTradeStore();
   const server = useServerTrade(persistent ? tradeId : null);
   const store = persistent ? server : local;
+  const safePanel = useRef<HTMLElement>(null);
+  const [termsOpen, setTermsOpen] = useState(false);
   const record = store.trades?.find((trade) => trade.id === tradeId) ?? null;
   const [seeingOther, setSeeingOther] = useState(false);
   const [seeingGuest, setSeeingGuest] = useState(false);
@@ -300,6 +306,10 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
       store.signAgreement(record.id, viewingAs);
       return;
     }
+    if (current.action === 'pay' && persistent) {
+      safePanel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     if (current.action === 'pay') {
       setAmount('');
       setSource('balance');
@@ -424,7 +434,7 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
                 border: `1px solid ${statusTone.border}`,
               }}
             />
-            {persistent ? null : <Chip size="small" variant="outlined" label="Demonstration" />}
+            {persistent ? null : <Chip size="small" variant="outlined" label="Sample walkthrough" />}
           </Stack>
           <Typography sx={{ color: WINDOW.muted, fontVariantNumeric: 'tabular-nums' }}>
             {view.reference} · {seeingGuest ? 'Guest preview' : `${companyName(record, viewingAs)} · ${viewerRoleTitle(viewingAs)}`} · With {companyName(record, otherRole(viewingAs))}
@@ -572,6 +582,26 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
           </Typography>
         </Box>
       </Box>
+
+      {persistent && !seeingGuest && token ? (
+        <Box component="section" aria-label="Commercial terms" sx={{ bgcolor: WINDOW.card, borderRadius: '8px', p: 2.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1.5 }}>
+            <Typography sx={{ fontSize: '1rem', fontWeight: 500, color: WINDOW.text }}>Commercial terms</Typography>
+            <Button size="small" variant="outlined" aria-expanded={termsOpen} onClick={() => setTermsOpen((open) => !open)} sx={{ color: WINDOW.muted, borderColor: WINDOW.line, minHeight: 32 }}>
+              {termsOpen ? 'Hide' : 'Edit or sign terms'}
+            </Button>
+          </Box>
+          {termsOpen ? (
+            <Box sx={{ bgcolor: 'background.paper', color: 'text.primary', borderRadius: '6px', p: 2, '& .MuiTypography-root': { color: 'inherit' } }}>
+              <NegotiationPanel token={token} tradeId={tradeId} onChanged={server.refresh} />
+            </Box>
+          ) : null}
+        </Box>
+      ) : null}
+
+      {persistent && !seeingGuest && token && server.detail ? (
+        <TradeSafePanel ref={safePanel} token={token} trade={server.detail} onChanged={server.refresh} />
+      ) : null}
 
       {persistent ? <RampRecord tradeId={tradeId} canRecord={!seeingGuest} /> : null}
 
@@ -1075,7 +1105,9 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 0.5 }}>
             <Typography sx={{ color: WINDOW.muted, fontSize: '0.875rem' }}>
-              People from your business join as members. Anyone else joins as a guest, and both sides are told. An email records a workspace invitation when the person is not registered yet. This demonstration does not send the email.
+              {persistent
+                ? 'Anyone outside the two businesses joins as a guest, and both sides are told. Rheza emails the guest a link to this trade when email is set up on this environment. They sign in with that address to see it.'
+                : 'People from your business join as members. Anyone else joins as a guest, and both sides are told. This demonstration does not send an email.'}
             </Typography>
             <TextField label="Name" value={guestName} onChange={(event) => setGuestName(event.target.value)} fullWidth />
             <TextField label="Organization" value={guestOrg} onChange={(event) => setGuestOrg(event.target.value)} fullWidth />

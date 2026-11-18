@@ -47,6 +47,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
   const [inviteEmail, setInviteEmail] = useState('');
   const [tradeOpen, setTradeOpen] = useState(false);
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
+  const [issuedEmailSent, setIssuedEmailSent] = useState(false);
   const [tradeDraft, setTradeDraft] = useState({
     goods: '',
     amount: '',
@@ -118,6 +119,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
       setInviteEmail('');
       setInviteOpen(false);
       if (created.invitation_token) {
+        setIssuedEmailSent(created.email_sent);
         setIssuedToken(created.invitation_token);
       }
       await load();
@@ -133,6 +135,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
     try {
       const created = await renewWorkspaceInvitation(token, workspaceId, invitationId);
       if (created.invitation_token) {
+        setIssuedEmailSent(created.email_sent);
         setIssuedToken(created.invitation_token);
       }
       await load();
@@ -320,7 +323,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
             ))
           )}
           <Typography color="text.secondary" sx={{ fontSize: '0.85rem' }}>
-            A replacement keeps the same recipient and purpose. The previous link is not shown again. No email is sent.
+            A replacement keeps the same recipient and purpose. The previous link is not shown again. Rheza emails the new link when email is set up on this environment.
           </Typography>
         </Stack>
       ) : null}
@@ -329,7 +332,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
         <DialogContent>
           <Stack spacing={1.5} sx={{ pt: 1 }}>
             <Typography color="text.secondary">
-              This invites a person into the workspace. It does not make them a representative of either business, and no email is sent.
+              This invites a person into the workspace. It does not make them a representative of either business. Rheza emails the invitation when email is set up on this environment.
             </Typography>
             <TextField label="Email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} fullWidth size="small" />
           </Stack>
@@ -371,7 +374,7 @@ export function WorkspaceDetail({ workspaceId }: { workspaceId: string }) {
           </Button>
         </DialogActions>
       </Dialog>
-      <InvitationIssuedDialog token={issuedToken} onClose={() => setIssuedToken(null)} />
+      <InvitationIssuedDialog token={issuedToken} emailSent={issuedEmailSent} onClose={() => setIssuedToken(null)} />
     </Stack>
   );
 }

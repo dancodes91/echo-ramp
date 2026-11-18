@@ -38,7 +38,9 @@ export const tradeEscrowRepo = {
     client: pg.PoolClient,
     input: {
       tradeId: string;
-      proposalId: string;
+      /** Null for a direct wallet transfer, which has no Safe proposal. */
+      proposalId: string | null;
+      directFundingId?: string | null;
       chain: string;
       txHash: string;
       logIndex: number;
@@ -48,13 +50,14 @@ export const tradeEscrowRepo = {
   ): Promise<{ id: string } | null> {
     const inserted = await client.query<{ id: string }>(
       `INSERT INTO trade_escrow_transfers (
-         trade_id, proposal_id, chain, tx_hash, log_index, effect, usd_cents, from_address, to_address
-       ) VALUES ($1, $2, $3, $4, $5, 'unmatched', 0, $6, $7)
+         trade_id, proposal_id, direct_funding_id, chain, tx_hash, log_index, effect, usd_cents, from_address, to_address
+       ) VALUES ($1, $2, $3, $4, $5, $6, 'unmatched', 0, $7, $8)
        ON CONFLICT (chain, tx_hash, log_index) DO NOTHING
        RETURNING id`,
       [
         input.tradeId,
         input.proposalId,
+        input.directFundingId ?? null,
         input.chain,
         input.txHash.toLowerCase(),
         input.logIndex,
@@ -118,7 +121,7 @@ export const tradeEscrowRepo = {
     client: pg.PoolClient,
     input: {
       transferId: string;
-      proposalId: string;
+      proposalId: string | null;
       txHash: string;
       logIndex: number;
       effect: EscrowEffect;
@@ -135,7 +138,7 @@ export const tradeEscrowRepo = {
        WHERE id = $1`,
       [input.transferId, input.effect, input.usdCents.toString(), needsReconciliation],
     );
-    if (!needsReconciliation) {
+    if (!needsReconciliation && input.proposalId) {
       await client.query(
         `UPDATE safe_proposals
          SET settlement_applied_at = NOW(),
