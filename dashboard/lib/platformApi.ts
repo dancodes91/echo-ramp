@@ -1778,6 +1778,7 @@ export interface ServerTradeDetail {
   }[];
   terms_versions: ServerTermsVersion[];
   ramp_records?: { id: string; usd_cents: string; status: string; provider: string }[];
+  catalogue: ServerTradeCatalogue;
 }
 
 export function listWorkspaces(token: string) {
@@ -1907,6 +1908,138 @@ export function listWorkspaceTrades(token: string, workspaceId: string) {
 
 export function readServerTrade(token: string, tradeId: string) {
   return clientApi<{ trade: ServerTradeDetail }>(token, `/v1/client/trades/${tradeId}`);
+}
+
+export interface ServerCatalogueLeg {
+  position: 1 | 2;
+  goods: string;
+  usd_cents: string;
+  quantity: string;
+  incoterm: string;
+  load_port: string;
+  discharge_port: string;
+}
+
+export interface ServerCatalogueGate {
+  id: string;
+  position: number;
+  catalogue_id: string;
+  module: string;
+  title: string;
+  leg: 1 | 2;
+  optional: boolean;
+  depends_on: string | null;
+  result: string;
+  result_note: string;
+  objection_note: string | null;
+  arbiter_direction: string | null;
+  arbiter_note: string;
+  usd_cents: string;
+  document_id: string | null;
+  evidence_sha256: string | null;
+  frozen: boolean;
+  record_notice: string;
+}
+
+export interface ServerTradeCatalogue {
+  version: string;
+  record_notice: string;
+  templates: { id: 'A' | 'B' | 'C'; label: string; modules: string[] }[];
+  modules: { id: string; title: string }[];
+  template: 'A' | 'B' | 'C' | null;
+  custody_route: 'bank_fiat' | 'regulated_stablecoin' | null;
+  custody_holder: string;
+  financed: boolean;
+  include_conditional: boolean;
+  selected_modules: string[];
+  arbiter_name: string;
+  arbiter_email: string;
+  legs: ServerCatalogueLeg[];
+  checks: { id: string; check_id: string; title: string; evidence: string; status: string; note: string }[];
+  schedule: null | {
+    id: string;
+    version: number;
+    body_sha256: string;
+    importer_signed_at: string | null;
+    exporter_signed_at: string | null;
+    locked_at: string | null;
+    gates: ServerCatalogueGate[];
+  };
+}
+
+export type CatalogueShapeInput = {
+  template: 'A' | 'B' | 'C';
+  custody_route: 'bank_fiat' | 'regulated_stablecoin';
+  custody_holder: string;
+  financed: boolean;
+  include_conditional: boolean;
+  modules: string[];
+  arbiter_name: string;
+  arbiter_email: string;
+  legs: ServerCatalogueLeg[];
+};
+
+export function saveTradeCatalogue(token: string, tradeId: string, input: CatalogueShapeInput) {
+  return clientApi<{ catalogue: ServerTradeCatalogue }>(token, `/v1/client/trades/${tradeId}/catalogue`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export function setTradeCatalogueCheck(
+  token: string,
+  tradeId: string,
+  input: { check_id: string; status: 'open' | 'passed' | 'not_applicable'; note?: string },
+) {
+  return clientApi<{ catalogue: ServerTradeCatalogue }>(token, `/v1/client/trades/${tradeId}/catalogue/checks`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function signTradeCatalogue(token: string, tradeId: string) {
+  return clientApi<{ catalogue: ServerTradeCatalogue }>(token, `/v1/client/trades/${tradeId}/catalogue/sign`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function recordCatalogueGateResult(
+  token: string,
+  tradeId: string,
+  gateId: string,
+  input: { result: 'pass' | 'fail' | 'adjust'; note?: string },
+) {
+  return clientApi<{ catalogue: ServerTradeCatalogue }>(token, `/v1/client/trades/${tradeId}/catalogue/gates/${gateId}/result`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function openCatalogueObjection(token: string, tradeId: string, gateId: string, note: string) {
+  return clientApi<{ catalogue: ServerTradeCatalogue }>(token, `/v1/client/trades/${tradeId}/catalogue/gates/${gateId}/objection`, {
+    method: 'POST',
+    body: JSON.stringify({ note }),
+  });
+}
+
+export function recordCatalogueDirection(
+  token: string,
+  tradeId: string,
+  gateId: string,
+  input: { direction: 'release' | 'partial' | 'hold' | 'refund'; note?: string; usd_cents: string },
+) {
+  return clientApi<{ catalogue: ServerTradeCatalogue }>(token, `/v1/client/trades/${tradeId}/catalogue/gates/${gateId}/direction`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function attachCatalogueEvidence(token: string, tradeId: string, gateId: string, documentId: string) {
+  return clientApi<{ catalogue: ServerTradeCatalogue }>(token, `/v1/client/trades/${tradeId}/catalogue/gates/${gateId}/evidence`, {
+    method: 'POST',
+    body: JSON.stringify({ document_id: documentId }),
+  });
 }
 
 export function signServerTerms(token: string, tradeId: string, termsVersionId: string) {

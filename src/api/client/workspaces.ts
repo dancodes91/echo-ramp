@@ -27,6 +27,13 @@ import {
   associateBusinessSchema,
   settlementProposalSchema,
   disputeSchema,
+  catalogueShapeSchema,
+  reconciliationCheckSchema,
+  scheduleGateParamsSchema,
+  gateResultSchema,
+  gateObjectionSchema,
+  gateDirectionSchema,
+  gateEvidenceSchema,
   arbitratorSchema,
   workspaceMessageSchema,
   workspaceParamsSchema,
@@ -35,6 +42,7 @@ import { workspaceService } from '../../services/workspace.service.js';
 import { safeService } from '../../services/safe.service.js';
 import { directFundingView, tradeDirectFundingService } from '../../services/trade-direct-funding.service.js';
 import { documentView, tradeDocumentService } from '../../services/trade-document.service.js';
+import { tradeScheduleService } from '../../services/trade-schedule.service.js';
 
 function principal(request: FastifyRequest) {
   if (!request.principal) {
@@ -483,6 +491,82 @@ export const clientWorkspaceRoutes: FastifyPluginAsync = async (app: FastifyInst
       kind: body.kind,
       milestoneId: body.milestone_id ?? null,
     });
+  });
+
+  app.put('/trades/:tradeId/catalogue', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeParamsSchema, request.params);
+    const body = parseBody(catalogueShapeSchema, request.body);
+    const catalogue = await tradeScheduleService.saveShape(actor.userId, params.tradeId, {
+      template: body.template,
+      custodyRoute: body.custody_route,
+      custodyHolder: body.custody_holder,
+      financed: body.financed,
+      includeConditional: body.include_conditional,
+      modules: body.modules,
+      arbiterName: body.arbiter_name,
+      arbiterEmail: body.arbiter_email,
+      legs: body.legs,
+    });
+    return { catalogue };
+  });
+
+  app.post('/trades/:tradeId/catalogue/checks', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeParamsSchema, request.params);
+    const body = parseBody(reconciliationCheckSchema, request.body);
+    const catalogue = await tradeScheduleService.setCheck(actor.userId, params.tradeId, {
+      checkId: body.check_id,
+      status: body.status,
+      note: body.note ?? '',
+    });
+    return { catalogue };
+  });
+
+  app.post('/trades/:tradeId/catalogue/sign', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(tradeParamsSchema, request.params);
+    const catalogue = await tradeScheduleService.sign(actor.userId, params.tradeId);
+    return { catalogue };
+  });
+
+  app.post('/trades/:tradeId/catalogue/gates/:gateId/result', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(scheduleGateParamsSchema, request.params);
+    const body = parseBody(gateResultSchema, request.body);
+    const catalogue = await tradeScheduleService.recordResult(actor.userId, params.tradeId, params.gateId, {
+      result: body.result,
+      note: body.note ?? '',
+    });
+    return { catalogue };
+  });
+
+  app.post('/trades/:tradeId/catalogue/gates/:gateId/objection', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(scheduleGateParamsSchema, request.params);
+    const body = parseBody(gateObjectionSchema, request.body);
+    const catalogue = await tradeScheduleService.openObjection(actor.userId, params.tradeId, params.gateId, body.note);
+    return { catalogue };
+  });
+
+  app.post('/trades/:tradeId/catalogue/gates/:gateId/direction', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(scheduleGateParamsSchema, request.params);
+    const body = parseBody(gateDirectionSchema, request.body);
+    const catalogue = await tradeScheduleService.recordDirection(actor.userId, params.tradeId, params.gateId, {
+      direction: body.direction,
+      note: body.note ?? '',
+      usdCents: body.usd_cents,
+    });
+    return { catalogue };
+  });
+
+  app.post('/trades/:tradeId/catalogue/gates/:gateId/evidence', async (request) => {
+    const actor = principal(request);
+    const params = parseParams(scheduleGateParamsSchema, request.params);
+    const body = parseBody(gateEvidenceSchema, request.body);
+    const catalogue = await tradeScheduleService.attachEvidence(actor.userId, params.tradeId, params.gateId, body.document_id);
+    return { catalogue };
   });
 
   app.post('/trades/:tradeId/private-finance', async (request) => {

@@ -65,6 +65,7 @@ import { DocumentFolder } from './DocumentFolder';
 import { DocumentPreviewDialog } from './DocumentPreviewDialog';
 import { FileKindDialog } from './FileKindDialog';
 import { FinanceDrawer } from './FinanceDrawer';
+import { CatalogueFlow } from './CatalogueFlow';
 import { MilestoneRail } from './MilestoneRail';
 import { NegotiationPanel } from './NegotiationPanel';
 import { RampRecord } from './RampRecord';
@@ -656,6 +657,17 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2.5, alignItems: 'flex-start', '@media (max-width:1100px)': { flexDirection: 'column' } }}>
         <Box sx={{ flex: wide ? '1 1 420px' : '1.15 1 560px', minWidth: 0, '@media (max-width:1100px)': { width: '100%' } }}>
+          {persistent && server.detail?.catalogue ? (
+            <CatalogueFlow
+              token={token}
+              tradeId={tradeId}
+              goods={view.goods}
+              usdCents={view.amountCents}
+              yourRole={record.yourRole}
+              catalogue={server.detail.catalogue}
+              onChanged={() => server.refresh()}
+            />
+          ) : (
           <MilestoneRail
             pathway={pathway}
             selectedId={inspectedId ?? current?.id ?? pathway.steps[0]?.id ?? 'terms'}
@@ -663,6 +675,7 @@ export function TradeRoom({ tradeId }: { tradeId: string }) {
             negotiating={negotiating}
             reviewWindowDays={view.milestones[0]?.disputeWindowDays ?? 7}
           />
+          )}
         </Box>
         <Box sx={{ flex: wide ? '1.35 1 520px' : '1 1 400px', minWidth: { xs: 0, md: 380 }, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: 2.5, '@media (max-width:1100px)': { width: '100%', minWidth: 0 } }}>
           {seeingGuest ? null : (

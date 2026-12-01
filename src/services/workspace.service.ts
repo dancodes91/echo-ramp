@@ -127,6 +127,7 @@ export type SharedTradeResponse = {
     escrow_funding: false;
     provider: string;
   }[];
+  catalogue: import('./trade-schedule.service.js').TradeCatalogueView;
   effective_terms_version_id: string | null;
   terms_versions: {
     id: string;
@@ -730,6 +731,7 @@ export const workspaceService = {
         escrow_funding: false as const,
         provider: record.provider,
       })),
+      catalogue: await (await import('./trade-schedule.service.js')).tradeScheduleService.view(trade.id),
       effective_terms_version_id: trade.effectiveTermsVersionId,
       terms_versions: (await workspacesRepo.listTerms(trade.id)).map((version) => ({
         id: version.id,

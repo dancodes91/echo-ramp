@@ -150,3 +150,57 @@ export const privateFinanceSchema = z.object({
   kind: z.enum(['bridge', 'factoring']),
   payload: z.record(z.unknown()),
 });
+
+const catalogueModule = z.enum(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N']);
+
+export const catalogueShapeSchema = z.object({
+  template: z.enum(['A', 'B', 'C']),
+  custody_route: z.enum(['bank_fiat', 'regulated_stablecoin']),
+  custody_holder: z.string().trim().min(1).max(160),
+  financed: z.boolean(),
+  include_conditional: z.boolean(),
+  modules: z.array(catalogueModule).min(1).max(14),
+  arbiter_name: z.string().trim().min(1).max(120),
+  arbiter_email: z.string().trim().max(160).refine((value) => value === '' || z.string().email().safeParse(value).success, {
+    message: 'Enter the arbiter email or leave it blank.',
+  }),
+  legs: z.array(z.object({
+    position: z.union([z.literal(1), z.literal(2)]),
+    goods: z.string().trim().min(1).max(240),
+    usd_cents: cents,
+    quantity: z.string().trim().min(1).max(80),
+    incoterm: z.string().trim().min(1).max(40),
+    load_port: z.string().trim().min(1).max(80),
+    discharge_port: z.string().trim().min(1).max(80),
+  })).min(1).max(2),
+});
+
+export const reconciliationCheckSchema = z.object({
+  check_id: z.enum(['R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R07']),
+  status: z.enum(['open', 'passed', 'not_applicable']),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const scheduleGateParamsSchema = z.object({
+  tradeId: z.string().uuid(),
+  gateId: z.string().uuid(),
+});
+
+export const gateResultSchema = z.object({
+  result: z.enum(['pass', 'fail', 'adjust']),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const gateObjectionSchema = z.object({
+  note: z.string().trim().min(1).max(500),
+});
+
+export const gateDirectionSchema = z.object({
+  direction: z.enum(['release', 'partial', 'hold', 'refund']),
+  note: z.string().trim().max(500).optional(),
+  usd_cents: cents,
+});
+
+export const gateEvidenceSchema = z.object({
+  document_id: z.string().uuid(),
+});
