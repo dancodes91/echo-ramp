@@ -1354,7 +1354,7 @@ export function shortAddress(value: string, size = 6): string {
   if (value.length <= size * 2 + 1) {
     return value;
   }
-  return `${value.slice(0, size)}…${value.slice(-size)}`;
+  return `${value.slice(0, size)}...${value.slice(-size)}`;
 }
 
 export interface BusinessWallet {
